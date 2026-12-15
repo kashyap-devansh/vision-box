@@ -86,6 +86,7 @@ function layout() {
   handc.width = Math.max(1, Math.round(W / MASK)); handc.height = Math.max(1, Math.round(H / MASK));
   maskDirty = true; clearMask();
   updateFov();
+  hand.ray.dc = null;
 }
 
 /* The camera picture is placed explicitly (not object-fit), so its size is under our control:
@@ -97,17 +98,18 @@ function updateFov() {
   const k = S.vr ? S.world : 1;
   vScale = Math.max(EW / VW, EH / VH) * k;
   vOX = (EW - VW * vScale) / 2; vOY = (EH - VH * vScale) / 2;
-  video.style.cssText = `left:${vOX}px;top:${vOY}px;width:${VW * vScale}px;height:${VH * vScale}px`;
+  video.style.cssText = `left:${vOX}px;top:${vOY}px;width:${VW * vScale}px;height:${VH * vScale}px${mirror ? ';transform:scaleX(-1)' : ''}`;
   const tanH = Math.tan(S.fov * Math.PI / 360);
   const tanV = tanH * VH / VW;                       // camera's vertical half-angle
   const shown = (EH / vScale) / VH;                  // eye height, in camera heights
   camera.fov = 2 * Math.atan(tanV * shown) * 180 / Math.PI;
   camera.updateProjectionMatrix();
+  hand.ray.dc = null;
 }
 addEventListener('resize', () => setTimeout(layout, 50));
 
 /* ---------- camera ---------- */
-let camStream = null;
+let camStream = null, mirror = false;
 async function startCam() {
   camStream?.getTracks().forEach(t => t.stop());
   const hi = S.res === 1080;
@@ -123,6 +125,11 @@ async function startCam() {
     if (caps.whiteBalanceMode?.includes('continuous')) adv.whiteBalanceMode = 'continuous';
     if (caps.zoom && caps.zoom.min < 1) adv.zoom = caps.zoom.min;
     if (Object.keys(adv).length) tr.applyConstraints({advanced: [adv]}).catch(() => {});
+    // A camera that faces you (laptop webcam, selfie camera) is shown mirrored, like a mirror, and pointing
+    // works differently (see castRay).
+    const st = tr.getSettings?.() || {};
+    mirror = st.facingMode === 'user' || (!st.facingMode && !/Android|iPhone|iPad/i.test(navigator.userAgent));
+    document.body.classList.toggle('mirror', mirror);
     video.srcObject = camStream;
     await video.play().catch(() => {});
     eye.classList.remove('nocam');
@@ -158,7 +165,7 @@ const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0,
   px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0, side: 1,
   tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0,
   // The ray, worked out at camera speed (15-30 times a second)…
-  ray: {ok: false, on: false, ox: 0, oy: 0, ex: 0, ey: 0, ay: new OneEuro(0.8, 2), ap: new OneEuro(0.8, 2), z: 0.4, rawY: 0, rawP: 0, O: null},
+  ray: {ok: false, on: false, ox: 0, oy: 0, ex: 0, ey: 0, ay: new OneEuro(0.8, 2), ap: new OneEuro(0.8, 2), fx: new OneEuro(0.8, 0.006), fy: new OneEuro(0.8, 0.006), dc: null, z: 0.4, rawY: 0, rawP: 0, O: null},
   // …and drawn at screen speed (60 a second), gliding toward it.
   draw: {ox: 0, oy: 0, ex: 0, ey: 0, tx: 0, ty: 0, ix: 0, iy: 0, init: false}};
 let maskDirty = false;
@@ -172,11 +179,12 @@ function onHand(lms, world, t, handed) {
       hand.vis = false;
       if (hand.pinch) { hand.pinch = false; evq.push('up'); }
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
-      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.ok = false; hand.draw.init = false;
+      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.ok = false; hand.draw.init = false;
     }
     clearMask();
     return;
   }
+  if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
   const P = lms.map(p => ({x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}));
   if (!P.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return;   // a bad frame must not poison the filters
   const palm = d2(P[0], P[9]) || 1;
@@ -209,10 +217,10 @@ function onHand(lms, world, t, handed) {
   if (evq[evq.length - 1] === 'down') { hand.px0 = hand.x; hand.py0 = hand.y; hand.moved = false; }
   // Fingertips for the dots.
   hand.tx = P[4].x; hand.ty = P[4].y; hand.ix = P[8].x; hand.iy = P[8].y;
-  castRay(P, world, t);
-  // Which hand: MediaPipe assumes a mirrored selfie picture, so for the back camera its label is swapped.
+  // Which hand: MediaPipe assumes a mirrored selfie picture, so for an unmirrored camera picture its label is swapped.
   if (handed) hand.side = handed === 'Left' ? 1 : -1;
   else hand.side = hand.x > EW / 2 ? 1 : -1;
+  castRay(P, world, t);
   if (!hand.vis) hand.seenAt = performance.now();
   hand.vis = true; hand.t = performance.now();
   if (fist) { if (!hand.fistT) hand.fistT = performance.now(); } else { hand.fistT = 0; hand.fistDone = false; }
@@ -243,6 +251,7 @@ function drawMask(P, palm) {
   PALM.forEach((i, n) => n ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y));
   c.closePath(); c.fill(); c.stroke();
   c.globalCompositeOperation = 'source-in';
+  if (mirror) { c.translate(2 * vOX + VW * vScale, 0); c.scale(-1, 1); }
   c.drawImage(video, vOX, vOY, VW * vScale, VH * vScale);
   c.restore();
   if (S.vr) { // same hand into the right eye
@@ -377,21 +386,51 @@ function activate(el, trusted) {
 }
 
 /* ---------- the hand ray ----------
-   Works like on Quest: the line starts at your pinch and goes the way your hand points.
+   Built the way Ultraleap and Meta build theirs: the ray does NOT follow how your hand is turned (that is shaky, and
+   an open hand with fingers up would point at the ceiling). It starts between your shoulder and your wrist and goes
+   through a steady spot on your hand near the pinch, like pointing with your whole arm. Only where your hand is
+   matters. Moving it a little moves the dot a lot, so the hand can stay low, under the windows.
 
-   The camera sits at your eyes, so every screen pixel is a direction. How far away the hand is comes from its
-   size: MediaPipe gives the hand's real size in metres, the picture gives it in pixels. Which way the hand
-   points comes from the wrist-to-knuckles line in 3D (not the index finger, which bends when you pinch, so
-   the dot stays put when you click). The ray then runs until it meets the sphere the windows sit on, and that
-   point is drawn back on the screen. */
+   Camera at your eyes (VR box, phone held up): done in 3D. The camera is at your eyes, so each pixel is a
+   direction; the hand's distance comes from its real size (MediaPipe's 3D landmarks, metres) against its size in
+   pixels. The shoulder is estimated from your head. The ray runs until it meets the sphere the windows sit on.
+
+   Camera facing you (laptop, selfie camera): the picture is shown as a mirror, and the dot moves like a mouse
+   driven by your hand: its comfortable resting spot is the middle of the screen. */
 const RAY_R = 1.6;
+const RAY_GAIN = 2.2;   // the phone camera sees only a small area, so a small hand move covers all the windows
+const SHOULDER = {x: 0.17, y: 0.24, z: -0.06};  // metres from your eyes: to the side, down, back
 const focal = () => (EH / 2) / Math.tan(camera.fov * Math.PI / 360);
 const sub = (a, b) => ({x: a.x - b.x, y: a.y - b.y, z: a.z - b.z});
 const norm = v => { const l = Math.hypot(v.x, v.y, v.z) || 1; return {x: v.x / l, y: v.y / l, z: v.z / l}; };
-const avg = (W, ids) => ids.reduce((s, i) => ({x: s.x + W[i].x / ids.length, y: s.y + W[i].y / ids.length, z: s.z + W[i].z / ids.length}), {x: 0, y: 0, z: 0});
+const lerp2 = (a, b, k) => ({x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k});
+
+// Back-project a screen point at depth z (metres), in eye space: x right, y down, z forward.
+function toEye(p, z) { const f = focal(); return {x: (p.x - EW / 2) / f * z, y: (p.y - EH / 2) / f * z, z}; }
+function toScreen(E) { const f = focal(); return {x: EW / 2 + f * E.x / E.z, y: EH / 2 + f * E.y / E.z}; }
+
+/* Raw (uncalibrated) ray direction, as yaw and pitch. `start` is where the line leaves the hand (near the pinch);
+   the direction goes through `base`, the bottom of the palm: tilting the hand or pinching hardly moves it, so
+   neither does the dot. */
+function armDir(start, base, wrist, z, side) {
+  const A = toEye(start, z), B = toEye(base, z), Wr = toEye(wrist, z + 0.03);
+  const Sh = {x: SHOULDER.x * side, y: SHOULDER.y, z: SHOULDER.z};
+  const O = {x: Sh.x + (Wr.x - Sh.x) * 0.3, y: Sh.y + (Wr.y - Sh.y) * 0.3, z: Sh.z + (Wr.z - Sh.z) * 0.3};   // shoulder, a bit toward the wrist
+  const d = norm(sub(B, O));
+  return {A, y: Math.atan2(d.x, d.z), p: Math.atan2(d.y, Math.hypot(d.x, d.z))};
+}
+
+/* Out of the box, a hand held comfortably (a little low and to its side of the view) points at the middle.
+   The phone camera only sees the hand when it is up in front of you, higher than a real shoulder ray expects,
+   so without this every ray would aim up. The tutorial's aim step replaces it with your own. */
+function defaultCal() {
+  const wrist = {x: EW / 2 + 0.1 * EW, y: EH * 0.78}, base = {x: wrist.x - 0.005 * EW, y: wrist.y - 0.05 * EH};
+  const r = armDir(base, base, wrist, 0.4, 1);
+  return {y: -r.y, p: -r.p};
+}
 
 function castRay(P, world, t) {
-  const r = hand.ray, f = focal(), cx = EW / 2, cy = EH / 2;
+  const r = hand.ray, f = focal();
   // Distance to the hand: the bone that looks longest compared with its real length is the least foreshortened.
   let z = 0.45;
   if (world) {
@@ -403,29 +442,37 @@ function castRay(P, world, t) {
     if (z > 5) z = 0.45;
   } else z = f * 0.085 / (d2(P[0], P[9]) || 1);
   r.z += (clamp(z, 0.15, 0.9) - r.z) * (r.ok ? 0.3 : 1);
-  // Where the ray starts: between thumb and index tip, in 3D.
-  const sx = (P[4].x + P[8].x) / 2, sy = (P[4].y + P[8].y) / 2;
-  const O = {x: (sx - cx) / f * r.z, y: (sy - cy) / f * r.z, z: r.z};
-  // Which way: wrist to knuckles (camera axes: x right, y down, z away from you).
-  let d;
-  if (world) d = norm(sub(avg(world, [5, 9, 13, 17]), world[0]));
-  else d = norm(O);   // no 3D: point straight out from your eye through the hand
-  const rawY = Math.atan2(d.x, d.z), rawP = Math.atan2(d.y, Math.hypot(d.x, d.z));
-  r.rawY = rawY; r.rawP = rawP; r.O = O;
-  const ay = r.ay.filter(rawY + (S.cal?.y || 0), t), ap = r.ap.filter(rawP + (S.cal?.p || 0), t);
-  const cp = Math.cos(ap);
-  const D = {x: Math.sin(ay) * cp, y: Math.sin(ap), z: Math.cos(ay) * cp};
-  // Meet the sphere of radius RAY_R around your head.
-  const b = O.x * D.x + O.y * D.y + O.z * D.z, c = O.x * O.x + O.y * O.y + O.z * O.z - RAY_R * RAY_R;
-  const k = -b + Math.sqrt(Math.max(0, b * b - c));
-  const E = {x: O.x + D.x * k, y: O.y + D.y * k, z: O.z + D.z * k};
-  r.ox = sx; r.oy = sy;
-  if (E.z > 0.2) { r.ex = cx + f * E.x / E.z; r.ey = cy + f * E.y / E.z; }
-  else {
-    // Pointing far to the side or up: no spot to point at, but still show the line heading that way.
-    const Q = {x: O.x + D.x * 0.08, y: O.y + D.y * 0.08, z: Math.max(0.05, O.z + D.z * 0.08)};
-    const qx = cx + f * Q.x / Q.z - sx, qy = cy + f * Q.y / Q.z - sy, l = Math.hypot(qx, qy) || 1;
-    r.ex = sx + qx / l * 4 * EW; r.ey = sy + qy / l * 4 * EW;
+  // The steady spot: between the index knuckle and the thumb's middle joint. It hardly moves when you pinch.
+  const aim = lerp2(P[5], P[2], 0.45);
+  r.ox = aim.x; r.oy = aim.y;
+  const side = hand.side;
+
+  if (mirror) {
+    // Facing you (like Ultraleap's TouchFree for screens): a hand held up in front of you, a little below your face,
+    // is the middle of the screen, and moving it moves the dot about twice as far. The same for either hand,
+    // because guessing left or right wrong must never throw the dot across the screen.
+    const base = lerp2(P[0], P[9], 0.3);
+    const ex = r.fx.filter(EW / 2 + (base.x - EW / 2) * 1.9, t), ey = r.fy.filter(EH / 2 + (base.y - EH * 0.7) * 1.9, t);
+    r.ex = ex; r.ey = ey; r.rawY = 0; r.rawP = 0; r.O = null;
+  } else {
+    const raw = armDir(aim, lerp2(P[0], P[9], 0.3), P[0], r.z, side);
+    const cal = S.cal || (r.dc ||= defaultCal());
+    r.rawY = raw.y; r.rawP = raw.p; r.O = raw.A;
+    const ay = r.ay.filter((raw.y + cal.y * side) * RAY_GAIN, t), ap = r.ap.filter((raw.p + cal.p) * RAY_GAIN, t);
+    const cp = Math.cos(ap);
+    const D = {x: Math.sin(ay) * cp, y: Math.sin(ap), z: Math.cos(ay) * cp};
+    const O = raw.A;
+    // Meet the sphere of radius RAY_R around your head.
+    const b = O.x * D.x + O.y * D.y + O.z * D.z, c = O.x * O.x + O.y * O.y + O.z * O.z - RAY_R * RAY_R;
+    const k = -b + Math.sqrt(Math.max(0, b * b - c));
+    const E = {x: O.x + D.x * k, y: O.y + D.y * k, z: O.z + D.z * k};
+    if (E.z > 0.2) { const e = toScreen(E); r.ex = e.x; r.ey = e.y; }
+    else {
+      // Pointing far off to the side: no spot to point at, but still show the line heading that way.
+      const Q = toScreen({x: O.x + D.x * 0.08, y: O.y + D.y * 0.08, z: Math.max(0.05, O.z + D.z * 0.08)});
+      const qx = Q.x - aim.x, qy = Q.y - aim.y, l = Math.hypot(qx, qy) || 1;
+      r.ex = aim.x + qx / l * 4 * EW; r.ey = aim.y + qy / l * 4 * EW;
+    }
   }
   const m = 30;
   r.on = r.ex > -m && r.ex < EW + m && r.ey > -m && r.ey < EH + m;
@@ -435,16 +482,17 @@ function castRay(P, world, t) {
 /* Point the hand ray at a spot on screen and save the difference as your personal offset (tutorial). */
 function calibrateRay(x, y) {
   const r = hand.ray;
+  if (mirror) return true;            // facing-you mode needs no aiming
   if (!r.O) return false;
   const f = focal(), T0 = norm({x: x - EW / 2, y: y - EH / 2, z: f});
-  const T = {x: T0.x * RAY_R, y: T0.y * RAY_R, z: T0.z * RAY_R};
-  const d = norm(sub(T, r.O));
+  const d = norm(sub({x: T0.x * RAY_R, y: T0.y * RAY_R, z: T0.z * RAY_R}, r.O));
   const wantY = Math.atan2(d.x, d.z), wantP = Math.atan2(d.y, Math.hypot(d.x, d.z));
-  S.cal = {y: clamp(wantY - r.rawY, -0.6, 0.6), p: clamp(wantP - r.rawP, -0.6, 0.6)};
+  S.cal = {y: clamp((wantY / RAY_GAIN - r.rawY) * hand.side, -0.8, 0.8), p: clamp(wantP / RAY_GAIN - r.rawP, -0.8, 0.8)};
   saveS();
   r.ay.reset(); r.ap.reset();
   return true;
 }
+ctx.mirror = () => mirror;
 ctx.calibrateRay = el => { const b = el.getBoundingClientRect(); return calibrateRay(b.left + b.width / 2 - eyeX, b.top + b.height / 2); };
 
 /* Glide the drawn ray toward the latest camera result every frame, so it moves smoothly at 60 fps even
@@ -483,6 +531,8 @@ function drawRays(show, p, onScreen) {
     r.grad.setAttribute('x1', mx); r.grad.setAttribute('y1', my);
     r.grad.setAttribute('x2', ex); r.grad.setAttribute('y2', ey);
     if (r.offs !== !onScreen) { r.offs = !onScreen; r.svg.classList.toggle('offs', !onScreen); }
+    const hot = !!hoverEl;   // the end dot grows on something you can press
+    if (r.hot !== hot) { r.hot = hot; r.svg.classList.toggle('hot', hot); }
     r.t.setAttribute('cx', g.tx); r.t.setAttribute('cy', g.ty);
     r.i.setAttribute('cx', g.ix); r.i.setAttribute('cy', g.iy);
     r.end.setAttribute('cx', ptr.x); r.end.setAttribute('cy', ptr.y);
@@ -496,7 +546,10 @@ function updatePointer(now, dt) {
   const handOn = S.hands && hand.vis && now - hand.t < 300;
   const useRay = S.aim === 'ray' || !S.vr;
   if (handOn && useRay && hand.ray.ok) glideRay(dt);
-  if (touchPtr && (touchPtr.down || now - touchPtr.t < 1500)) { ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; }
+  // Tracking can drop a few frames. While you drag, hold the pointer still for a moment instead of jumping elsewhere.
+  const holding = drag && !handOn && (ptr.src === 'ray' || ptr.src === 'look') && now - hand.t < 700;
+  if (holding) { /* keep ptr */ }
+  else if (touchPtr && (touchPtr.down || now - touchPtr.t < 1500)) { ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; }
   else if (handOn && useRay && hand.ray.ok && hand.ray.on) {
     const g = hand.draw;
     // Right after a pinch the dot holds still for a moment (unless you clearly move), so clicks don't slip.
@@ -714,6 +767,6 @@ startUI();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
   window.__vb = {wm, apps, ctx, S, hands, hand, onHand, ptr, head, camera,
-    toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
+    toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

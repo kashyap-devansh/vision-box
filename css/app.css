@@ -406,3 +406,5 @@ body.t-hypr .primary{background:linear-gradient(45deg,var(--a1),var(--a2));color
 .splash .sname{font:600 30px Inter,sans-serif;color:var(--ink)}
 .splash .spin{width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.rays.hot .end{r:16px;fill:rgba(255,255,255,.35)}
+.rays.hot.pinch .end{r:8px;fill:#fff}

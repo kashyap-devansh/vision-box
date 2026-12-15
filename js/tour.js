@@ -27,7 +27,7 @@ export function initTour(ctx, acts, openHome) {
     const L = ['hello'];
     if (S.vr) L.push('size');
     if (S.hands) L.push('hand', 'pinch');
-    if (S.hands && !look) L.push('aim');
+    if (S.hands && !look && !ctx.mirror?.()) L.push('aim');
     L.push('point', 'scroll', 'move', 'apps', 'done');
     t.look = look;
     return L;
@@ -53,7 +53,7 @@ export function initTour(ctx, acts, openHome) {
     t.t0 = performance.now(); t.pc0 = ctx.hand.pinchCount; t.hits.clear(); t.seenT = 0;
     t.y0 = w.y.v; t.p0 = w.p.v;
     const dots = t.steps.map((s, n) => `<i class="${n < t.i ? 'd' : n === t.i ? 'c' : ''}"></i>`).join('');
-    let title = '', body = '', extra = '', btns = '';
+    let title = '', body = '', extra = '', btns = '', left = '';
     const next = label => `<button class="primary" data-act="tour.next">${label}</button>`;
     const skip = `<button class="ghost" data-act="tour.next">Skip</button>`;
     switch (id) {
@@ -81,13 +81,13 @@ export function initTour(ctx, acts, openHome) {
         title = 'Pinch to click';
         body = 'Tap your thumb and index finger together, then open them. The two dots on your fingertips join when it works. Do it twice.';
         extra = `<p class="status"></p>`;
-        btns = skip;
+        left = skip;
         break;
       case 'aim':
         title = 'Aim the line';
-        body = 'Hold your hand like a pen, fingers pointing forward. A line comes out of your fingers the way your hand points. Point it at the circle and pinch.';
+        body = 'The line works like pointing with your whole arm: move your hand and the dot follows, a lot faster. How your hand is turned doesn\'t matter. Keep your hand a bit low, move the dot onto the circle, and pinch.';
         extra = `<div class="calt"><span></span></div><p class="status"></p>`;
-        btns = skip;
+        left = skip;
         break;
       case 'point':
         title = 'Point and click';
@@ -127,7 +127,7 @@ export function initTour(ctx, acts, openHome) {
     w.body.innerHTML = `<div class="tpad">
       <div class="tdots">${dots}</div>
       <div class="tmain">${ART[id]}<div class="ttext"><h2>${title}</h2><p class="sub">${body}</p>${extra}</div></div>
-      <div class="tbtns">${t.i > 0 && id !== 'done' ? `<button class="ghost" data-act="tour.back">${I['arrow-left']}</button>` : ''}<span class="spacer"></span>${btns}</div></div>`;
+      <div class="tbtns">${t.i > 0 && id !== 'done' ? `<button class="ghost" data-act="tour.back">${I['arrow-left']}</button>` : ''}${left}<span class="spacer"></span>${btns}</div></div>`;
   }
 
   const status = (txt, ok) => {
@@ -166,6 +166,7 @@ export function initTour(ctx, acts, openHome) {
       else status(n >= 2 ? 'Perfect' : h.pinch ? 'Pinching… now open' : `Pinch ${n + 1} of 2`, n >= 2);
       if (n >= 2) done();
     } else if (id === 'aim') {
+      if (el < 1200) { t.pc0 = h.pinchCount; return; }   // a pinch left over from the last step must not count
       if (!h.vis) status('Show your hand to the camera');
       else status(h.pinch ? '' : 'Point at the circle, then pinch');
       if (h.pinchCount > t.pc0 && ctx.calibrateRay(t.w.body.querySelector('.calt span'))) { status('Aim set. The line now goes where you point', true); done(); }
