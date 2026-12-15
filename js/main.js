@@ -14,16 +14,17 @@ import {Twins} from './twins.js';
    handLook: how your real hand shows over windows: 'ghost' (see-through), 'solid', 'off'.
    theme:    'vision' (glass) or 'hypr' (dark tiles with a gradient border). */
 const DEF = {vr: true, ipd: 0.46, fov: 66, world: 0.6, hands: true, aim: 'ray', handLook: 'ghost', dwellGaze: true,
-  glass: true, theme: 'vision', res: 1080, camId: ''};
-const S = Object.assign({}, DEF, store.get('settings3', {}));
-const saveS = () => store.set('settings3', S);
+  glass: false, theme: 'vision', res: 720, camId: '', cal: null};
+// v4: frosted glass off and a 720p camera by default (both cost a lot on phones). Keep everything else.
+const S = Object.assign({}, DEF, store.get('settings4') || Object.assign(store.get('settings3', {}), {glass: false, res: 720}));
+const saveS = () => store.set('settings4', S);
 const params = new URLSearchParams(location.search);
 if (params.has('nohands')) S.hands = false; // for testing only, not saved
 
 const stage = $('#stage'), eye = $('#eye'), video = $('#cam'), space = $('#space');
 const handc = $('#handc'), hctx = handc.getContext('2d');
 const cursors = [...document.querySelectorAll('.cursor')], reticles = [...document.querySelectorAll('.reticle')];
-const rays = [...document.querySelectorAll('.rays')].map(svg => ({svg, line: svg.querySelector('.ray'), grad: svg.querySelector('linearGradient'),
+const rays = [...document.querySelectorAll('.rays')].map(svg => ({svg, line: svg.querySelector('.ray'), sh: svg.querySelector('.rayS'), grad: svg.querySelector('linearGradient'),
   t: svg.querySelector('.tipT'), i: svg.querySelector('.tipI'), end: svg.querySelector('.end'), prog: svg.querySelector('.prog')}));
 const hudL = $('#hudL'), hudR = $('#hudR'), twinsEl = $('#twins');
 
@@ -155,7 +156,11 @@ const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], 
 const PALM = [0, 1, 2, 5, 9, 13, 17];
 const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0, pinchCount: 0, fistT: 0, fistDone: false,
   px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0, side: 1,
-  tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0};
+  tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0,
+  // The ray, worked out at camera speed (15-30 times a second)…
+  ray: {ok: false, on: false, ox: 0, oy: 0, ex: 0, ey: 0, ay: new OneEuro(0.8, 2), ap: new OneEuro(0.8, 2), z: 0.4, rawY: 0, rawP: 0, O: null},
+  // …and drawn at screen speed (60 a second), gliding toward it.
+  draw: {ox: 0, oy: 0, ex: 0, ey: 0, tx: 0, ty: 0, ix: 0, iy: 0, init: false}};
 let maskDirty = false;
 const evq = [];
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -167,6 +172,7 @@ function onHand(lms, world, t, handed) {
       hand.vis = false;
       if (hand.pinch) { hand.pinch = false; evq.push('up'); }
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
+      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.ok = false; hand.draw.init = false;
     }
     clearMask();
     return;
@@ -201,10 +207,9 @@ function onHand(lms, world, t, handed) {
   hand.x = hand.fx.filter((P[5].x + P[9].x) / 2, t);
   hand.y = hand.fy.filter((P[5].y + P[9].y) / 2, t);
   if (evq[evq.length - 1] === 'down') { hand.px0 = hand.x; hand.py0 = hand.y; hand.moved = false; }
-  // Fingertips for the dots (lightly smoothed).
-  const a = hand.vis ? 0.55 : 1;
-  hand.tx += (P[4].x - hand.tx) * a; hand.ty += (P[4].y - hand.ty) * a;
-  hand.ix += (P[8].x - hand.ix) * a; hand.iy += (P[8].y - hand.iy) * a;
+  // Fingertips for the dots.
+  hand.tx = P[4].x; hand.ty = P[4].y; hand.ix = P[8].x; hand.iy = P[8].y;
+  castRay(P, world, t);
   // Which hand: MediaPipe assumes a mirrored selfie picture, so for the back camera its label is swapped.
   if (handed) hand.side = handed === 'Left' ? 1 : -1;
   else hand.side = hand.x > EW / 2 ? 1 : -1;
@@ -286,6 +291,7 @@ let dwellEl = null, dwellT = 0, pending = null, touchPtr = null;
 const DWELL = 1100, GAIN = 1.5, DEAD = 16;
 let lastP = -1, lastCls = '';
 const v3 = new THREE.Vector3();
+const hit = {x: -1, y: -1, t: 0};
 
 function ray(x, y) {
   v3.set(x / EW * 2 - 1, -(y / EH * 2 - 1), 0.5).unproject(camera).normalize();
@@ -370,27 +376,115 @@ function activate(el, trusted) {
   setTimeout(() => twins.syncAll([...wm.wins.values()]), 0);
 }
 
-/* The hand ray: from an imagined shoulder, through your knuckles, out into the room. Moving your hand a little
-   moves the dot a lot, and a hand held low points at the middle of your view, so it never has to cover a window. */
-const RAY_GAIN = 1.5;
-function rayPoint() {
-  const sx = EW / 2 + hand.side * 0.32 * EH, sy = EH * 1.25;
-  return {x: clamp(sx + (hand.x - sx) * RAY_GAIN, 0, EW - 1), y: clamp(sy + (hand.y - sy) * RAY_GAIN, 0, EH - 1)};
+/* ---------- the hand ray ----------
+   Works like on Quest: the line starts at your pinch and goes the way your hand points.
+
+   The camera sits at your eyes, so every screen pixel is a direction. How far away the hand is comes from its
+   size: MediaPipe gives the hand's real size in metres, the picture gives it in pixels. Which way the hand
+   points comes from the wrist-to-knuckles line in 3D (not the index finger, which bends when you pinch, so
+   the dot stays put when you click). The ray then runs until it meets the sphere the windows sit on, and that
+   point is drawn back on the screen. */
+const RAY_R = 1.6;
+const focal = () => (EH / 2) / Math.tan(camera.fov * Math.PI / 360);
+const sub = (a, b) => ({x: a.x - b.x, y: a.y - b.y, z: a.z - b.z});
+const norm = v => { const l = Math.hypot(v.x, v.y, v.z) || 1; return {x: v.x / l, y: v.y / l, z: v.z / l}; };
+const avg = (W, ids) => ids.reduce((s, i) => ({x: s.x + W[i].x / ids.length, y: s.y + W[i].y / ids.length, z: s.z + W[i].z / ids.length}), {x: 0, y: 0, z: 0});
+
+function castRay(P, world, t) {
+  const r = hand.ray, f = focal(), cx = EW / 2, cy = EH / 2;
+  // Distance to the hand: the bone that looks longest compared with its real length is the least foreshortened.
+  let z = 0.45;
+  if (world) {
+    z = 9;
+    for (const [a, b] of [[0, 5], [0, 17], [5, 17], [0, 9]]) {
+      const px = d2(P[a], P[b]);
+      if (px > 4) z = Math.min(z, f * d3(world[a], world[b]) / px);
+    }
+    if (z > 5) z = 0.45;
+  } else z = f * 0.085 / (d2(P[0], P[9]) || 1);
+  r.z += (clamp(z, 0.15, 0.9) - r.z) * (r.ok ? 0.3 : 1);
+  // Where the ray starts: between thumb and index tip, in 3D.
+  const sx = (P[4].x + P[8].x) / 2, sy = (P[4].y + P[8].y) / 2;
+  const O = {x: (sx - cx) / f * r.z, y: (sy - cy) / f * r.z, z: r.z};
+  // Which way: wrist to knuckles (camera axes: x right, y down, z away from you).
+  let d;
+  if (world) d = norm(sub(avg(world, [5, 9, 13, 17]), world[0]));
+  else d = norm(O);   // no 3D: point straight out from your eye through the hand
+  const rawY = Math.atan2(d.x, d.z), rawP = Math.atan2(d.y, Math.hypot(d.x, d.z));
+  r.rawY = rawY; r.rawP = rawP; r.O = O;
+  const ay = r.ay.filter(rawY + (S.cal?.y || 0), t), ap = r.ap.filter(rawP + (S.cal?.p || 0), t);
+  const cp = Math.cos(ap);
+  const D = {x: Math.sin(ay) * cp, y: Math.sin(ap), z: Math.cos(ay) * cp};
+  // Meet the sphere of radius RAY_R around your head.
+  const b = O.x * D.x + O.y * D.y + O.z * D.z, c = O.x * O.x + O.y * O.y + O.z * O.z - RAY_R * RAY_R;
+  const k = -b + Math.sqrt(Math.max(0, b * b - c));
+  const E = {x: O.x + D.x * k, y: O.y + D.y * k, z: O.z + D.z * k};
+  r.ox = sx; r.oy = sy;
+  if (E.z > 0.2) { r.ex = cx + f * E.x / E.z; r.ey = cy + f * E.y / E.z; }
+  else {
+    // Pointing far to the side or up: no spot to point at, but still show the line heading that way.
+    const Q = {x: O.x + D.x * 0.08, y: O.y + D.y * 0.08, z: Math.max(0.05, O.z + D.z * 0.08)};
+    const qx = cx + f * Q.x / Q.z - sx, qy = cy + f * Q.y / Q.z - sy, l = Math.hypot(qx, qy) || 1;
+    r.ex = sx + qx / l * 4 * EW; r.ey = sy + qy / l * 4 * EW;
+  }
+  const m = 30;
+  r.on = r.ex > -m && r.ex < EW + m && r.ey > -m && r.ey < EH + m;
+  r.ok = true;
 }
 
+/* Point the hand ray at a spot on screen and save the difference as your personal offset (tutorial). */
+function calibrateRay(x, y) {
+  const r = hand.ray;
+  if (!r.O) return false;
+  const f = focal(), T0 = norm({x: x - EW / 2, y: y - EH / 2, z: f});
+  const T = {x: T0.x * RAY_R, y: T0.y * RAY_R, z: T0.z * RAY_R};
+  const d = norm(sub(T, r.O));
+  const wantY = Math.atan2(d.x, d.z), wantP = Math.atan2(d.y, Math.hypot(d.x, d.z));
+  S.cal = {y: clamp(wantY - r.rawY, -0.6, 0.6), p: clamp(wantP - r.rawP, -0.6, 0.6)};
+  saveS();
+  r.ay.reset(); r.ap.reset();
+  return true;
+}
+ctx.calibrateRay = el => { const b = el.getBoundingClientRect(); return calibrateRay(b.left + b.width / 2 - eyeX, b.top + b.height / 2); };
+
+/* Glide the drawn ray toward the latest camera result every frame, so it moves smoothly at 60 fps even
+   though the camera only updates 15-30 times a second. Far moves catch up faster than small jitters. */
+function glideRay(dt) {
+  const r = hand.ray, g = hand.draw;
+  if (!g.init) { Object.assign(g, {ox: r.ox, oy: r.oy, ex: r.ex, ey: r.ey, tx: hand.tx, ty: hand.ty, ix: hand.ix, iy: hand.iy, init: true}); return; }
+  const dist = Math.hypot(r.ex - g.ex, r.ey - g.ey);
+  const ke = 1 - Math.exp(-dt * (14 + Math.min(40, dist * 0.25)));
+  const kh = 1 - Math.exp(-dt * 22);
+  g.ex += (r.ex - g.ex) * ke; g.ey += (r.ey - g.ey) * ke;
+  g.ox += (r.ox - g.ox) * kh; g.oy += (r.oy - g.oy) * kh;
+  g.tx += (hand.tx - g.tx) * kh; g.ty += (hand.ty - g.ty) * kh;
+  g.ix += (hand.ix - g.ix) * kh; g.iy += (hand.iy - g.iy) * kh;
+}
+
+/* Clicks happen where you pointed just before your fingers closed: pinching moves the hand a little,
+   and the click must not land on the button next door. */
+const trail = [];
+function remember(now) { trail.push({x: ptr.x, y: ptr.y, t: now}); while (trail.length > 20) trail.shift(); }
+function before(now, ms) { for (let i = trail.length - 1; i >= 0; i--) if (now - trail[i].t >= ms) return trail[i]; return trail[0]; }
+let lockUntil = 0, lockAt = null;
+
 let raysOn = null;
-function drawRays(show, p) {
+function drawRays(show, p, onScreen) {
   if (show !== raysOn) { raysOn = show; for (const r of rays) r.svg.classList.toggle('on', show); }
   if (!show) return;
-  const mx = (hand.tx + hand.ix) / 2, my = (hand.ty + hand.iy) / 2;
+  const g = hand.draw, mx = g.ox, my = g.oy;
   const pin = hand.pinch ? 'pinch' : '';
   for (const r of rays) {
     r.line.setAttribute('x1', mx); r.line.setAttribute('y1', my);
-    r.line.setAttribute('x2', ptr.x); r.line.setAttribute('y2', ptr.y);
+    r.sh.setAttribute('x1', mx); r.sh.setAttribute('y1', my);
+    const ex = onScreen ? ptr.x : g.ex, ey = onScreen ? ptr.y : g.ey;
+    r.line.setAttribute('x2', ex); r.line.setAttribute('y2', ey);
+    r.sh.setAttribute('x2', ex); r.sh.setAttribute('y2', ey);
     r.grad.setAttribute('x1', mx); r.grad.setAttribute('y1', my);
-    r.grad.setAttribute('x2', ptr.x); r.grad.setAttribute('y2', ptr.y);
-    r.t.setAttribute('cx', hand.tx); r.t.setAttribute('cy', hand.ty);
-    r.i.setAttribute('cx', hand.ix); r.i.setAttribute('cy', hand.iy);
+    r.grad.setAttribute('x2', ex); r.grad.setAttribute('y2', ey);
+    if (r.offs !== !onScreen) { r.offs = !onScreen; r.svg.classList.toggle('offs', !onScreen); }
+    r.t.setAttribute('cx', g.tx); r.t.setAttribute('cy', g.ty);
+    r.i.setAttribute('cx', g.ix); r.i.setAttribute('cy', g.iy);
     r.end.setAttribute('cx', ptr.x); r.end.setAttribute('cy', ptr.y);
     r.prog.setAttribute('cx', ptr.x); r.prog.setAttribute('cy', ptr.y);
     r.prog.style.strokeDashoffset = String(100 - p * 100);
@@ -398,11 +492,18 @@ function drawRays(show, p) {
   }
 }
 
-function updatePointer(now) {
+function updatePointer(now, dt) {
   const handOn = S.hands && hand.vis && now - hand.t < 300;
   const useRay = S.aim === 'ray' || !S.vr;
+  if (handOn && useRay && hand.ray.ok) glideRay(dt);
   if (touchPtr && (touchPtr.down || now - touchPtr.t < 1500)) { ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; }
-  else if (handOn && useRay) { const p = rayPoint(); ptr.x = p.x; ptr.y = p.y; ptr.src = 'ray'; }
+  else if (handOn && useRay && hand.ray.ok && hand.ray.on) {
+    const g = hand.draw;
+    // Right after a pinch the dot holds still for a moment (unless you clearly move), so clicks don't slip.
+    if (now < lockUntil && lockAt && Math.hypot(g.ex - lockAt.x, g.ey - lockAt.y) < 40) { ptr.x = lockAt.x; ptr.y = lockAt.y; }
+    else { lockUntil = 0; ptr.x = clamp(g.ex, 0, EW - 1); ptr.y = clamp(g.ey, 0, EH - 1); }
+    ptr.src = 'ray';
+  }
   else if (S.vr) {
     ptr.x = EW / 2; ptr.y = EH / 2;
     // Look mode: pinch and move your hand to drag or scroll from the spot you look at.
@@ -432,12 +533,21 @@ function updatePointer(now) {
     if (fp >= 1) { hand.fistDone = true; apps.toggleHome(); buzz(15); }
   }
 
+  if (ptr.src === 'ray' && now >= lockUntil) remember(now);
   if (!ptr.src) setHover(null, null);
-  else if (!drag) { const {el, win} = hitTest(); setHover(el, win); }
+  else if (!drag && (Math.abs(ptr.x - hit.x) > 1.5 || Math.abs(ptr.y - hit.y) > 1.5 || now - hit.t > 120)) {
+    // Asking the page what's under the dot is not free: only when it moved, or a few times a second.
+    hit.x = ptr.x; hit.y = ptr.y; hit.t = now;
+    const {el, win} = hitTest(); setHover(el, win);
+  }
 
   while (evq.length) {
     const e = evq.shift();
     if (ptr.src !== 'ray' && ptr.src !== 'look') continue;
+    if (e === 'down' && ptr.src === 'ray' && !drag) {
+      const b = before(now, 120);
+      if (b) { ptr.x = b.x; ptr.y = b.y; lockAt = {x: b.x, y: b.y}; lockUntil = now + 220; const {el, win} = hitTest(); setHover(el, win); }
+    }
     if (e === 'down') press();
     else { release(false); hand.moved = false; }
   }
@@ -464,7 +574,7 @@ function updatePointer(now) {
     lastP = pp;
     for (const c of [...cursors, ...reticles]) c.style.setProperty('--p', pp);
   }
-  drawRays(ptr.src === 'ray', fisting ? fp : 0);
+  drawRays(handOn && useRay && hand.ray.ok && ptr.src !== 'touch', fisting ? fp : 0, ptr.src === 'ray');
 }
 
 /* Real touches. VR box: a tap anywhere = click where you point (works with the headset's button).
@@ -535,7 +645,7 @@ function frame(now) {
   camera.updateMatrixWorld();
   wm.head();
   wm.update(dt);
-  updatePointer(now);
+  updatePointer(now, dt);
   renderer.render(scene, camera);
   twins.render(camera, !!(wm.get('home') || wm.get('kbd') || wm.get('tour')));
 }
@@ -604,6 +714,6 @@ startUI();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
   window.__vb = {wm, apps, ctx, S, hands, hand, onHand, ptr, head, camera,
-    toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH})};
+    toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

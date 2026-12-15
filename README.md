@@ -22,8 +22,13 @@ Hyprland desktop, and you control them by looking and pinching, like Apple Visio
 
 ### Hand ray (default)
 
-A line comes out of your hand, like on Vision Pro and Quest. The dot at its end is what you point at.
-Two small dots sit on your thumb and index fingertip; they join and turn blue when you pinch.
+A line comes out of your fingers and goes **the way your hand points**, like on Quest. The dot at its end is
+what you point at. Two small dots sit on your thumb and index fingertip; they turn blue when you pinch.
+
+- Hold your hand **like a pen, fingers pointing forward**, a bit low so it doesn't cover the windows.
+- The tutorial's **Aim the line** step learns how you point: point at the circle and pinch. Run the tutorial again
+  if the line feels off.
+- If you point away from everything (up at the ceiling), the line still shows which way it's going.
 
 | Do this | What happens |
 |---|---|
@@ -60,7 +65,7 @@ Two small dots sit on your thumb and index fingertip; they join and turn blue wh
 ## Apps inside
 
 YouTube, Spotify, Browser, Photos & Videos (from your phone), Music (from your phone), Wikipedia, Maps,
-Weather, Clock, Cricinfo, Amazon, Flipkart, BBC News, IMDb, Free Movies (Internet Archive), Desmos,
+Weather, Clock, Cricinfo, Amazon, Flipkart, NDTV News, IMDb, Free Movies (Internet Archive), Desmos,
 Excalidraw, Photopea, Settings. Each one has its real logo.
 
 Websites can only appear inside VisionBox if they allow it. Instagram, WhatsApp, Netflix, Hotstar,
@@ -87,7 +92,9 @@ Tested in Chromium on a computer with a fake camera:
 | Pinch doesn't click | Run the tutorial: it tells you whether the camera sees your hand and whether pinches register. Good light helps most. Settings → **Status** shows the tracking rate |
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
 | Your hand hides the windows | Settings → **Your hand over windows**: *See-through* (default) or *Hidden* |
-| The app feels slow | Use **720p** camera quality, turn off **Frosted glass** |
+| The app feels slow | 720p camera and no frosted glass are now the default. Close windows you're not using: each website is loaded twice in a VR box (once per eye) |
+| The line doesn't go where I point | Run the tutorial again (from your apps) and do the **Aim the line** step |
+| An app shows a blank or "Access denied" page | That site refuses to be shown inside other apps. Nothing VisionBox can change |
 
 ## Known limits
 
@@ -103,7 +110,11 @@ Tested in Chromium on a computer with a fake camera:
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` is the tiling window manager: a row of tiles per workspace, floating windows, and spring animations for every move, resize and fade.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
-- **Hand ray:** from an imagined shoulder through your knuckles, with gain, so a hand held low can point anywhere without covering what it points at (`js/main.js`).
+- **Hand ray** (`castRay` in `js/main.js`): the camera sits at your eyes, so each pixel is a direction. The hand's distance
+  comes from its real size (MediaPipe's 3D landmarks, in metres) compared with its size in pixels. Its direction is the
+  wrist-to-knuckles line in 3D (the index finger bends when you pinch, so it isn't used). The ray runs from between your
+  thumb and index tip until it meets the sphere the windows sit on. It's computed at camera speed and drawn gliding at
+  60 fps. Clicks use where you pointed 120 ms before the pinch, so pinching doesn't drag the dot off the button.
 - **Tutorial:** `js/tour.js`.
 - **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. Your real hand is cut out of the camera image and drawn over the windows. No skeleton lines.
 - **App:** a PWA with offline cache (`sw.js`) and Android share target (`manifest.webmanifest`).

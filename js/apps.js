@@ -17,7 +17,7 @@ const APPS = [
   {id: 'cricket', name: 'Cricinfo', img: 'cricinfo', w: 800, url: 'https://www.espncricinfo.com/'},
   {id: 'amazon', name: 'Amazon', img: 'amazon', w: 800, url: 'https://www.amazon.in/'},
   {id: 'flipkart', name: 'Flipkart', img: 'flipkart', w: 800, url: 'https://www.flipkart.com/'},
-  {id: 'news', name: 'BBC News', img: 'bbc', w: 800, url: 'https://www.bbc.com/news'},
+  {id: 'news', name: 'NDTV News', img: 'ndtv', w: 800, url: 'https://www.ndtv.com/'},
   {id: 'imdb', name: 'IMDb', brand: 'imdb', bg: '#f5c518', fg: '#000', w: 800, url: 'https://m.imdb.com/'},
   {id: 'movies', name: 'Free Movies', brand: 'internetarchive', bg: '#1d1d1f', fg: '#fff', w: 1000, url: 'https://archive.org/details/feature_films'},
   {id: 'desmos', name: 'Desmos', img: 'desmos', w: 1000, url: 'https://www.desmos.com/calculator', fixed: true},
@@ -168,13 +168,22 @@ export function initApps(ctx) {
         <iframe ${o.noScroll ? 'style="height:100%"' : ''} allow="autoplay; encrypted-media; fullscreen; clipboard-write"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"></iframe>
       </div>
-      <div class="tip">Blank page? That site doesn't allow being opened inside other apps.</div>`});
+      <div class="tip">Blank page? That site doesn't allow being opened inside other apps.</div>
+      <div class="splash"><div class="sico"></div><div class="sname"></div><i class="spin"></i></div>`});
+    if (fresh) {
+      const f = w.body.querySelector('iframe'), sp = w.body.querySelector('.splash');
+      f.addEventListener('load', () => { if (f.src && f.src !== 'about:blank') sp.classList.add('gone'); });
+      const a = appOf(o.id === 'web' ? 'browser' : o.id === 'maps' ? 'maps' : (o.id || '').replace('app:', ''));
+      if (a) { sp.querySelector('.sico').innerHTML = appIcon(a, 'ico big'); sp.querySelector('.sname').textContent = a.name; }
+    }
     if (fresh) { w.hist = []; w.title = o.title; w.app = o.id === 'web' ? 'browser' : o.id === 'maps' ? 'maps' : o.id?.replace('app:', ''); }
     navWeb(w, url, true);
     return w;
   }
   function navWeb(w, url, push) {
     const f = w.body.querySelector('iframe');
+    const sp = w.body.querySelector('.splash'); sp?.classList.remove('gone');
+    clearTimeout(w.spT); w.spT = setTimeout(() => sp?.classList.add('gone'), 9000);
     f.src = url;
     if (push) w.hist.push(url);
     w.body.querySelector('.url span').textContent = w.title || hostOf(url);

@@ -65,6 +65,12 @@ export class Twins {
       it.f.style.height = f.offsetHeight + 'px';
       it.orig = f;
       const src = box.dataset.twinSrc || f.getAttribute('src');
+      if (!f.__vbl) { f.__vbl = true; f.__src = f.src; f.addEventListener('load', () => { f.__ready = f.src; this.sync(w); }); }
+      // Wait until the original has loaded (or 4 s), so the app the user opened gets the whole connection first.
+      if (src && it.f.dataset.src !== src && f.__ready !== f.src && !box.dataset.twinSrc) {
+        if (!f.__t0 || f.__src !== f.src) { f.__t0 = performance.now(); f.__src = f.src; }
+        if (performance.now() - f.__t0 < 4000) continue;
+      }
       if (src && it.f.dataset.src !== src) {
         it.f.dataset.src = src;
         it.f.src = src;

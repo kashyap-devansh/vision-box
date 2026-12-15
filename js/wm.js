@@ -192,8 +192,9 @@ export class WM {
     if (this.zDirty || this.wins.size + this.dying.size !== this.zN) { this.zN = this.wins.size + this.dying.size; this.sortZ(); }
     const steps = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / steps;
     for (const w of [...this.wins.values(), ...this.dying]) {
+      // Held windows stick to the pointer (it is already smoothed): stiff and critically damped, no wobble.
       const fast = w.dragging || w.sticky;
-      const K = fast ? 260 : 150, C = fast ? 30 : 21;
+      const K = w.dragging ? 700 : fast ? 260 : 150, C = w.dragging ? 53 : fast ? 30 : 21;
       let moved = false;
       for (const s of [w.y, w.p, w.d, w.sc, w.o]) {
         if (s.idle) { if (s.v !== s.t) { s.v = s.t; moved = true; } continue; }
@@ -238,6 +239,7 @@ export class WM {
     w.fy = w.y.v; w.fp = w.p.v;
     w.dragging = true;
     w.el.classList.add('dragging');
+    const d0 = w.d.t; w.d.t = d0 - 0.1;   // lift it toward you while you hold it
     let yaw = w.fy, pitch = w.fp;
     return {
       move: p => {
@@ -250,6 +252,7 @@ export class WM {
       end: () => {
         w.dragging = false;
         w.el.classList.remove('dragging', 'snap');
+        w.d.t = d0;
         // Dropped on the row: tile it there. Anywhere else: it floats.
         if (this.canTile(w, pitch)) { w.sticky = false; this.insertTile(w, yaw); }
         else if (w.kind === 'float' && wasTile) { w.wi = nearestWidth(w.pw); }

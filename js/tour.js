@@ -10,6 +10,7 @@ const ART = {
   hand: `<div class="art wave">${I.hand}</div>`,
   pinch: `<div class="art pinchart"><svg viewBox="0 0 160 120"><g class="pa-t"><path d="M40 118 Q44 84 62 62"/><circle cx="62" cy="62" r="8"/></g>
     <g class="pa-i"><path d="M120 118 Q114 70 96 46"/><circle cx="96" cy="46" r="8"/></g><circle class="pa-m" cx="79" cy="54" r="5"/></svg></div>`,
+  aim: `<div class="art pointart"><svg viewBox="0 0 160 120"><line class="pl" x1="30" y1="100" x2="112" y2="44"/><circle class="pt" cx="30" cy="100" r="6"/><circle class="pe" cx="112" cy="44" r="10"/></svg></div>`,
   point: `<div class="art pointart"><svg viewBox="0 0 160 120"><line class="pl" x1="40" y1="108" x2="120" y2="24"/><circle class="pt" cx="40" cy="108" r="6"/><circle class="pe" cx="120" cy="24" r="10"/></svg></div>`,
   scroll: `<div class="art scrollart">${I['chevron-up']}${I['chevron-up']}</div>`,
   move: `<div class="art moveart"><span class="mw"></span><span class="mb"></span></div>`,
@@ -26,6 +27,7 @@ export function initTour(ctx, acts, openHome) {
     const L = ['hello'];
     if (S.vr) L.push('size');
     if (S.hands) L.push('hand', 'pinch');
+    if (S.hands && !look) L.push('aim');
     L.push('point', 'scroll', 'move', 'apps', 'done');
     t.look = look;
     return L;
@@ -71,7 +73,7 @@ export function initTour(ctx, acts, openHome) {
         break;
       case 'hand':
         title = 'Show your hand';
-        body = 'Hold one hand up in front of the phone, 30 to 50 cm away, palm toward the camera.';
+        body = 'Hold one hand up in front of you, 30 to 50 cm away, so the camera can see it. Keep it a bit low, under the windows.';
         extra = `<p class="status"></p><p class="hint help" hidden></p>`;
         btns = skip;
         break;
@@ -79,6 +81,12 @@ export function initTour(ctx, acts, openHome) {
         title = 'Pinch to click';
         body = 'Tap your thumb and index finger together, then open them. The two dots on your fingertips join when it works. Do it twice.';
         extra = `<p class="status"></p>`;
+        btns = skip;
+        break;
+      case 'aim':
+        title = 'Aim the line';
+        body = 'Hold your hand like a pen, fingers pointing forward. A line comes out of your fingers the way your hand points. Point it at the circle and pinch.';
+        extra = `<div class="calt"><span></span></div><p class="status"></p>`;
         btns = skip;
         break;
       case 'point':
@@ -157,6 +165,10 @@ export function initTour(ctx, acts, openHome) {
       if (!h.vis) status('Show your hand to the camera first');
       else status(n >= 2 ? 'Perfect' : h.pinch ? 'Pinching… now open' : `Pinch ${n + 1} of 2`, n >= 2);
       if (n >= 2) done();
+    } else if (id === 'aim') {
+      if (!h.vis) status('Show your hand to the camera');
+      else status(h.pinch ? '' : 'Point at the circle, then pinch');
+      if (h.pinchCount > t.pc0 && ctx.calibrateRay(t.w.body.querySelector('.calt span'))) { status('Aim set. The line now goes where you point', true); done(); }
     } else if (id === 'scroll') {
       const box = t.w.body.querySelector('.tlist');
       if (+box.dataset.sy > 120) done();
