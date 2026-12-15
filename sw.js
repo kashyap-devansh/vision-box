@@ -1,5 +1,5 @@
 /* Offline support: app files are network-first (so updates arrive), pinned CDN libraries are cache-first. */
-const APP = 'vb-app-v1', CDN = 'vb-cdn-v1';
+const APP = 'vb-app-v2', CDN = 'vb-cdn-v1';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/util.js', 'js/head.js', 'js/hands.js', 'js/wm.js', 'js/apps.js', 'js/twins.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 

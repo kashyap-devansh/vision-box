@@ -496,10 +496,10 @@ export function initApps(ctx) {
 
   /* ---------- shared links (Android share sheet → VisionBox) ---------- */
   function openShared(p) {
-    wm.close(wm.get('home'));
     const raw = p.get('url') || p.get('text') || p.get('title');
     const url = firstUrl(raw) || firstUrl(p.get('text'));
     if (!url) return false;
+    wm.close(wm.get('home'));
     const id = ytId(url);
     if (id) { playYT(id); return true; }
     const sp = url.match(/open\.spotify\.com\/(track|album|playlist|episode|show|artist)\/(\w+)/);
