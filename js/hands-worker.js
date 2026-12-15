@@ -30,6 +30,7 @@ onmessage = async e => {
     try { r = lm.detectForVideo(d.bmp, d.t); } catch (err) {}
     d.bmp.close();
     postMessage({type: 'res', t: d.t, ms: performance.now() - t0,
-      lms: r && r.landmarks && r.landmarks[0] || null, world: r && r.worldLandmarks && r.worldLandmarks[0] || null});
+      lms: r && r.landmarks && r.landmarks[0] || null, world: r && r.worldLandmarks && r.worldLandmarks[0] || null,
+      handed: r && r.handedness && r.handedness[0] && r.handedness[0][0] && r.handedness[0][0].categoryName || null});
   }
 };

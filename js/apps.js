@@ -1,5 +1,6 @@
 import {$, h, esc, toast, store, clamp, fmtTime} from './util.js';
 import {I, BRAND} from './icons.js';
+import {initTour} from './tour.js';
 
 /* App list. Web apps here allow being shown inside another page (checked: no X-Frame-Options / frame-ancestors block).
    Icons: 'sys' = interface icon on a colour, 'brand' = the real logo (Simple Icons), 'img' = the site's own app icon. */
@@ -23,6 +24,7 @@ const APPS = [
   {id: 'draw', name: 'Excalidraw', brand: 'excalidraw', bg: '#6965db', fg: '#fff', w: 1240, url: 'https://excalidraw.com/', fixed: true},
   {id: 'photopea', name: 'Photopea', brand: 'photopea', bg: '#18a497', fg: '#fff', w: 1240, url: 'https://www.photopea.com/', fixed: true},
   {id: 'settings', name: 'Settings', sys: 'settings', bg: 'linear-gradient(160deg,#9aa0b0,#4b5060)', w: 800},
+  {id: 'tour', name: 'Tutorial', sys: 'graduation-cap', bg: 'linear-gradient(160deg,#ffd76a,#ff8a3d)'},
 ];
 
 export function appIcon(a, cls = 'ico') {
@@ -68,7 +70,10 @@ export function initApps(ctx) {
 
   /* ---------- launcher (like wofi: a floating panel in front of you) ---------- */
   function openHome() {
+    // Like visionOS: everything else fades back while your apps are open.
+    wm.dim = true; document.body.classList.add('homeopen');
     return wm.open({id: 'home', kind: 'ui', cls: 'home', w: 1080, h: 700, dist: 1.3, lazy: 0.18, chrome: false,
+      onClose: () => { wm.dim = false; document.body.classList.remove('homeopen'); },
       html: `<div class="lhead"><button class="search" data-act="home.search">${I.search}<span>Search the web or type a website</span></button>
         <button class="cbtn" data-act="home" aria-label="Close">${I.x}</button></div>
         <div class="grid">${APPS.map(a => `<button class="app" data-act="app" data-app="${a.id}">${appIcon(a)}<span class="lbl">${a.name}</span></button>`).join('')}</div>`});
@@ -139,6 +144,7 @@ export function initApps(ctx) {
     else if (id === 'weather') w = openWeather();
     else if (id === 'clock') w = openClock();
     else if (id === 'settings') w = openSettings();
+    else if (id === 'tour') w = openTour();
     else if (id === 'maps') {
       const l = store.get('loc', {lat: 20.59, lon: 78.96});
       const d = store.get('loc') ? 0.04 : 12;
@@ -568,18 +574,22 @@ export function initApps(ctx) {
       <div data-scroll><div class="slist">
       <h3>View</h3>
       ${seg('vr', 'Mode', [[true, 'VR box'], [false, 'In hand']])}
+      ${seg('theme', 'Style', [['vision', 'Vision'], ['hypr', 'Hyprland']])}
+      ${num('world', 'World size (VR box)', Math.round(S.world * 100) + '%')}
       ${num('ipd', 'Eye distance', Math.round(S.ipd * 1000) / 10 + '%')}
       ${num('fov', 'Camera angle', S.fov + '°')}
+      <div class="srow"><span>Camera</span><button data-act="cam.next">${I['switch-camera']}Switch camera</button></div>
       ${seg('res', 'Camera quality', [[720, '720p'], [1080, '1080p']])}
-      ${tog('glass', 'Frosted glass (slower)')}
+      ${tog('glass', 'Frosted glass')}
       <h3>Hands</h3>
       ${tog('hands', 'Hand tracking')}
-      ${seg('aim', 'Point with', [['look', 'Look + pinch'], ['hand', 'Hand cursor']])}
+      ${seg('aim', 'Point with', [['ray', 'Hand ray'], ['look', 'Look + pinch']])}
       ${seg('handLook', 'Your hand over windows', [['ghost', 'See-through'], ['solid', 'Solid'], ['off', 'Hidden']])}
       ${tog('dwellGaze', 'No hand: look at a button to click')}
       <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>
       <h3>Windows</h3>
       <div class="row"><button data-act="recenter">${I['locate-fixed']}Bring windows here</button><button data-act="set.reset">${I.x}Close all</button><button data-act="exit">${I.power}Exit</button></div>
+      <div class="row"><button data-act="app" data-app="tour">${I['graduation-cap']}Tutorial</button></div>
       </div></div></div>`;
   }
   acts['set.tog'] = el => { const k = el.dataset.k; S[k] = !S[k]; saveS(); ctx.apply(k); renderSettings(); };
@@ -592,6 +602,7 @@ export function initApps(ctx) {
     const k = el.dataset.k, d = +el.dataset.d;
     if (k === 'ipd') S.ipd = clamp(Math.round((S.ipd + d * 0.005) * 1000) / 1000, 0.36, 0.6);
     if (k === 'fov') S.fov = clamp(S.fov + d * 2, 40, 100);
+    if (k === 'world') S.world = clamp(Math.round((S.world + d * 0.05) * 100) / 100, 0.35, 1);
     saveS(); ctx.apply(k); renderSettings();
   };
   acts['set.reset'] = () => { for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w); };
@@ -626,5 +637,8 @@ export function initApps(ctx) {
     if (dock) { dock.op = -p; dock.chasing = true; }
   }
 
-  return {acts, openDefaults, openShared, openApp, toggleHome, openKeyboard, playYT, setWs, placeChrome};
+  const tourOpen = initTour(ctx, acts, openHome);
+  function openTour() { const w = tourOpen(); w.app = 'tour'; renderChrome(); return w; }
+
+  return {acts, openDefaults, openShared, openApp, toggleHome, openKeyboard, playYT, setWs, placeChrome, openTour};
 }

@@ -164,7 +164,7 @@ export class WM {
       } else { ty = w.fy; tp = w.fp; }
       w.y.t = w.y.v + angDiff(ty + slide, w.y.v);
       w.p.t = tp;
-      w.o.t = hidden || w.minimised ? 0 : 1;
+      w.o.t = hidden || w.minimised ? 0 : this.dim && w.kind !== 'ui' ? 0.07 : 1;
       if (!hidden && !w.obj.visible) w.obj.visible = true;
     }
   }

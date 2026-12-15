@@ -14,40 +14,46 @@ Hyprland desktop, and you control them by looking and pinching, like Apple Visio
 
 ## Using it
 
-1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Look + pinch** (best in a VR box) or **Hand cursor**.
+1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Hand ray** (default) or **Look + pinch**.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
+4. The first time, a **tutorial** walks you through everything and checks each step works. It's in your apps
+   (and on the start screen) any time.
 
-### Look + pinch (default)
+### Hand ray (default)
 
-The dot in the middle of your view is where you point: turn your head to aim. Then pinch with your hand
-anywhere the camera can see it. Your hand can stay low, out of the way, so it never covers the window you're using.
+A line comes out of your hand, like on Vision Pro and Quest. The dot at its end is what you point at.
+Two small dots sit on your thumb and index fingertip; they join and turn blue when you pinch.
 
 | Do this | What happens |
 |---|---|
-| Look at a button, pinch thumb + index finger | Click |
-| Pinch, then move your hand | Scroll, drag a seek bar |
-| Look at the bar under a window, pinch and move | Move the window |
+| Point, then pinch thumb + index finger | Click |
+| Pinch, move your hand, let go | Scroll, drag a seek bar |
+| Point at the bar under a window, pinch and move | Move the window |
 | Make a fist and hold it | Open / close your apps |
-| No hand in view: hold the dot on a button for a second | Click without hands |
+| No hand in view: hold the middle dot on a button for a second | Click without hands |
 | Tap the screen or the headset's button | Click where you point |
 
-The dot shows what it sees: a thin ring means head only, a thick blue ring means your hand is ready,
-and a small green dot means you're pinching.
+**Look + pinch** instead aims with the dot in the middle of your view (turn your head), and you pinch anywhere.
 
-### Windows (like Hyprland)
+### Size and fit
 
-- New windows **tile** in a row around you, with gaps, and open where you're looking. The others slide aside.
-- The window you look at gets the **cyan-to-green border** (focus follows where you point).
+- **World size** (Settings, or the tutorial's first step): a phone camera image cropped to fill each eye and then
+  magnified by the lenses makes the room and your hands look about 2× too big and too close. World size shows more of
+  the camera picture so things look their real size. The default is 60%. Raise it if the picture feels too small.
+- **Switch camera** (Settings): many phones have a wide camera, which shows more of the room.
+- **Eye distance**: change it until the two pictures merge into one.
+- **Camera angle**: change it if windows slide when you turn your head.
+
+### Windows
+
+- New windows **tile** in a row around you and open where you're pointing. The others slide aside.
 - **Drag a window off the row** and it floats. **Drop it back on the row** and it tiles there.
 - Under each window: **×** close, **− / +** narrower / wider, **bar** to move, **float / tile**, **pin / follow**.
-- **Follow** on a tiled window makes the whole row follow you when you turn. On a floating window, just that window.
-- **Top bar** (look up): workspaces **1–4**, date and time, weather, battery, and a hand icon that turns green when your hand is seen.
-- **Dock** (look down): apps button, your open windows (pick one to bring it in front of you), and **bring windows here**.
-- **Cinema** in YouTube: the video floats big in front of you and the room goes dark.
-
-**Fit to your box:** Apps → Settings → *Eye distance* until the two pictures merge into one.
-If windows slide when you turn your head, change *Camera angle*.
+- **Top bar** (look up): workspaces **1–4**, time, weather, battery, and a hand icon that turns green when your hand is seen.
+- **Dock** (look down): apps, your open windows, and **bring windows here**.
+- **Styles** (Settings): **Vision** (glass, round, the default) or **Hyprland** (dark tiles, gradient border on the active window).
+- **Cinema** in YouTube: the video fills your view and the room goes dark.
 
 **YouTube:** in the YouTube app tap **Share → VisionBox**, and the video opens in VisionBox.
 
@@ -66,7 +72,7 @@ Tested in Chromium on a computer with a fake camera:
 
 - Both eyes show the same picture, including YouTube and websites
 - Opening apps, tiling, floating and re-tiling windows, workspaces, the dock
-- Look + pinch to click, pinch-drag to move a window (with simulated hand data, because the fake camera has no real hand)
+- The whole tutorial, start to finish, with a simulated hand aiming the hand ray at the real buttons: pinch, three targets, scrolling, moving a window, opening apps (simulated because the fake camera has no real hand)
 - Hand tracking runs in a background thread: with it running, the 3D view stayed at a steady 60 fps
 - Hand-held mode in portrait and landscape
 
@@ -78,7 +84,8 @@ Tested in Chromium on a computer with a fake camera:
 |---|---|
 | You see two pictures instead of one | Settings → **Eye distance**: change it until the two pictures merge |
 | Windows slide when you turn your head | Settings → **Camera angle** |
-| Pinch doesn't click | Look at the top bar: is the hand icon green? If not, the camera can't see your hand. Use good light and keep your hand in front of the camera. Settings → **Status** shows the tracking rate |
+| Pinch doesn't click | Run the tutorial: it tells you whether the camera sees your hand and whether pinches register. Good light helps most. Settings → **Status** shows the tracking rate |
+| Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
 | Your hand hides the windows | Settings → **Your hand over windows**: *See-through* (default) or *Hidden* |
 | The app feels slow | Use **720p** camera quality, turn off **Frosted glass** |
 
@@ -96,8 +103,19 @@ Tested in Chromium on a computer with a fake camera:
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` is the tiling window manager: a row of tiles per workspace, floating windows, and spring animations for every move, resize and fade.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
+- **Hand ray:** from an imagined shoulder through your knuckles, with gain, so a hand held low can point anywhere without covering what it points at (`js/main.js`).
+- **Tutorial:** `js/tour.js`.
 - **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. Your real hand is cut out of the camera image and drawn over the windows. No skeleton lines.
 - **App:** a PWA with offline cache (`sw.js`) and Android share target (`manifest.webmanifest`).
+
+### Why not Python?
+
+Everything here has to run on the phone, inside the browser, 60 times a second. Python can't run there
+natively. Pyodide (Python in the browser) adds about 10 MB and is far slower than JavaScript, and a Python
+server would have to receive every camera frame over the network, which adds lag you'd feel in your hands.
+The heavy parts already run as compiled native code: MediaPipe's hand tracking is C++ compiled to WebAssembly
+on the GPU. The real step up would be a native Android app (Kotlin + ARCore), which could track position as
+well as rotation.
 
 ### Libraries
 

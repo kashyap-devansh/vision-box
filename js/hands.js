@@ -10,7 +10,7 @@ const IN_W = 480;   // the model looks at 224×224 anyway; smaller frames are ch
 export class Hands {
   constructor(video, onResult) {
     this.video = video;
-    this.onResult = onResult;   // (landmarks | null, worldLandmarks | null, time)
+    this.onResult = onResult;   // (landmarks | null, worldLandmarks | null, time, 'Left' | 'Right' | null)
     this.on = false;
     this.ready = false;
     this.ms = 0;                // model time per frame
@@ -32,7 +32,7 @@ export class Hands {
       const to = setTimeout(() => { wk.terminate(); rej(new Error('timeout')); }, 45000);
       wk.onmessage = e => {
         const d = e.data;
-        if (d.type === 'res') return this.got(d.lms, d.world, d.t, d.ms);
+        if (d.type === 'res') return this.got(d.lms, d.world, d.t, d.ms, d.handed);
         if (d.type === 'ready') { clearTimeout(to); this.delegate = d.delegate; this.wk = wk; res(); }
         if (d.type === 'error') { clearTimeout(to); wk.terminate(); rej(new Error(d.msg)); }
       };
@@ -50,13 +50,13 @@ export class Hands {
     catch { this.lm = await HandLandmarker.createFromOptions(files, opts('CPU')); this.delegate = 'CPU'; }
   }
 
-  got(lms, world, t, ms) {
+  got(lms, world, t, ms, handed) {
     this.busy = false;
     this.ms = this.ms * 0.9 + ms * 0.1;
     const now = performance.now();
     if (this.lastT) this.fps = this.fps * 0.9 + 1000 / Math.max(1, now - this.lastT) * 0.1;
     this.lastT = now;
-    if (this.on) this.onResult(lms, world, t);
+    if (this.on) this.onResult(lms, world, t, handed);
   }
 
   start() {
@@ -78,7 +78,7 @@ export class Hands {
       } else if (this.lm) {
         let r = null;
         try { r = this.lm.detectForVideo(v, t); } catch {}
-        this.got(r?.landmarks?.[0] || null, r?.worldLandmarks?.[0] || null, t, performance.now() - t);
+        this.got(r?.landmarks?.[0] || null, r?.worldLandmarks?.[0] || null, t, performance.now() - t, r?.handedness?.[0]?.[0]?.categoryName);
       }
     };
     step();

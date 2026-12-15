@@ -7,18 +7,24 @@ import {WM} from './wm.js';
 import {initApps} from './apps.js';
 import {Twins} from './twins.js';
 
-/* aim:      'look' = point with your head (dot in the middle), pinch anywhere to click. Like Vision Pro.
-             'hand' = a cursor follows your hand.
-   handLook: how your real hand shows over windows: 'ghost' (see-through), 'solid', 'off'. */
-const DEF = {vr: true, ipd: 0.46, fov: 66, hands: true, aim: 'look', handLook: 'ghost', dwellGaze: true, glass: false, res: 1080};
-const S = Object.assign({}, DEF, store.get('settings2', {}));
-const saveS = () => store.set('settings2', S);
+/* aim:      'ray'  = a line comes out of your hand and a dot shows where it points. Pinch to click.
+             'look' = the dot in the middle of your view points (turn your head). Pinch anywhere to click.
+   world:    how big the room looks in a VR box. 1 = cropped to fill each eye (looks about 2× too big
+             through the lenses). Lower shows more of the camera picture, so things look their real size.
+   handLook: how your real hand shows over windows: 'ghost' (see-through), 'solid', 'off'.
+   theme:    'vision' (glass) or 'hypr' (dark tiles with a gradient border). */
+const DEF = {vr: true, ipd: 0.46, fov: 66, world: 0.6, hands: true, aim: 'ray', handLook: 'ghost', dwellGaze: true,
+  glass: true, theme: 'vision', res: 1080, camId: ''};
+const S = Object.assign({}, DEF, store.get('settings3', {}));
+const saveS = () => store.set('settings3', S);
 const params = new URLSearchParams(location.search);
 if (params.has('nohands')) S.hands = false; // for testing only, not saved
 
 const stage = $('#stage'), eye = $('#eye'), video = $('#cam'), space = $('#space');
 const handc = $('#handc'), hctx = handc.getContext('2d');
 const cursors = [...document.querySelectorAll('.cursor')], reticles = [...document.querySelectorAll('.reticle')];
+const rays = [...document.querySelectorAll('.rays')].map(svg => ({svg, line: svg.querySelector('.ray'), grad: svg.querySelector('linearGradient'),
+  t: svg.querySelector('.tipT'), i: svg.querySelector('.tipI'), end: svg.querySelector('.end'), prog: svg.querySelector('.prog')}));
 const hudL = $('#hudL'), hudR = $('#hudR'), twinsEl = $('#twins');
 
 /* ---------- 3D scene of HTML windows ---------- */
@@ -46,7 +52,7 @@ function layout() {
   document.body.classList.toggle('vr', S.vr);
   document.body.classList.toggle('handheld', !S.vr);
   document.body.classList.toggle('glass', S.glass);
-  document.body.classList.toggle('aimlook', S.vr && S.aim === 'look');
+  document.body.classList.toggle('t-hypr', S.theme === 'hypr');
   wm.setDistK(S.vr ? 1 : 1.5);
   apps.placeChrome(S.vr);
   if (S.vr) {
@@ -72,6 +78,7 @@ function layout() {
   camera.aspect = EW / EH;
   hudL.style.cssText = `left:${eyeX}px;width:${EW}px`;
   hudR.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px`;
+  for (const r of rays) r.svg.setAttribute('viewBox', `0 0 ${EW} ${EH}`);
   twinsEl.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px;height:${EH}px`;
   twins.setSize(EW, EH);
   twins.setOn(S.vr);
@@ -80,15 +87,19 @@ function layout() {
   updateFov();
 }
 
-/* Match the 3D camera to the phone camera so pinned windows stay glued to the room. */
+/* The camera picture is placed explicitly (not object-fit), so its size is under our control:
+   in a VR box it is shrunk by S.world so the room looks its real size through the lenses.
+   The 3D camera is matched to the picture, so windows stay glued to the room at any size. */
 let VW = 1280, VH = 720, vScale = 1, vOX = 0, vOY = 0;
 function updateFov() {
   VW = video.videoWidth || 1280; VH = video.videoHeight || 720;
-  vScale = Math.max(EW / VW, EH / VH);
+  const k = S.vr ? S.world : 1;
+  vScale = Math.max(EW / VW, EH / VH) * k;
   vOX = (EW - VW * vScale) / 2; vOY = (EH - VH * vScale) / 2;
+  video.style.cssText = `left:${vOX}px;top:${vOY}px;width:${VW * vScale}px;height:${VH * vScale}px`;
   const tanH = Math.tan(S.fov * Math.PI / 360);
   const tanV = tanH * VH / VW;                       // camera's vertical half-angle
-  const shown = (EH / vScale) / VH;                  // fraction of camera height visible
+  const shown = (EH / vScale) / VH;                  // eye height, in camera heights
   camera.fov = 2 * Math.atan(tanV * shown) * 180 / Math.PI;
   camera.updateProjectionMatrix();
 }
@@ -99,15 +110,17 @@ let camStream = null;
 async function startCam() {
   camStream?.getTracks().forEach(t => t.stop());
   const hi = S.res === 1080;
+  const v = {width: {ideal: hi ? 1920 : 1280}, height: {ideal: hi ? 1080 : 720}, frameRate: {ideal: 30, max: 30}};
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({audio: false, video: {
-      facingMode: {ideal: 'environment'}, width: {ideal: hi ? 1920 : 1280}, height: {ideal: hi ? 1080 : 720}, frameRate: {ideal: 30, max: 30}}});
-    // Sharper, steadier picture where the phone supports it.
+    try { camStream = await navigator.mediaDevices.getUserMedia({audio: false, video: S.camId ? {...v, deviceId: {exact: S.camId}} : {...v, facingMode: {ideal: 'environment'}}}); }
+    catch (e) { if (!S.camId) throw e; S.camId = ''; saveS(); camStream = await navigator.mediaDevices.getUserMedia({audio: false, video: {...v, facingMode: {ideal: 'environment'}}}); }
+    // Sharper, steadier picture where the phone supports it; widest zoom the lens allows.
     const tr = camStream.getVideoTracks()[0], caps = tr.getCapabilities?.() || {};
     const adv = {};
     if (caps.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
     if (caps.exposureMode?.includes('continuous')) adv.exposureMode = 'continuous';
     if (caps.whiteBalanceMode?.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+    if (caps.zoom && caps.zoom.min < 1) adv.zoom = caps.zoom.min;
     if (Object.keys(adv).length) tr.applyConstraints({advanced: [adv]}).catch(() => {});
     video.srcObject = camStream;
     await video.play().catch(() => {});
@@ -121,18 +134,34 @@ async function startCam() {
 video.addEventListener('loadedmetadata', updateFov);
 video.addEventListener('resize', updateFov);
 
+/* Next back camera. Many phones have a wide-angle one: it shows more of the room. */
+async function nextCamera() {
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  const back = all.filter(d => /back|rear|environment/i.test(d.label));
+  const list = back.length > 1 ? back : all;
+  if (list.length < 2) { toast('Only one camera found'); return; }
+  const cur = camStream?.getVideoTracks()[0]?.getSettings().deviceId;
+  const i = list.findIndex(d => d.deviceId === cur);
+  const n = list[(i + 1) % list.length];
+  S.camId = n.deviceId; saveS();
+  await startCam();
+  toast(`Camera ${(i + 1) % list.length + 1} of ${list.length}`, 1800);
+}
+acts['cam.next'] = () => nextCamera();
+
 /* ---------- hands ---------- */
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12],
   [13, 14], [14, 15], [15, 16], [17, 18], [18, 19], [19, 20]];
 const PALM = [0, 1, 2, 5, 9, 13, 17];
-const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0, fistT: 0, fistDone: false,
-  px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0};
+const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0, pinchCount: 0, fistT: 0, fistDone: false,
+  px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0, side: 1,
+  tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0};
 let maskDirty = false;
 const evq = [];
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 
-function onHand(lms, world, t) {
+function onHand(lms, world, t, handed) {
   if (!lms) {
     if (hand.vis) {
       hand.vis = false;
@@ -143,17 +172,20 @@ function onHand(lms, world, t) {
     return;
   }
   const P = lms.map(p => ({x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}));
+  if (!P.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return;   // a bad frame must not poison the filters
   const palm = d2(P[0], P[9]) || 1;
 
-  // Pinch: thumb tip to index tip in real centimetres (world landmarks), so it works near or far from the camera.
-  // Two thresholds stop it flickering; it must agree for two frames before it changes.
+  // Pinch: thumb tip to index tip. In real centimetres (world landmarks) so it works near or far, and in the
+  // picture as a backup for when the hand is side-on. Two thresholds stop it flickering, and it must agree
+  // for two frames before it changes.
+  const r2 = d2(P[4], P[8]) / palm;
   let on, off;
-  if (world) { const d = d3(world[4], world[8]); hand.pd = d; on = d < 0.026; off = d > 0.042; }
-  else { const r = d2(P[4], P[8]) / palm; hand.pd = r; on = r < 0.3; off = r > 0.45; }
+  if (world) { const d = d3(world[4], world[8]); hand.pd = d; on = d < 0.03 || r2 < 0.2; off = d > 0.05 && r2 > 0.38; }
+  else { hand.pd = r2; on = r2 < 0.3; off = r2 > 0.45; }
 
   // Fist: all four fingertips curled in toward the wrist, and not pinching.
   const W = world || lms;
-  const curled = [8, 12, 16, 20].every(i => d3z(W[i], W[0]) < d3z(W[i - 3], W[0]) * 1.08);
+  const curled = [8, 12, 16, 20].every(i => d3(W[i], W[0]) < d3(W[i - 3], W[0]) * 1.08);
   const fist = curled && !hand.pinch && performance.now() - hand.pinchEnd > 600 && (!world || d3(world[4], world[8]) > 0.03);
 
   const want = fist ? false : hand.pinch ? !off : on;
@@ -161,19 +193,26 @@ function onHand(lms, world, t) {
     if (++hand.flipN >= 2) {
       hand.pinch = want; hand.flipN = 0;
       evq.push(want ? 'down' : 'up');
-      if (!want) hand.pinchEnd = performance.now();
+      if (want) hand.pinchCount++; else hand.pinchEnd = performance.now();
     }
   } else hand.flipN = 0;
 
-  // Aim from the knuckles: they hardly move when you pinch, so the cursor doesn't jump.
+  // Aim from the knuckles: they hardly move when you pinch, so the pointer doesn't jump.
   hand.x = hand.fx.filter((P[5].x + P[9].x) / 2, t);
   hand.y = hand.fy.filter((P[5].y + P[9].y) / 2, t);
   if (evq[evq.length - 1] === 'down') { hand.px0 = hand.x; hand.py0 = hand.y; hand.moved = false; }
+  // Fingertips for the dots (lightly smoothed).
+  const a = hand.vis ? 0.55 : 1;
+  hand.tx += (P[4].x - hand.tx) * a; hand.ty += (P[4].y - hand.ty) * a;
+  hand.ix += (P[8].x - hand.ix) * a; hand.iy += (P[8].y - hand.iy) * a;
+  // Which hand: MediaPipe assumes a mirrored selfie picture, so for the back camera its label is swapped.
+  if (handed) hand.side = handed === 'Left' ? 1 : -1;
+  else hand.side = hand.x > EW / 2 ? 1 : -1;
+  if (!hand.vis) hand.seenAt = performance.now();
   hand.vis = true; hand.t = performance.now();
   if (fist) { if (!hand.fistT) hand.fistT = performance.now(); } else { hand.fistT = 0; hand.fistDone = false; }
   if (S.handLook !== 'off') drawMask(P, palm); else clearMask();
 }
-const d3z = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 const hands = new Hands(video, onHand);
 
 /* Your real hand, cut out of the camera image and drawn over the windows.
@@ -218,25 +257,29 @@ function applyHandLook() {
   if (S.handLook === 'off') clearMask();
 }
 
-let handsLoading = false;
+let handsLoading = false, handsError = '';
 async function enableHands() {
   hands.on = S.hands;
   if (!S.hands) { hand.vis = false; clearMask(); return; }
   if (hands.ready || handsLoading) return;
-  handsLoading = true;
+  handsLoading = true; handsError = '';
   toast('Loading hand tracking…', 10000);
   try {
     await hands.load();
     hands.start();
-    toast(S.vr && S.aim === 'look' ? 'Hands ready: look at something and pinch to click' : 'Hands ready: point, then pinch to click', 4000);
+    toast('Hands ready', 1500);
   } catch (e) {
     console.warn(e);
-    toast('Hand tracking unavailable. Look at a button for a second to click');
+    handsError = String(e?.message || e).slice(0, 80);
+    toast('Hand tracking couldn\'t start. Look at a button for a second to click');
   }
   handsLoading = false;
 }
+ctx.hand = hand;
+ctx.handsState = () => ({on: S.hands, ready: hands.ready, loading: handsLoading, error: handsError, vis: hand.vis && performance.now() - hand.t < 400,
+  pinch: hand.pinch, pinchCount: hand.pinchCount, fps: hands.fps});
 
-/* ---------- pointer: look, hand, touch or mouse ---------- */
+/* ---------- pointer: hand ray, look, touch or mouse ---------- */
 const ptr = {x: 0, y: 0, src: null};
 let hoverEl = null, hotWin = null, pressEl = null, pressAt = null, drag = null;
 let dwellEl = null, dwellT = 0, pending = null, touchPtr = null;
@@ -261,7 +304,7 @@ function setHover(el, win) {
   if (el !== hoverEl) { hoverEl?.classList.remove('hover'); el?.classList.add('hover'); hoverEl = el; }
   if (win !== hotWin) {
     hotWin?.classList.remove('hot'); win?.classList.add('hot'); hotWin = win;
-    if (win?.__win) wm.setActive(win.__win);   // focus follows the pointer, like Hyprland
+    if (win?.__win) wm.setActive(win.__win);   // focus follows the pointer
   }
 }
 
@@ -278,7 +321,7 @@ function press() {
 function release(trusted) {
   if (drag) {
     const kind = drag.end?.();
-    if (kind) toast(kind === 'tile' ? 'Tiled' : 'Floating: drop it on the row to tile it again', 1600);
+    if (kind === 'tile' || kind === 'float') toast(kind === 'tile' ? 'Tiled' : 'Floating: drop it on the row to tile it again', 1600);
     drag = null; pressEl = null; return;
   }
   const el = pressEl; pressEl = null;
@@ -327,16 +370,40 @@ function activate(el, trusted) {
   setTimeout(() => twins.syncAll([...wm.wins.values()]), 0);
 }
 
+/* The hand ray: from an imagined shoulder, through your knuckles, out into the room. Moving your hand a little
+   moves the dot a lot, and a hand held low points at the middle of your view, so it never has to cover a window. */
+const RAY_GAIN = 1.5;
+function rayPoint() {
+  const sx = EW / 2 + hand.side * 0.32 * EH, sy = EH * 1.25;
+  return {x: clamp(sx + (hand.x - sx) * RAY_GAIN, 0, EW - 1), y: clamp(sy + (hand.y - sy) * RAY_GAIN, 0, EH - 1)};
+}
+
+let raysOn = null;
+function drawRays(show, p) {
+  if (show !== raysOn) { raysOn = show; for (const r of rays) r.svg.classList.toggle('on', show); }
+  if (!show) return;
+  const mx = (hand.tx + hand.ix) / 2, my = (hand.ty + hand.iy) / 2;
+  const pin = hand.pinch ? 'pinch' : '';
+  for (const r of rays) {
+    r.line.setAttribute('x1', mx); r.line.setAttribute('y1', my);
+    r.line.setAttribute('x2', ptr.x); r.line.setAttribute('y2', ptr.y);
+    r.grad.setAttribute('x1', mx); r.grad.setAttribute('y1', my);
+    r.grad.setAttribute('x2', ptr.x); r.grad.setAttribute('y2', ptr.y);
+    r.t.setAttribute('cx', hand.tx); r.t.setAttribute('cy', hand.ty);
+    r.i.setAttribute('cx', hand.ix); r.i.setAttribute('cy', hand.iy);
+    r.end.setAttribute('cx', ptr.x); r.end.setAttribute('cy', ptr.y);
+    r.prog.setAttribute('cx', ptr.x); r.prog.setAttribute('cy', ptr.y);
+    r.prog.style.strokeDashoffset = String(100 - p * 100);
+    if (r.svg.dataset.s !== pin) { r.svg.dataset.s = pin; r.svg.classList.toggle('pinch', !!pin); }
+  }
+}
+
 function updatePointer(now) {
   const handOn = S.hands && hand.vis && now - hand.t < 300;
-  const look = S.vr && S.aim === 'look';
+  const useRay = S.aim === 'ray' || !S.vr;
   if (touchPtr && (touchPtr.down || now - touchPtr.t < 1500)) { ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; }
-  else if (handOn && !look) {
-    // Hand cursor with a little gain, centred a bit low: you can point at the whole view with your hand held low.
-    ptr.x = clamp(EW / 2 + (hand.x - EW / 2) * 1.35, 0, EW - 1);
-    ptr.y = clamp(EH / 2 + (hand.y - EH * 0.6) * 1.35, 0, EH - 1);
-    ptr.src = 'hand';
-  } else if (S.vr) {
+  else if (handOn && useRay) { const p = rayPoint(); ptr.x = p.x; ptr.y = p.y; ptr.src = 'ray'; }
+  else if (S.vr) {
     ptr.x = EW / 2; ptr.y = EH / 2;
     // Look mode: pinch and move your hand to drag or scroll from the spot you look at.
     if (handOn && hand.pinch) {
@@ -348,23 +415,21 @@ function updatePointer(now) {
   } else ptr.src = null;
 
   const fisting = handOn && hand.fistT;
-  const showCur = ptr.src === 'hand' || ptr.src === 'touch' && S.vr || ptr.src === 'look' && hand.moved && hand.pinch;
-  const cls = `${showCur ? 'on' : ''} ${hand.pinch && handOn ? 'pinch' : ''} ${fisting ? 'fist' : ''}`;
-  const tf = `translate3d(${ptr.x}px,${ptr.y}px,0)`;
+  const showCur = ptr.src === 'touch' && S.vr || ptr.src === 'look' && hand.moved && hand.pinch;
+  const cls = `${showCur ? 'on' : ''} ${hand.pinch && handOn ? 'pinch' : ''}`;
   const rcls = `${ptr.src === 'gaze' || ptr.src === 'look' ? 'on' : ''} ${ptr.src === 'look' ? 'hand' : ''} ${ptr.src === 'look' && hand.pinch ? 'pinch' : ''}`;
   if (cls + rcls !== lastCls) {
     lastCls = cls + rcls;
     for (const c of cursors) c.className = 'cursor ' + cls;
     for (const r of reticles) r.className = 'reticle ' + rcls;
   }
-  for (const c of cursors) c.style.transform = tf;
+  if (showCur) { const tf = `translate3d(${ptr.x}px,${ptr.y}px,0)`; for (const c of cursors) c.style.transform = tf; }
 
   // Fist held = apps
+  let fp = 0;
   if (fisting && !hand.fistDone) {
-    const p = (performance.now() - hand.fistT) / 800;
-    for (const c of [...cursors, ...reticles]) c.style.setProperty('--p', Math.min(1, p));
-    lastP = -1;
-    if (p >= 1) { hand.fistDone = true; apps.toggleHome(); buzz(15); }
+    fp = Math.min(1, (performance.now() - hand.fistT) / 800);
+    if (fp >= 1) { hand.fistDone = true; apps.toggleHome(); buzz(15); }
   }
 
   if (!ptr.src) setHover(null, null);
@@ -372,7 +437,7 @@ function updatePointer(now) {
 
   while (evq.length) {
     const e = evq.shift();
-    if (ptr.src !== 'hand' && ptr.src !== 'look') continue;
+    if (ptr.src !== 'ray' && ptr.src !== 'look') continue;
     if (e === 'down') press();
     else { release(false); hand.moved = false; }
   }
@@ -384,20 +449,22 @@ function updatePointer(now) {
   }
   drag?.move(ptr);
 
-  // Dwell: with no hand in view, hold the dot on a button to click it.
+  // Dwell: with no hand in view, hold the dot on a button to click it. Only once you've stopped using your
+  // hand for a few seconds: a hand that just left the view must not leave the dot clicking things.
   checkArm();
-  const dwellOn = !drag && ptr.src === 'gaze' && S.dwellGaze && arm.on;
+  const dwellOn = !drag && ptr.src === 'gaze' && S.dwellGaze && arm.on && (!S.hands || !hand.t || now - hand.t > 5000);
   let p = 0;
   if (dwellOn && hoverEl?.dataset.act) {
     if (dwellEl !== hoverEl) { dwellEl = hoverEl; dwellT = now; }
     p = (now - dwellT) / DWELL;
     if (p >= 1) { activate(hoverEl, false); dwellT = now + 700; p = 0; }
   } else dwellEl = null;
-  const pp = clamp(p, 0, 1);
-  if (pp !== lastP && !fisting) {
+  const pp = fisting ? fp : clamp(p, 0, 1);
+  if (pp !== lastP) {
     lastP = pp;
     for (const c of [...cursors, ...reticles]) c.style.setProperty('--p', pp);
   }
+  drawRays(ptr.src === 'ray', fisting ? fp : 0);
 }
 
 /* Real touches. VR box: a tap anywhere = click where you point (works with the headset's button).
@@ -430,24 +497,39 @@ addEventListener('keydown', e => {
 acts.exit = () => {
   document.body.classList.remove('running');
   $('#start').hidden = false;
+  startUI();
   document.exitFullscreen?.().catch(() => {});
 };
-ctx.handStatus = () => !S.hands ? 'Off' : !hands.ready ? (handsLoading ? 'Loading…' : 'Not loaded')
+ctx.handStatus = () => !S.hands ? 'Off' : handsError ? 'Error: ' + handsError : !hands.ready ? (handsLoading ? 'Loading…' : 'Not loaded')
   : `${hand.vis ? 'Hand seen' : 'No hand'} · ${Math.round(hands.fps)} fps · ${hands.delegate}${hands.mode === 'worker' ? ', background' : ''}`;
 
 function apply(k) {
-  if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim') layout();
-  if (k === 'fov') updateFov();
+  if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim' || k === 'theme') layout();
+  if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
   if (k === 'handLook') applyHandLook();
   if (k === 'res') startCam();
+  if (k === 'glass') perf.n = 0;
 }
 
 /* ---------- loop ---------- */
+// If frosted glass makes the phone drop frames, turn it off by itself.
+const perf = {sum: 0, n: 0, slow: 0};
+function watchPerf(dt) {
+  if (!S.glass) return;
+  perf.sum += dt; perf.n++;
+  if (perf.n < 120) return;
+  const avg = perf.sum / perf.n * 1000;
+  perf.sum = 0; perf.n = 0;
+  perf.slow = avg > 24 ? perf.slow + 1 : 0;
+  if (perf.slow >= 2) { S.glass = false; saveS(); layout(); toast('Frosted glass turned off to keep things smooth', 3000); }
+}
+
 let last = performance.now(), started = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (document.visibilityState === 'visible') watchPerf(dt);
   head.update(dt);
   camera.quaternion.copy(head.q);
   camera.updateMatrixWorld();
@@ -455,7 +537,7 @@ function frame(now) {
   wm.update(dt);
   updatePointer(now);
   renderer.render(scene, camera);
-  twins.render(camera, !!(wm.get('home') || wm.get('kbd')));
+  twins.render(camera, !!(wm.get('home') || wm.get('kbd') || wm.get('tour')));
 }
 setInterval(() => twins.syncAll([...wm.wins.values()]), 400);
 
@@ -464,7 +546,7 @@ let wakeLock = null;
 async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) keepAwake(); });
 
-async function start(userTap) {
+async function start(userTap, tour) {
   $('#start').hidden = true;
   document.body.classList.add('running');
   if (userTap) {
@@ -475,7 +557,7 @@ async function start(userTap) {
   keepAwake();
   layout();
   applyHandLook();
-  if (started) return;
+  if (started) { if (tour) apps.openTour(); return; }
   started = true;
   await startCam();
   layout();
@@ -484,31 +566,35 @@ async function start(userTap) {
   camera.quaternion.copy(head.q); camera.updateMatrixWorld(); wm.head();
   if (src === 'desktop') toast('No motion sensor: use the arrow keys or right-drag to look around', 4000);
   apps.openDefaults();
-  apps.openShared(params);
+  const shared = apps.openShared(params);
   if (params.get('open')) apps.openApp(params.get('open'));
   enableHands();
+  if (tour || (!store.get('tourDone') && !shared && !params.has('test'))) apps.openTour();
 }
 
 /* start screen */
-const mVr = $('#mVr'), mHand = $('#mHand'), ipd = $('#ipd'), aLook = $('#aLook'), aHand = $('#aHand');
+const mVr = $('#mVr'), mHand = $('#mHand'), ipd = $('#ipd'), aRay = $('#aRay'), aLook = $('#aLook');
 function startUI() {
   mVr.classList.toggle('sel', S.vr); mHand.classList.toggle('sel', !S.vr);
-  aLook.classList.toggle('sel', S.aim === 'look'); aHand.classList.toggle('sel', S.aim === 'hand');
+  aRay.classList.toggle('sel', S.aim === 'ray'); aLook.classList.toggle('sel', S.aim === 'look');
   $('#vrOnly').hidden = !S.vr; ipd.value = S.ipd;
   $('#ipdVal').textContent = Math.round(S.ipd * 100) + '%';
   const n = ctx.mediaCount(), m = ctx.trackCount();
   $('#mediaCount').textContent = n || m ? `${n} photos and videos, ${m} songs ready` : '';
+  $('#go').textContent = store.get('tourDone') ? 'Start' : 'Start with the tutorial';
+  $('#tourBtn').hidden = !store.get('tourDone');
 }
 mVr.onclick = () => { S.vr = true; saveS(); startUI(); };
 mHand.onclick = () => { S.vr = false; saveS(); startUI(); };
+aRay.onclick = () => { S.aim = 'ray'; saveS(); startUI(); };
 aLook.onclick = () => { S.aim = 'look'; saveS(); startUI(); };
-aHand.onclick = () => { S.aim = 'hand'; saveS(); startUI(); };
 ipd.oninput = () => { S.ipd = +ipd.value; saveS(); startUI(); };
 $('#addMedia').onclick = () => $('#pickMedia').click();
 $('#addMusic').onclick = () => $('#pickAudio').click();
 $('#pickMedia').onchange = e => { ctx.addMedia(e.target.files); e.target.value = ''; startUI(); };
 $('#pickAudio').onchange = e => { ctx.addAudio(e.target.files); e.target.value = ''; startUI(); };
 $('#go').onclick = () => start(true);
+$('#tourBtn').onclick = () => start(true, true);
 if (params.get('url') || params.get('text')) { const n = $('#shareNote'); n.hidden = false; n.textContent = 'Your shared link opens when you tap Start'; }
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });
@@ -519,5 +605,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 if (params.has('test')) {
   window.__vb = {wm, apps, ctx, S, hands, hand, onHand, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH})};
-  start(false);
+  start(false, params.has('tour'));
 }
