@@ -42,6 +42,35 @@ Calculator (Desmos), Draw (Excalidraw), Settings.
 Websites can only appear inside VisionBox if they allow it. Instagram, WhatsApp, Netflix, Hotstar,
 Google search, Reddit and X block it, so they can't be added. Normal Android apps can't run inside a web app.
 
+## What was tested
+
+Tested in Chromium on a computer with a fake camera:
+
+- Both eyes show the same picture, including YouTube and websites
+- Turning your head: pinned windows stay in place in the room
+- Opening apps from the launcher
+- YouTube playing in both eyes
+- Pinching to drag a window and to click a button (with simulated hand data, because the fake camera has no real hand)
+
+**Not tested on a real phone yet.**
+
+## If something looks wrong
+
+| Problem | Fix |
+|---|---|
+| You see two pictures instead of one | Settings → **Eye distance**: change it until the two pictures merge |
+| Pinned windows slide when you turn your head | Settings → **Camera angle** |
+| Hand tracking is slow or misses your hand | Use good light. On older phones turn **Hand tracking** off and click by looking at buttons |
+| The app feels slow | Turn off **Frosted glass**, use **720p** camera quality |
+
+## Known limits
+
+- **YouTube in the right eye:** the mirror trick can't copy YouTube or websites, so the right eye gets its own copy. That YouTube copy is muted and re-synced to the left one every 1.5 seconds, but it can still be slightly out of time. Two players also use more battery and data.
+- **No lens correction:** the curve of the VR box lenses isn't corrected, so the edges of the view may look a bit bent.
+- **Flat view:** one phone camera means no real depth. Use it sitting down, not walking around.
+- **Clicking inside websites:** hand pinches can't click links inside websites (browsers don't allow it). Use the ▲ ▼ buttons or pinch-drag to scroll, and ⌨️ to type an address. In **Hold in hand** mode you can touch websites directly.
+- **Picking files:** choosing photos, videos or music needs a real tap on the screen, so do it on the start screen or tap the screen when asked.
+
 ## How it works
 
 - **Two eyes from one page:** the left eye is the real page. A CSS double reflection (`-webkit-box-reflect`) copies it to the right eye for free.
