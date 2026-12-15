@@ -64,14 +64,7 @@ body:not(.vr) #hudR{display:none}
 
 /* hand ray: a line from your fingertips to the dot it points at; the fingertip dots join when you pinch */
 .rays{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;opacity:0;transition:opacity .2s}
-.rays .rayS{stroke:rgba(0,0,0,.28);stroke-width:7;stroke-linecap:round}
 .rays.on{opacity:1}
-.rays .ray{stroke-width:3;stroke-linecap:round}
-.rays.pinch .ray{stroke-width:4}
-.rays .tip{fill:#fff;stroke:rgba(0,0,0,.35);stroke-width:1.5;transition:r .15s var(--ease),fill .15s}
-.rays.pinch .tip{fill:var(--acc);r:8px}
-.rays .end{fill:rgba(255,255,255,.2);stroke:#fff;stroke-width:3;transition:r .18s var(--spring),fill .15s}
-.rays.pinch .end{r:7px;fill:#fff}
 .rays .prog{fill:none;stroke:var(--acc);stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
 
 /* gaze dot: hollow when only your head points, thick ring when a hand is ready, shrinks when you pinch */
@@ -394,7 +387,6 @@ body.t-hypr .primary{background:linear-gradient(45deg,var(--a1),var(--a2));color
 /* tutorial: aim target */
 .calt{display:flex;justify-content:center;margin:18px 0 6px}
 .calt span{width:84px;height:84px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 10px rgba(255,255,255,.12),inset 0 0 0 14px rgba(10,132,255,.55);animation:breathe 1.6s ease-in-out infinite}
-.rays.offs .end,.rays.offs .prog{opacity:0}
 
 /* app splash: shows at once, fades when the page has loaded */
 .splash{position:absolute;left:0;right:0;top:72px;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -406,5 +398,9 @@ body.t-hypr .primary{background:linear-gradient(45deg,var(--a1),var(--a2));color
 .splash .sname{font:600 30px Inter,sans-serif;color:var(--ink)}
 .splash .spin{width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.rays.hot .end{r:16px;fill:rgba(255,255,255,.35)}
-.rays.hot.pinch .end{r:8px;fill:#fff}
+
+/* hand cursor, like Meta Quest: a soft ring with a dot that fills in as your fingers close */
+.rays .end{fill:rgba(255,255,255,.18);stroke:#fff;stroke-width:2.5;filter:drop-shadow(0 0 3px rgba(0,0,0,.55));transition:r .16s var(--ease),fill .16s,stroke-width .16s}
+.rays .core{fill:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.5))}
+.rays.hot .end{r:17px;fill:rgba(255,255,255,.28)}
+.rays.pinch .end{r:10px;fill:rgba(255,255,255,.9);stroke-width:3}

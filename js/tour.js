@@ -10,8 +10,8 @@ const ART = {
   hand: `<div class="art wave">${I.hand}</div>`,
   pinch: `<div class="art pinchart"><svg viewBox="0 0 160 120"><g class="pa-t"><path d="M40 118 Q44 84 62 62"/><circle cx="62" cy="62" r="8"/></g>
     <g class="pa-i"><path d="M120 118 Q114 70 96 46"/><circle cx="96" cy="46" r="8"/></g><circle class="pa-m" cx="79" cy="54" r="5"/></svg></div>`,
-  aim: `<div class="art pointart"><svg viewBox="0 0 160 120"><line class="pl" x1="30" y1="100" x2="112" y2="44"/><circle class="pt" cx="30" cy="100" r="6"/><circle class="pe" cx="112" cy="44" r="10"/></svg></div>`,
-  point: `<div class="art pointart"><svg viewBox="0 0 160 120"><line class="pl" x1="40" y1="108" x2="120" y2="24"/><circle class="pt" cx="40" cy="108" r="6"/><circle class="pe" cx="120" cy="24" r="10"/></svg></div>`,
+  aim: `<div class="art pointart"><svg viewBox="0 0 160 120"><circle class="pe" cx="80" cy="60" r="12"/><circle cx="80" cy="60" r="4" fill="#fff"/></svg></div>`,
+  point: `<div class="art pointart"><svg viewBox="0 0 160 120"><circle class="pe" cx="80" cy="60" r="12"/><circle cx="80" cy="60" r="4" fill="#fff"/></svg></div>`,
   scroll: `<div class="art scrollart">${I['chevron-up']}${I['chevron-up']}</div>`,
   move: `<div class="art moveart"><span class="mw"></span><span class="mb"></span></div>`,
   apps: `<div class="art fistart">${I['hand-grab']}</div>`,
@@ -27,7 +27,7 @@ export function initTour(ctx, acts, openHome) {
     const L = ['hello'];
     if (S.vr) L.push('size');
     if (S.hands) L.push('hand', 'pinch');
-    if (S.hands && !look && !ctx.mirror?.()) L.push('aim');
+    if (S.hands && !look) L.push('aim');
     L.push('point', 'scroll', 'move', 'apps', 'done');
     t.look = look;
     return L;
@@ -45,7 +45,7 @@ export function initTour(ctx, acts, openHome) {
     return t.w;
   }
 
-  const point = () => t.look ? 'Turn your head so the dot in the middle is on it' : 'Point at it with your hand (the line shows where)';
+  const point = () => t.look ? 'Turn your head so the dot in the middle is on it' : 'Move the cursor onto it with your hand';
 
   function render() {
     const id = t.steps[t.i], w = t.w;
@@ -84,8 +84,8 @@ export function initTour(ctx, acts, openHome) {
         left = skip;
         break;
       case 'aim':
-        title = 'Aim the line';
-        body = 'The line works like pointing with your whole arm: move your hand and the dot follows, a lot faster. How your hand is turned doesn\'t matter. Keep your hand a bit low, move the dot onto the circle, and pinch.';
+        title = 'Your cursor';
+        body = 'The round cursor moves the same way your hand does, about twice as far. Hold your hand where it\'s comfortable, a bit low, in front of you, and pinch. That spot becomes the middle.';
         extra = `<div class="calt"><span></span></div><p class="status"></p>`;
         left = skip;
         break;
@@ -168,8 +168,8 @@ export function initTour(ctx, acts, openHome) {
     } else if (id === 'aim') {
       if (el < 1200) { t.pc0 = h.pinchCount; return; }   // a pinch left over from the last step must not count
       if (!h.vis) status('Show your hand to the camera');
-      else status(h.pinch ? '' : 'Point at the circle, then pinch');
-      if (h.pinchCount > t.pc0 && ctx.calibrateRay(t.w.body.querySelector('.calt span'))) { status('Aim set. The line now goes where you point', true); done(); }
+      else status(h.pinch ? '' : 'Relax your hand where it\'s comfortable, then pinch');
+      if (h.pinchCount > t.pc0 && ctx.calibrateRay(t.w.body.querySelector('.calt span'))) { status('Done. Move your hand to move the cursor', true); done(); }
     } else if (id === 'scroll') {
       const box = t.w.body.querySelector('.tlist');
       if (+box.dataset.sy > 120) done();

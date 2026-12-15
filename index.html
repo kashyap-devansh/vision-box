@@ -32,12 +32,10 @@
 <div id="hud">
   <canvas id="handc"></canvas>
   <div class="ehud" id="hudL"><div class="vignette"></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div>
-    <svg class="rays" preserveAspectRatio="none"><defs><linearGradient id="rgL" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".55" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient></defs>
-      <line class="rayS"/><line class="ray" stroke="url(#rgL)"/><circle class="tip tipT" r="6"/><circle class="tip tipI" r="6"/><circle class="end" r="12"/><circle class="prog" r="17" pathLength="100"/></svg>
+    <svg class="rays" preserveAspectRatio="none"><circle class="end" r="13"/><circle class="core" r="1.5"/><circle class="prog" r="19" pathLength="100"/></svg>
     <div class="toast"></div></div>
   <div class="ehud" id="hudR"><div class="vignette"></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div>
-    <svg class="rays" preserveAspectRatio="none"><defs><linearGradient id="rgR" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".55" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient></defs>
-      <line class="rayS"/><line class="ray" stroke="url(#rgR)"/><circle class="tip tipT" r="6"/><circle class="tip tipI" r="6"/><circle class="end" r="12"/><circle class="prog" r="17" pathLength="100"/></svg>
+    <svg class="rays" preserveAspectRatio="none"><circle class="end" r="13"/><circle class="core" r="1.5"/><circle class="prog" r="19" pathLength="100"/></svg>
     <div class="toast"></div></div>
 </div>
 
@@ -63,7 +61,7 @@
     <div class="grp">
       <span class="lbl">Point with</span>
       <div class="seg" role="group" aria-label="Pointing">
-        <button id="aRay" type="button">Hand ray<small>A line points from your hand</small></button>
+        <button id="aRay" type="button">Hand cursor<small>Moves with your hand</small></button>
         <button id="aLook" type="button">Look + pinch<small>Aim with your head</small></button>
       </div>
     </div>
@@ -83,7 +81,7 @@
       <summary>How to use</summary>
       <ul>
         <li>Open the front cover of the VR box so the back camera can see.</li>
-        <li><b>Point:</b> a line comes out of your hand. The dot at its end is what you point at.</li>
+        <li><b>Point:</b> a round cursor moves the same way your hand moves, like on Meta Quest.</li>
         <li><b>Click:</b> pinch thumb and index finger together, then let go.</li>
         <li><b>Scroll or drag:</b> pinch, move your hand, let go.</li>
         <li><b>Move a window:</b> point at the bar under it, pinch and move.</li>

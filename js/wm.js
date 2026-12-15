@@ -14,7 +14,9 @@ import {I} from './icons.js';
 
    Every position, size and fade is driven by springs, so things glide instead of jumping. */
 
-export const PX = 0.001;           // metres per CSS pixel
+export const PX = 0.00142;         // metres per CSS pixel
+const FAR = 1.25;                   // everything sits 25% further away than its nominal distance (and PX is bigger),
+                                    // so windows look a little larger but further off, easier on the eyes
 const D = 1.6;                      // distance to windows
 export const TILE_H = 720;
 const WIDTHS = [620, 800, 1000, 1240, 1520];
@@ -94,7 +96,7 @@ export class WM {
   }
 
   /* ---------- strip layout ---------- */
-  angW(w) { return 2 * Math.atan(w.pw * w.s * PX / 2 / (D * this.distK)); }
+  angW(w) { return 2 * Math.atan(w.pw * w.s * PX / 2 / (D * this.distK * FAR)); }
 
   setDistK(k) {
     if (k === this.distK) return;
@@ -221,7 +223,7 @@ export class WM {
 
   place(w) {
     w.dirty = false;
-    const yaw = w.y.v, pitch = w.p.v, dist = w.d.v * this.distK, c = Math.cos(pitch);
+    const yaw = w.y.v, pitch = w.p.v, dist = w.d.v * this.distK * FAR, c = Math.cos(pitch);
     w.obj.position.set(-Math.sin(yaw) * c * dist, Math.sin(pitch) * dist, -Math.cos(yaw) * c * dist);
     w.obj.lookAt(ORIGIN);
     w.obj.scale.setScalar(PX * w.s * w.sc.v);

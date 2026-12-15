@@ -20,16 +20,17 @@ Hyprland desktop, and you control them by looking and pinching, like Apple Visio
 4. The first time, a **tutorial** walks you through everything and checks each step works. It's in your apps
    (and on the start screen) any time.
 
-### Hand ray (default)
+### Hand cursor (default), like Meta Quest
 
-A line comes out of your hand to a dot, like on Quest. The dot is what you point at; it grows when it's on something
-you can press. Two small dots sit on your thumb and index fingertip and turn blue when you pinch.
+A round cursor moves **the same way your hand moves**, about twice as far: hand right, cursor right; hand up,
+cursor up. How your hand is turned doesn't matter. Keep your hand low, in front of you, so it doesn't cover the
+windows.
 
-- It works like **pointing with your whole arm**: only *where* your hand is matters, not how it's turned. Move
-  your hand a little and the dot moves about twice as far, so your hand can stay low, under the windows.
-- The tutorial's **Aim the line** step fits it to you: put the dot on the circle and pinch.
-- **Laptop webcam or selfie camera:** the picture is shown as a mirror, and the dot moves like a mouse driven by
-  your hand. A hand held up in front of your chest puts the dot in the middle of the screen.
+- The cursor's middle **fills in as your fingers come together**, and it shrinks to a solid dot when you pinch.
+- It grows when it's on something you can press.
+- The tutorial's **Your cursor** step sets your comfortable hand spot as the middle: relax your hand and pinch.
+- **Laptop webcam or selfie camera:** the picture is shown as a mirror, so the cursor still moves the way you see
+  your hand move.
 
 | Do this | What happens |
 |---|---|
@@ -111,15 +112,12 @@ Tested in Chromium on a computer with a fake camera:
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` is the tiling window manager: a row of tiles per workspace, floating windows, and spring animations for every move, resize and fade.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
-- **Hand ray** (`castRay` in `js/main.js`), built the way Ultraleap and Meta build theirs: not from how the hand is
-  turned (shaky, and an open hand with fingers up points at the ceiling) but from an estimated shoulder, a bit
-  toward the wrist, through the bottom of the palm, which hardly moves when you tilt your hand or pinch. The
-  camera is at your eyes, so each pixel is a direction. The hand's distance comes from its real size
-  (MediaPipe's 3D landmarks, in metres) against its size in pixels. A default offset makes a comfortably low
-  hand point at the middle, with 2.2× gain because the phone camera sees so little. The tutorial replaces the
-  offset with yours. The ray meets the sphere the windows sit on. It's computed at camera speed and drawn
-  gliding at 60 fps. Clicks use where you pointed 120 ms before the pinch. A camera that faces you uses a mirrored
-  air-mouse mapping instead (Ultraleap TouchFree's approach for screens).
+- **Hand cursor** (`castRay` in `js/main.js`): the bottom of the palm (it barely moves when you pinch or tilt
+  your hand) is mapped around your resting spot with 2.1x gain, then One-Euro filtered and drawn gliding at
+  60 fps. Clicks use where the cursor was 120 ms before the pinch closed. An earlier version used a 3D pointing
+  ray; it depended on how the hand was turned and pointed the wrong way too often, so it was replaced.
+- **Windows** sit 25% further away and are drawn larger (`FAR`, `PX` in `js/wm.js`), so they look a bit bigger
+  but easier on the eyes.
 - **Tutorial:** `js/tour.js`.
 - **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. Your real hand is cut out of the camera image and drawn over the windows. No skeleton lines.
 - **App:** a PWA with offline cache (`sw.js`) and Android share target (`manifest.webmanifest`).
