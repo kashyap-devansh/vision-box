@@ -14,7 +14,7 @@ Hyprland desktop, and you control them by looking and pinching, like Apple Visio
 
 ## Using it
 
-1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Hand ray** (default) or **Look + pinch**.
+1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Hand cursor** (default) or **Look + pinch**.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
 4. The first time, a **tutorial** walks you through everything and checks each step works. It's in your apps
@@ -95,7 +95,7 @@ Tested in Chromium on a computer with a fake camera:
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
 | Your hand hides the windows | Settings → **Your hand over windows**: *See-through* (default) or *Hidden* |
 | The app feels slow | 720p camera and no frosted glass are now the default. Close windows you're not using: each website is loaded twice in a VR box (once per eye) |
-| The line doesn't go where I point | Run the tutorial again (from your apps) and do the **Aim the line** step |
+| The cursor sits in an awkward spot | Run the tutorial again (from your apps) and do the **Your cursor** step |
 | An app shows a blank or "Access denied" page | That site refuses to be shown inside other apps. Nothing VisionBox can change |
 
 ## Known limits
