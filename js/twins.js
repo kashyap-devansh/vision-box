@@ -85,12 +85,17 @@ export class Twins {
   get count() { return this.map.size; }
 
   /* Every frame: follow the original window and its scroll position. */
-  render(camera) {
+  // hide: true while something sits in front of everything (launcher, keyboard): the copies are always drawn
+  // above the right eye, so they would cover it.
+  render(camera, hide = false) {
     if (!this.on || !this.map.size) return;
     for (const [w, t] of this.map) {
       t.obj.position.copy(w.obj.position);
       t.obj.quaternion.copy(w.obj.quaternion);
       t.obj.scale.copy(w.obj.scale);
+      t.obj.visible = w.obj.visible && !hide;
+      if (t.root.style.zIndex !== w.el.style.zIndex) t.root.style.zIndex = w.el.style.zIndex;
+      if (t.root.style.opacity !== w.el.style.opacity) t.root.style.opacity = w.el.style.opacity;
       for (const it of t.items.values()) {
         const tr = it.orig?.style.transform || '';
         if (it.f.style.transform !== tr) it.f.style.transform = tr;

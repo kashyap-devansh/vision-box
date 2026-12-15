@@ -1,34 +1,49 @@
 import * as THREE from 'three';
 import {CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
 import {h, clamp} from './util.js';
+import {I} from './icons.js';
 
-const PX = 0.001; // metres per CSS pixel
+/* A tiling window manager in the room, in the spirit of Hyprland.
+   Every window sits on a sphere around your head (yaw, pitch, distance).
 
-export const ICONS = {
-  close: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>',
-  pin: '<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></svg>',
-  follow: '<svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="M11 21l2-6 3 3v4M13 15l-1-6-4 3M12 9l4 2 2 3"/></svg>',
-  minus: '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>',
-  plus: '<svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg>',
-  home: '<svg viewBox="0 0 24 24"><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="7" r="2.2"/><circle cx="7" cy="17" r="2.2"/><circle cx="17" cy="17" r="2.2"/></svg>',
-};
+   tile    windows of a workspace form one row (a "strip") at eye level, with gaps. Opening a window puts it
+           where you look and the others slide aside. The strip is pinned to the room, or follows you.
+   float   a free window you dragged off the strip. Pinned to the room, or follows you (sticky).
+   widget  small things like the clock. On every workspace.
+   ui      the bar, dock, launcher and keyboard. Always follow you, lazily.
 
-const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+   Every position, size and fade is driven by springs, so things glide instead of jumping. */
+
+export const PX = 0.001;           // metres per CSS pixel
+const D = 1.6;                      // distance to windows
+export const TILE_H = 720;
+const WIDTHS = [620, 800, 1000, 1240, 1520];
+const GAP = 0.04;                   // radians between tiles
+const SLIDE = 0.45;                 // how far a workspace slides when you switch
+const ROW_P = 0;
+export const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const ORIGIN = new THREE.Vector3();
-const _v = new THREE.Vector3();
 
-/* All windows sit on a sphere around you, described by yaw/pitch/distance.
-   pin:    yaw/pitch are fixed in the room.
-   follow: yaw/pitch are offsets from where you look, eased so the window drifts after you. */
+class Spring {
+  constructor(v) { this.v = v; this.t = v; this.vel = 0; }
+  snap(v) { this.v = this.t = v; this.vel = 0; }
+  step(dt, k, c) { const a = -k * (this.v - this.t) - c * this.vel; this.vel += a * dt; this.v += this.vel * dt; }
+  get idle() { return Math.abs(this.v - this.t) < 2e-4 && Math.abs(this.vel) < 2e-3; }
+}
+
 export class WM {
   constructor(scene, camera) {
     this.scene = scene;
     this.camera = camera;
     this.wins = new Map();
     this.yaw = 0; this.pitch = 0;
-    this.centerYaw = 0;
     this._e = new THREE.Euler(0, 0, 0, 'YXZ');
     this.seq = 0;
+    this.cur = 0;
+    this.ws = [0, 1, 2, 3].map(() => ({order: [], anchor: 0, pitch: ROW_P, follow: false, off: 0, total: 0, inited: false}));
+    this.active = null;
+    this.onChange = null;
+    this.distK = 1;   // everything further away when the phone is held in hand (its view is a small window)
   }
 
   head() {
@@ -36,122 +51,333 @@ export class WM {
     this.yaw = this._e.y; this.pitch = this._e.x;
   }
 
+  /* o: {id, kind, w, h, html, cls, chrome, yaw, pitch, dist, scale, lazy, onClose} */
   open(o) {
-    if (o.id && this.wins.has(o.id)) { const w = this.wins.get(o.id); this.bring(w); return w; }
+    if (o.id && this.wins.has(o.id)) { const w = this.wins.get(o.id); this.focus(w); return w; }
+    const kind = o.kind || 'tile';
     const id = o.id || 'w' + (++this.seq);
     const chrome = o.chrome === false ? '' : `<div class="chrome">
-        <button class="cbtn" data-act="win.close">${ICONS.close}</button>
-        <div class="grab" data-grab></div>
-        <button class="cbtn mode" data-act="win.mode"></button>
-        <button class="cbtn" data-act="win.smaller">${ICONS.minus}</button>
-        <button class="cbtn" data-act="win.bigger">${ICONS.plus}</button>
+        <button class="cbtn" data-act="win.close" aria-label="Close">${I.x}</button>
+        <button class="cbtn" data-act="win.smaller" aria-label="Smaller">${I.minus}</button>
+        <div class="grab" data-grab aria-label="Move"></div>
+        <button class="cbtn" data-act="win.bigger" aria-label="Bigger">${I.plus}</button>
+        <button class="cbtn mode" data-act="win.float" aria-label="Float or tile"></button>
+        <button class="cbtn follow" data-act="win.follow" aria-label="Follow me"></button>
       </div>`;
-    const el = h(`<div class="win ${o.cls || ''}"><div class="panel" style="width:${o.w}px;height:${o.h}px">${o.html || ''}</div>${chrome}</div>`);
+    let pw = o.w, ph = o.h, wi = 2;
+    if (kind === 'tile') { wi = nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
+    const el = h(`<div class="win k-${kind} ${o.cls || ''}"><div class="panel" style="width:${pw}px;height:${ph}px">${o.html || ''}</div>${chrome}</div>`);
     const obj = new CSS3DObject(el);
-    const w = {id, el, body: el.firstElementChild, obj, mode: o.mode || 'pin', s: o.scale || 1, dist: o.dist || 1.6,
-      yaw: 0, pitch: 0, oy: 0, op: 0, onClose: o.onClose, fixed: !!o.fixed, pw: o.w, ph: o.h + (o.chrome === false ? 0 : 70)};
+    const dist = o.dist || D;
+    const w = {id, el, body: el.firstElementChild, obj, kind, wi, pw, ph, s: o.scale || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
+      sticky: !!o.follow || kind === 'ui', lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
+      y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.86), o: new Spring(0)};
     el.__win = w;
-    obj.scale.setScalar(PX * w.s);
     this.scene.add(obj);
     this.wins.set(id, w);
 
-    let yaw = this.yaw + (o.yaw || 0);
-    const pitch = clamp(this.pitch + (o.pitch || 0), -1.2, 1.2);
-    if (o.yaw == null && !w.fixed) yaw = this.freeSpot(yaw, pitch, w);
-    if (w.mode === 'follow') { w.oy = angDiff(yaw, this.yaw); w.op = pitch - this.pitch; }
-    this.place(w, yaw, pitch);
-    this.updMode(w);
+    const yaw = this.yaw + (o.yaw || 0), pitch = clamp(this.pitch + (o.pitch || 0), -1.2, 1.2);
+    if (kind === 'tile') {
+      this.insertTile(w, yaw);
+    } else {
+      w.fy = yaw; w.fp = pitch;
+      w.oy = o.yaw || 0; w.op = o.pitch ?? 0;
+    }
+    this.targets();
+    w.y.snap(w.y.t); w.p.snap(w.p.t);
+    w.sc.t = 1; w.o.t = 1;
+    w.sc.v = 0.86;
+    this.updButtons(w);
+    this.place(w);
+    this.onChange?.();
     return w;
   }
 
-  /* Find a nearby direction that doesn't overlap another window, so new windows scatter around you. */
-  freeSpot(yaw, pitch, self) {
-    const half = w => ({x: Math.atan(w.pw * w.s * PX / 2 / w.dist), y: Math.atan(w.ph * w.s * PX / 2 / w.dist)});
-    const me = half(self);
-    for (let i = 0; i < 17; i++) {
-      const y = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.2;
-      let ok = true;
-      for (const w of this.wins.values()) {
-        if (w === self || w.fixed) continue;
-        const o = half(w);
-        if (Math.abs(angDiff(w.yaw, y)) < me.x + o.x + 0.04 && Math.abs(w.pitch - pitch) < me.y + o.y + 0.04) { ok = false; break; }
-      }
-      if (ok) return y;
+  /* ---------- strip layout ---------- */
+  angW(w) { return 2 * Math.atan(w.pw * w.s * PX / 2 / (D * this.distK)); }
+
+  setDistK(k) {
+    if (k === this.distK) return;
+    this.distK = k;
+    for (const ws of this.ws) if (ws.order.length) this.layout(ws, null);
+    for (const w of this.wins.values()) w.dirty = true;
+  }
+
+  // Put a tile into the current strip next to where you look, then slide the strip so it lands at `yaw`.
+  insertTile(w, yaw) {
+    const ws = this.ws[this.cur];
+    const L = ws.order;
+    let idx = L.length;
+    if (L.length) {
+      let best = 0, bd = Infinity;
+      L.forEach((t, i) => { const d = Math.abs(angDiff(t.y.t, yaw)); if (d < bd) { bd = d; best = i; } });
+      idx = angDiff(yaw, L[best].y.t) < 0 ? best + 1 : best;   // smaller yaw = further right
     }
-    return yaw;
+    L.splice(idx, 0, w);
+    w.kind = 'tile'; w.ws = this.cur;
+    this.layout(ws, w, yaw);
   }
 
-  place(w, yaw, pitch) {
-    w.yaw = yaw; w.pitch = pitch;
-    const c = Math.cos(pitch);
-    w.obj.position.set(-Math.sin(yaw) * c * w.dist, Math.sin(pitch) * w.dist, -Math.cos(yaw) * c * w.dist);
-    w.obj.lookAt(ORIGIN);
+  removeTile(w) {
+    const ws = this.ws[w.ws];
+    if (!ws) return;
+    const i = ws.order.indexOf(w);
+    if (i < 0) return;
+    ws.order.splice(i, 1);
+    // Keep the neighbour you were looking at still; the rest closes the gap.
+    const ref = this.nearestTile(ws, this.yaw);
+    if (ref) this.layout(ws, ref, ref.y.t);
   }
 
-  angles(w) { return {yaw: w.yaw, pitch: w.pitch}; }
+  nearestTile(ws, yaw) {
+    let best = null, bd = Infinity;
+    for (const t of ws.order) { const d = Math.abs(angDiff(t.y.t, yaw)); if (d < bd) { bd = d; best = t; } }
+    return best;
+  }
+
+  // Lay the strip out left to right. `ref` ends up centred at `refYaw`.
+  layout(ws, ref, refYaw) {
+    const L = ws.order;
+    let acc = 0;
+    const mid = [];
+    for (const t of L) { const a = this.angW(t); mid.push(acc + a / 2); acc += a + GAP; }
+    ws.total = Math.max(0, acc - GAP);
+    L.forEach((t, i) => { t.rel = ws.total / 2 - mid[i]; });
+    if (ref && L.includes(ref)) ws.anchor = refYaw - ref.rel;
+    else if (!ws.inited) ws.anchor = this.yaw;
+    ws.inited = true;
+    if (ws.follow) ws.off = angDiff(ws.anchor, this.yaw);
+  }
+
+  /* Work out where everything wants to be. */
+  targets() {
+    for (const w of this.wins.values()) {
+      if (w.closing) continue;
+      const hidden = w.ws >= 0 && w.ws !== this.cur;
+      const slide = hidden ? (w.ws < this.cur ? SLIDE : -SLIDE) : 0;
+      let ty, tp;
+      if (w.kind === 'tile') {
+        const ws = this.ws[w.ws];
+        ty = ws.anchor + w.rel; tp = ws.pitch;
+      } else if (w.sticky) {
+        ty = w.fy; tp = w.fp;  // eased toward the head in update()
+      } else { ty = w.fy; tp = w.fp; }
+      w.y.t = w.y.v + angDiff(ty + slide, w.y.v);
+      w.p.t = tp;
+      w.o.t = hidden || w.minimised ? 0 : 1;
+      if (!hidden && !w.obj.visible) w.obj.visible = true;
+    }
+  }
 
   update(dt) {
-    const k = 1 - Math.exp(-dt * 4.5);
+    // Strips and windows that follow you drift after your head, with a dead zone so small head moves don't drag them.
+    const k = 1 - Math.exp(-dt * 3.2);
+    const ws = this.ws[this.cur];
+    if (ws.follow) {
+      const want = this.yaw + ws.off, d = angDiff(want, ws.anchor);
+      if (Math.abs(d) > 0.02) ws.anchor += d * k;
+    }
     for (const w of this.wins.values()) {
-      if (w.mode !== 'follow' || w.dragging) continue;
+      if (!w.sticky || w.dragging) continue;
       const ty = this.yaw + w.oy, tp = clamp(this.pitch + w.op, -1.3, 1.3);
-      const dy = angDiff(ty, w.yaw), dp = tp - w.pitch;
-      if (Math.abs(dy) < 1e-4 && Math.abs(dp) < 1e-4) continue;
-      this.place(w, w.yaw + dy * k, w.pitch + dp * k);
+      const dy = angDiff(ty, w.fy), dp = tp - w.fp;
+      const lz = w.lazy;
+      if (lz && Math.abs(dy) < lz && Math.abs(dp) < lz * 0.8 && !w.chasing) continue;
+      w.chasing = Math.abs(dy) > 0.01 || Math.abs(dp) > 0.01;
+      w.fy += dy * k * (lz ? 1.6 : 1); w.fp += dp * k * (lz ? 1.6 : 1);
+    }
+    this.targets();
+
+    // Springs: slightly under-damped, like Hyprland's default curve with its small overshoot.
+    if (this.zDirty || this.wins.size + this.dying.size !== this.zN) { this.zN = this.wins.size + this.dying.size; this.sortZ(); }
+    const steps = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / steps;
+    for (const w of [...this.wins.values(), ...this.dying]) {
+      const fast = w.dragging || w.sticky;
+      const K = fast ? 260 : 150, C = fast ? 30 : 21;
+      let moved = false;
+      for (const s of [w.y, w.p, w.d, w.sc, w.o]) {
+        if (s.idle) { if (s.v !== s.t) { s.v = s.t; moved = true; } continue; }
+        for (let i = 0; i < steps; i++) s.step(h, s === w.o ? 320 : K, s === w.o ? 36 : C);
+        moved = true;
+      }
+      if (moved || w.dirty) { this.place(w); if (moved && !w.d.idle) this.zDirty = true; }
+      if (w.o.v < 0.02 && w.o.t === 0) {
+        if (w.closing) { this.scene.remove(w.obj); this.dying.delete(w); }
+        else if (w.obj.visible) w.obj.visible = false;
+      }
     }
   }
+  dying = new Set();
 
+  /* Paint nearer windows on top. Browsers don't reliably depth-sort these 3D planes, and moving elements in the
+     page would reload their iframes, so stacking order is set with z-index instead. Planes all face you, so
+     sorting by distance is enough. */
+  sortZ() {
+    const all = [...this.wins.values(), ...this.dying].sort((a, b) => b.d.v - a.d.v || (a === this.active) - (b === this.active));
+    all.forEach((w, i) => { const z = String(i + 1); if (w.el.style.zIndex !== z) w.el.style.zIndex = z; });
+    this.zDirty = false;
+  }
+
+  place(w) {
+    w.dirty = false;
+    const yaw = w.y.v, pitch = w.p.v, dist = w.d.v * this.distK, c = Math.cos(pitch);
+    w.obj.position.set(-Math.sin(yaw) * c * dist, Math.sin(pitch) * dist, -Math.cos(yaw) * c * dist);
+    w.obj.lookAt(ORIGIN);
+    w.obj.scale.setScalar(PX * w.s * w.sc.v);
+    const o = clamp(w.o.v, 0, 1);
+    const os = o > 0.995 ? '' : o.toFixed(3);
+    if (w.el.style.opacity !== os) w.el.style.opacity = os;
+  }
+
+  /* ---------- user actions ---------- */
   beginDrag(w, p, ray) {
     const r0 = ray(p.x, p.y);
-    const dy = angDiff(w.yaw, r0.yaw), dp = w.pitch - r0.pitch;
+    const dy = angDiff(w.y.v, r0.yaw), dp = w.p.v - r0.pitch;
+    const wasTile = w.kind === 'tile';
+    if (wasTile) { this.removeTile(w); w.kind = 'float'; }
+    w.fy = w.y.v; w.fp = w.p.v;
     w.dragging = true;
     w.el.classList.add('dragging');
+    let yaw = w.fy, pitch = w.fp;
     return {
       move: p => {
         const r = ray(p.x, p.y);
-        const yaw = r.yaw + dy, pitch = clamp(r.pitch + dp, -1.3, 1.3);
-        if (w.mode === 'follow') { w.oy = angDiff(yaw, this.yaw); w.op = pitch - this.pitch; }
-        this.place(w, yaw, pitch);
+        yaw = r.yaw + dy; pitch = clamp(r.pitch + dp, -1.3, 1.3);
+        if (w.sticky) { w.oy = angDiff(yaw, this.yaw); w.op = pitch - this.pitch; }
+        w.fy = yaw; w.fp = pitch;
+        w.el.classList.toggle('snap', this.canTile(w, pitch));
       },
-      end: () => { w.dragging = false; w.el.classList.remove('dragging'); },
+      end: () => {
+        w.dragging = false;
+        w.el.classList.remove('dragging', 'snap');
+        // Dropped on the row: tile it there. Anywhere else: it floats.
+        if (this.canTile(w, pitch)) { w.sticky = false; this.insertTile(w, yaw); }
+        else if (w.kind === 'float' && wasTile) { w.wi = nearestWidth(w.pw); }
+        this.updButtons(w);
+        this.onChange?.();
+        return w.kind;
+      },
     };
   }
+  canTile(w, pitch) { return (w.kind === 'float' || w.kind === 'tile') && Math.abs(pitch - this.ws[this.cur].pitch) < 0.2; }
 
-  setMode(w, mode) {
-    w.mode = mode;
-    if (mode === 'follow') { w.oy = angDiff(w.yaw, this.yaw); w.op = w.pitch - this.pitch; }
-    this.updMode(w);
+  toggleFloat(w) {
+    if (w.kind === 'tile') {
+      this.removeTile(w);
+      w.kind = 'float'; w.fy = w.y.t; w.fp = w.p.t + 0.08;
+      w.d.t = D - 0.12;   // lift it a little toward you
+    } else if (w.kind === 'float') {
+      w.sticky = false; w.d.t = D;
+      if (w.s !== 1) { w.s = 1; w.dirty = true; }
+      this.insertTile(w, w.y.v);
+    }
+    this.updButtons(w);
+    this.onChange?.();
   }
 
-  updMode(w) {
-    const b = w.el.querySelector('.cbtn.mode');
-    if (b) b.innerHTML = w.mode === 'pin' ? ICONS.pin : ICONS.follow;
+  toggleFollow(w) {
+    if (w.kind === 'tile') {
+      const ws = this.ws[w.ws];
+      ws.follow = !ws.follow;
+      ws.off = angDiff(ws.anchor, this.yaw);
+      for (const t of ws.order) this.updButtons(t);
+      return ws.follow;
+    }
+    w.sticky = !w.sticky;
+    if (w.sticky) { w.fy = w.y.v; w.fp = w.p.v; w.oy = angDiff(w.fy, this.yaw); w.op = w.fp - this.pitch; }
+    this.updButtons(w);
+    return w.sticky;
   }
 
-  resize(w, f) {
-    w.s = clamp(w.s * f, 0.35, 3.2);
-    w.obj.scale.setScalar(PX * w.s);
+  following(w) { return w.kind === 'tile' ? this.ws[w.ws].follow : w.sticky; }
+
+  updButtons(w) {
+    const m = w.el.querySelector('.cbtn.mode'), f = w.el.querySelector('.cbtn.follow');
+    if (m) m.innerHTML = w.kind === 'tile' ? I['picture-in-picture-2'] : I['square-split-horizontal'];
+    if (f) { const on = this.following(w); f.innerHTML = on ? I.footprints : I.pin; f.classList.toggle('sel', on); }
+    w.el.classList.toggle('k-tile', w.kind === 'tile');
+    w.el.classList.toggle('k-float', w.kind === 'float');
   }
 
-  /* Put a window straight in front of you. */
-  bring(w) {
-    if (w.mode === 'follow') { w.oy = 0; w.op = clamp(w.op, -0.5, 0.3); }
-    else this.place(w, this.yaw, clamp(this.pitch, -0.5, 0.5));
+  grow(w, dir) {
+    if (w.kind === 'tile') {
+      const wi = clamp(w.wi + dir, 0, WIDTHS.length - 1);
+      if (wi === w.wi) return;
+      w.wi = wi; w.pw = WIDTHS[wi];
+      w.body.style.width = w.pw + 'px';
+      this.layout(this.ws[w.ws], w, w.y.t);
+    } else {
+      w.s = clamp(w.s * (dir > 0 ? 1.15 : 1 / 1.15), 0.4, 2.6);
+      w.dirty = true;
+    }
+    this.onChange?.();
   }
 
-  /* Rotate all pinned windows so the layout faces where you look now. */
+  setSize(w, pw, ph) {
+    w.pw = pw; w.ph = ph;
+    w.body.style.width = pw + 'px'; w.body.style.height = ph + 'px';
+    if (w.kind === 'tile') this.layout(this.ws[w.ws], w, w.y.t);
+  }
+
+  /* Show a window: switch to its workspace and slide the strip so it is in front of you. */
+  focus(w) {
+    if (!w || w.closing) return;
+    if (w.ws >= 0 && w.ws !== this.cur) this.setWs(w.ws);
+    if (w.kind === 'tile') this.layout(this.ws[w.ws], w, this.yaw);
+    else if (!w.sticky) { w.fy = this.yaw; w.fp = clamp(this.pitch, -0.4, 0.4); }
+    else { w.oy = 0; }
+    this.setActive(w);
+  }
+
+  setActive(w) {
+    if (w === this.active || (w && (w.kind === 'ui' || w.kind === 'widget'))) return;
+    this.active?.el.classList.remove('active');
+    this.active = w;
+    w?.el.classList.add('active');
+    this.zDirty = true;
+  }
+
+  setWs(n) {
+    if (n === this.cur || n < 0 || n >= this.ws.length) return;
+    const ws = this.ws[n];
+    // A workspace you haven't visited yet opens in front of you.
+    if (!ws.order.length) ws.anchor = this.yaw;
+    else if (ws.follow) ws.anchor = this.yaw + ws.off;
+    this.cur = n;
+    // Windows of the new workspace slide in from the side they were parked on; targets() does the rest.
+    this.setActive(null);
+    this.onChange?.();
+  }
+
+  /* Turn the whole layout so the window you look at (or the strip's middle) is in front of you. */
   recenter() {
-    const d = angDiff(this.yaw, this.centerYaw);
-    this.centerYaw = this.yaw;
-    for (const w of this.wins.values()) if (w.mode === 'pin') this.place(w, w.yaw + d, w.pitch);
+    const ws = this.ws[this.cur];
+    const ref = this.active?.kind === 'tile' && this.active.ws === this.cur ? this.active : this.nearestTile(ws, ws.anchor);
+    const before = ws.anchor;
+    if (ref) this.layout(ws, ref, this.yaw); else ws.anchor = this.yaw;
+    const d = ws.order.length ? angDiff(ws.anchor, before) : angDiff(this.yaw, before);
+    for (const w of this.wins.values()) if ((w.kind === 'float' || w.kind === 'widget') && !w.sticky) w.fy += d;
   }
 
   close(w) {
-    if (!w || w.fixed) return;
-    this.scene.remove(w.obj);
+    if (!w || w.closing || !this.wins.has(w.id)) return;
     this.wins.delete(w.id);
+    if (w.kind === 'tile') this.removeTile(w);
+    if (this.active === w) this.setActive(null);
+    w.closing = true;
+    w.o.t = 0; w.sc.t = 0.88;
+    w.el.style.pointerEvents = 'none';
+    this.dying.add(w);
     w.onClose?.(w);
+    this.onChange?.();
   }
 
   get(id) { return this.wins.get(id); }
+  count(n) { let c = 0; for (const w of this.wins.values()) if (w.ws === n) c++; return c; }
+}
+
+function nearestWidth(px) {
+  let b = 0;
+  WIDTHS.forEach((v, i) => { if (Math.abs(v - px) < Math.abs(WIDTHS[b] - px)) b = i; });
+  return b;
 }

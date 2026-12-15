@@ -1,32 +1,41 @@
 import {$, h, esc, toast, store, clamp, fmtTime} from './util.js';
-import {ICONS} from './wm.js';
+import {I, BRAND} from './icons.js';
 
-/* Web apps that allow being shown inside another page (checked: no X-Frame-Options / frame-ancestors block). */
+/* App list. Web apps here allow being shown inside another page (checked: no X-Frame-Options / frame-ancestors block).
+   Icons: 'sys' = interface icon on a colour, 'brand' = the real logo (Simple Icons), 'img' = the site's own app icon. */
 const APPS = [
-  {id: 'youtube', name: 'YouTube', ico: '▶', bg: '#ff4d4d,#b0001a'},
-  {id: 'photos', name: 'Photos', ico: '🌼', bg: '#ffd36e,#f0567a'},
-  {id: 'music', name: 'Music', ico: '🎵', bg: '#ff7ab6,#c2245f'},
-  {id: 'browser', name: 'Browser', ico: '🧭', bg: '#6fc3ff,#1f66d1'},
-  {id: 'spotify', name: 'Spotify', ico: '🎧', bg: '#4be07d,#0e8a3a', url: 'https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M'},
-  {id: 'wiki', name: 'Wikipedia', ico: 'W', bg: '#f4f4f4,#a8a8a8', url: 'https://en.m.wikipedia.org/wiki/Main_Page'},
-  {id: 'maps', name: 'Maps', ico: '🗺️', bg: '#9be38a,#2f9a63'},
-  {id: 'weather', name: 'Weather', ico: '⛅', bg: '#7ec8ff,#2867c9'},
-  {id: 'clock', name: 'Clock', ico: '🕒', bg: '#40434f,#121318'},
-  {id: 'cricket', name: 'Cricket', ico: '🏏', bg: '#5fd0c4,#1a7b74', url: 'https://www.espncricinfo.com/'},
-  {id: 'amazon', name: 'Amazon', ico: '🛒', bg: '#ffc864,#e07a00', url: 'https://www.amazon.in/'},
-  {id: 'flipkart', name: 'Flipkart', ico: '🛍️', bg: '#5a9bff,#1e3fbf', url: 'https://www.flipkart.com/'},
-  {id: 'news', name: 'News', ico: '📰', bg: '#ff8a6b,#b02d14', url: 'https://www.bbc.com/news'},
-  {id: 'imdb', name: 'IMDb', ico: '🎬', bg: '#ffe066,#d9a400', url: 'https://m.imdb.com/'},
-  {id: 'movies', name: 'Free Movies', ico: '🎞️', bg: '#b28dff,#5b2fc9', url: 'https://archive.org/details/feature_films'},
-  {id: 'desmos', name: 'Calculator', ico: '📈', bg: '#8ee6a8,#238a4e', url: 'https://www.desmos.com/calculator'},
-  {id: 'draw', name: 'Draw', ico: '✏️', bg: '#c3b6ff,#6857d6', url: 'https://excalidraw.com/'},
-  {id: 'settings', name: 'Settings', ico: '⚙️', bg: '#9aa1b3,#4a5063'},
+  {id: 'youtube', name: 'YouTube', brand: 'youtube', bg: '#fff', fg: '#f00', w: 1240},
+  {id: 'spotify', name: 'Spotify', brand: 'spotify', bg: '#121212', fg: '#1ed760', w: 800, url: 'https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M', fixed: true},
+  {id: 'browser', name: 'Browser', sys: 'globe', bg: 'linear-gradient(160deg,#5ab0ff,#0a5bd8)', w: 1000},
+  {id: 'photos', name: 'Photos', sys: 'image', bg: 'linear-gradient(160deg,#ffc04d,#ff5a6e)', w: 1000},
+  {id: 'music', name: 'Music', sys: 'music', bg: 'linear-gradient(160deg,#ff6a95,#d8204f)', w: 800},
+  {id: 'wiki', name: 'Wikipedia', brand: 'wikipedia', bg: '#fff', fg: '#111', w: 800, url: 'https://en.m.wikipedia.org/wiki/Main_Page'},
+  {id: 'maps', name: 'Maps', brand: 'openstreetmap', bg: '#7ebc6f', fg: '#fff', w: 1000},
+  {id: 'weather', name: 'Weather', sys: 'cloud-sun', bg: 'linear-gradient(160deg,#6fd0ff,#2275d8)'},
+  {id: 'clock', name: 'Clock', sys: 'clock', bg: 'linear-gradient(160deg,#3b3e48,#101115)'},
+  {id: 'cricket', name: 'Cricinfo', img: 'cricinfo', w: 800, url: 'https://www.espncricinfo.com/'},
+  {id: 'amazon', name: 'Amazon', img: 'amazon', w: 800, url: 'https://www.amazon.in/'},
+  {id: 'flipkart', name: 'Flipkart', img: 'flipkart', w: 800, url: 'https://www.flipkart.com/'},
+  {id: 'news', name: 'BBC News', img: 'bbc', w: 800, url: 'https://www.bbc.com/news'},
+  {id: 'imdb', name: 'IMDb', brand: 'imdb', bg: '#f5c518', fg: '#000', w: 800, url: 'https://m.imdb.com/'},
+  {id: 'movies', name: 'Free Movies', brand: 'internetarchive', bg: '#1d1d1f', fg: '#fff', w: 1000, url: 'https://archive.org/details/feature_films'},
+  {id: 'desmos', name: 'Desmos', img: 'desmos', w: 1000, url: 'https://www.desmos.com/calculator', fixed: true},
+  {id: 'draw', name: 'Excalidraw', brand: 'excalidraw', bg: '#6965db', fg: '#fff', w: 1240, url: 'https://excalidraw.com/', fixed: true},
+  {id: 'photopea', name: 'Photopea', brand: 'photopea', bg: '#18a497', fg: '#fff', w: 1240, url: 'https://www.photopea.com/', fixed: true},
+  {id: 'settings', name: 'Settings', sys: 'settings', bg: 'linear-gradient(160deg,#9aa0b0,#4b5060)', w: 800},
 ];
 
-const WX = {0: ['☀️', 'Clear'], 1: ['🌤️', 'Mostly clear'], 2: ['⛅', 'Partly cloudy'], 3: ['☁️', 'Cloudy'], 45: ['🌫️', 'Fog'], 48: ['🌫️', 'Fog'],
-  51: ['🌦️', 'Drizzle'], 53: ['🌦️', 'Drizzle'], 55: ['🌦️', 'Drizzle'], 61: ['🌧️', 'Rain'], 63: ['🌧️', 'Rain'], 65: ['🌧️', 'Heavy rain'],
-  71: ['🌨️', 'Snow'], 73: ['🌨️', 'Snow'], 75: ['❄️', 'Heavy snow'], 80: ['🌦️', 'Showers'], 81: ['🌧️', 'Showers'], 82: ['⛈️', 'Storm showers'],
-  95: ['⛈️', 'Thunderstorm'], 96: ['⛈️', 'Thunderstorm'], 99: ['⛈️', 'Thunderstorm']};
+export function appIcon(a, cls = 'ico') {
+  if (a.img) return `<span class="${cls} img" style="background-image:url(icons/apps/${a.img}.png)"></span>`;
+  if (a.brand) return `<span class="${cls}" style="background:${a.bg};color:${a.fg}"><svg viewBox="0 0 24 24" class="b"><path d="${BRAND[a.brand]}"/></svg></span>`;
+  return `<span class="${cls}" style="background:${a.bg}">${I[a.sys]}</span>`;
+}
+
+const WX = {0: ['sun', 'Clear'], 1: ['sun', 'Mostly clear'], 2: ['cloud-sun', 'Partly cloudy'], 3: ['cloud', 'Cloudy'], 45: ['fog', 'Fog'], 48: ['fog', 'Fog'],
+  51: ['drizzle', 'Drizzle'], 53: ['drizzle', 'Drizzle'], 55: ['drizzle', 'Drizzle'], 61: ['rain', 'Rain'], 63: ['rain', 'Rain'], 65: ['rain', 'Heavy rain'],
+  71: ['snow', 'Snow'], 73: ['snow', 'Snow'], 75: ['snow', 'Heavy snow'], 80: ['rain', 'Showers'], 81: ['rain', 'Showers'], 82: ['storm', 'Storm showers'],
+  95: ['storm', 'Thunderstorm'], 96: ['storm', 'Thunderstorm'], 99: ['storm', 'Thunderstorm']};
+const WXE = {sun: '☀️', 'cloud-sun': '⛅', cloud: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️', snow: '🌨️', storm: '⛈️'};
 
 export function ytId(s) {
   const m = String(s || '').match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/)([\w-]{11})/);
@@ -40,69 +49,121 @@ export function initApps(ctx) {
   const acts = {};
   const winOf = el => el.closest('.win')?.__win;
   const gesture = fn => (fn.gesture = true, fn);
+  const appOf = id => APPS.find(a => a.id === id);
 
-  /* ---------- window chrome ---------- */
+  /* ---------- window controls ---------- */
   acts['win.close'] = el => wm.close(winOf(el));
-  acts['win.mode'] = el => {
+  acts['win.float'] = el => {
     const w = winOf(el); if (!w) return;
-    wm.setMode(w, w.mode === 'pin' ? 'follow' : 'pin');
-    toast(w.mode === 'pin' ? '📌 Pinned: stays in this spot' : '🚶 Follows you around');
+    wm.toggleFloat(w);
+    toast(w.kind === 'tile' ? 'Tiled' : 'Floating: pinch the bar to move it, drop it on the row to tile it', 2400);
   };
-  acts['win.bigger'] = el => { const w = winOf(el); w && wm.resize(w, 1.15); };
-  acts['win.smaller'] = el => { const w = winOf(el); w && wm.resize(w, 1 / 1.15); };
+  acts['win.follow'] = el => {
+    const w = winOf(el); if (!w) return;
+    const on = wm.toggleFollow(w);
+    toast(w.kind === 'tile' ? (on ? 'This workspace follows you' : 'This workspace stays in the room') : (on ? 'Follows you' : 'Stays in this spot'), 2000);
+  };
+  acts['win.bigger'] = el => { const w = winOf(el); w && wm.grow(w, 1); };
+  acts['win.smaller'] = el => { const w = winOf(el); w && wm.grow(w, -1); };
 
-  /* ---------- home ---------- */
+  /* ---------- launcher (like wofi: a floating panel in front of you) ---------- */
   function openHome() {
-    return wm.open({id: 'home', cls: 'home', w: 960, h: 470, mode: 'follow', pitch: -0.02, yaw: 0,
-      html: `<div class="grid">${APPS.map(a => `<button class="app" data-act="app" data-app="${a.id}">
-        <span class="ico" style="background:linear-gradient(150deg,${a.bg});${a.id === 'wiki' ? 'color:#222;font-family:Georgia,serif' : ''}">${a.ico}</span>
-        <span class="lbl">${a.name}</span></button>`).join('')}</div>`});
+    return wm.open({id: 'home', kind: 'ui', cls: 'home', w: 1080, h: 700, dist: 1.3, lazy: 0.18, chrome: false,
+      html: `<div class="lhead"><button class="search" data-act="home.search">${I.search}<span>Search the web or type a website</span></button>
+        <button class="cbtn" data-act="home" aria-label="Close">${I.x}</button></div>
+        <div class="grid">${APPS.map(a => `<button class="app" data-act="app" data-app="${a.id}">${appIcon(a)}<span class="lbl">${a.name}</span></button>`).join('')}</div>`});
   }
   function toggleHome() {
     const w = wm.get('home');
     if (w) wm.close(w); else openHome();
   }
   acts.home = () => toggleHome();
-  acts.app = el => {
+  acts.app = el => { wm.close(wm.get('home')); openApp(el.dataset.app); };
+  acts['home.search'] = () => {
     wm.close(wm.get('home'));
-    openApp(el.dataset.app);
+    openKeyboard({ph: 'Website (like amazon.in) or search', onGo: t => { const u = toUrl(t); const y = ytId(u); if (y) return playYT(y); openWeb(u, {id: 'web'}); }});
   };
 
+  /* ---------- top bar (like Waybar) and dock ---------- */
+  let bar, dock;
+  function openBar() {
+    bar = wm.open({id: 'bar', kind: 'ui', cls: 'bar', w: 1060, h: 68, pitch: 0.31, lazy: 0.32, chrome: false, html: `
+      <div class="wsl">${[0, 1, 2, 3].map(n => `<button class="wsb" data-act="ws" data-n="${n}">${n + 1}</button>`).join('')}</div>
+      <span class="spacer"></span><span class="bclock"></span><span class="spacer"></span>
+      <span class="bwx"></span><span class="bbat"></span><span class="bhand">${I.hand}</span>`});
+    const tick = () => {
+      const n = new Date();
+      bar.body.querySelector('.bclock').textContent = n.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}) + '  ' + n.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    };
+    tick(); setInterval(tick, 10000);
+    navigator.getBattery?.().then(b => {
+      const s = () => { bar.body.querySelector('.bbat').innerHTML = `${b.charging ? I['battery-charging'] : I.battery}${Math.round(b.level * 100)}%`; };
+      s(); b.addEventListener('levelchange', s); b.addEventListener('chargingchange', s);
+    });
+    setInterval(() => bar.body.querySelector('.bhand').classList.toggle('on', /Hand seen/.test(ctx.handStatus?.() || '')), 500);
+    weatherNow().then(x => { if (x) bar.body.querySelector('.bwx').textContent = `${WXE[x.ico]} ${x.t}°`; });
+  }
+  function openDock() {
+    dock = wm.open({id: 'dock', kind: 'ui', cls: 'dock', w: 200, h: 104, pitch: -0.31, lazy: 0.32, chrome: false, html: ''});
+  }
+  function renderChrome() {
+    if (bar) bar.body.querySelectorAll('.wsb').forEach(b => {
+      const n = +b.dataset.n;
+      b.classList.toggle('sel', n === wm.cur);
+      b.classList.toggle('used', wm.count(n) > 0);
+    });
+    if (!dock) return;
+    const open = [...wm.wins.values()].filter(w => (w.kind === 'tile' || w.kind === 'float' || w.kind === 'widget') && (w.ws < 0 || w.ws === wm.cur));
+    const ic = w => appIcon(appOf(w.app) || {sys: 'app-window', bg: 'linear-gradient(160deg,#6a6f80,#3a3e4a)'}, 'dico');
+    dock.body.innerHTML = `<button class="dbtn" data-act="home" aria-label="Apps">${I['layout-grid']}</button>
+      ${open.length ? '<i class="dsep"></i>' : ''}
+      ${open.map(w => `<button class="dapp ${w === wm.active ? 'sel' : ''}" data-act="dock.win" data-id="${w.id}">${ic(w)}</button>`).join('')}
+      <i class="dsep"></i><button class="dbtn" data-act="recenter" aria-label="Bring windows here">${I['locate-fixed']}</button>`;
+    const width = 30 + (open.length + 2) * 92 + (open.length ? 26 : 0) + 26;
+    if (width !== dock.pw) wm.setSize(dock, width, 104);
+  }
+  let chromeT = 0;
+  wm.onChange = () => { clearTimeout(chromeT); chromeT = setTimeout(renderChrome, 30); };
+  acts.ws = el => setWs(+el.dataset.n);
+  function setWs(n) { wm.setWs(n); renderChrome(); toast(`Workspace ${n + 1}`, 1000); }
+  acts['dock.win'] = el => { const w = wm.get(el.dataset.id); if (w) { wm.focus(w); renderChrome(); } };
+
   function openApp(id) {
-    const a = APPS.find(x => x.id === id);
+    const a = appOf(id);
     if (!a) return;
-    if (id === 'youtube') return openYT();
-    if (id === 'photos') return openPhotos();
-    if (id === 'music') return openMusic();
-    if (id === 'browser') return openWeb(store.get('lastUrl', 'https://en.m.wikipedia.org/wiki/Main_Page'), {id: 'web'});
-    if (id === 'weather') return openWeather();
-    if (id === 'clock') return openClock();
-    if (id === 'settings') return openSettings();
-    if (id === 'maps') {
+    let w;
+    if (id === 'youtube') w = openYT();
+    else if (id === 'photos') w = openPhotos();
+    else if (id === 'music') w = openMusic();
+    else if (id === 'browser') w = openWeb(store.get('lastUrl', 'https://en.m.wikipedia.org/wiki/Main_Page'), {id: 'web'});
+    else if (id === 'weather') w = openWeather();
+    else if (id === 'clock') w = openClock();
+    else if (id === 'settings') w = openSettings();
+    else if (id === 'maps') {
       const l = store.get('loc', {lat: 20.59, lon: 78.96});
       const d = store.get('loc') ? 0.04 : 12;
-      return openWeb(`https://www.openstreetmap.org/export/embed.html?bbox=${l.lon - d * 1.6},${l.lat - d},${l.lon + d * 1.6},${l.lat + d}&layer=mapnik${store.get('loc') ? `&marker=${l.lat},${l.lon}` : ''}`, {id: 'maps', title: 'Maps', noScroll: true});
-    }
-    if (a.url) return openWeb(a.url, {id: 'app:' + id, title: a.name, noScroll: id === 'spotify' || id === 'desmos' || id === 'draw'});
+      w = openWeb(`https://www.openstreetmap.org/export/embed.html?bbox=${l.lon - d * 1.6},${l.lat - d},${l.lon + d * 1.6},${l.lat + d}&layer=mapnik${store.get('loc') ? `&marker=${l.lat},${l.lon}` : ''}`, {id: 'maps', title: 'Maps', noScroll: true, w: a.w});
+    } else if (a.url) w = openWeb(a.url, {id: 'app:' + id, title: a.name, noScroll: !!a.fixed, w: a.w});
+    if (w) { w.app = id; renderChrome(); }
+    return w;
   }
 
   /* ---------- browser ---------- */
   function openWeb(url, o = {}) {
     const fresh = !wm.get(o.id || 'web');
-    const w = wm.open({id: o.id || 'web', w: 1120, h: 740, html: `
-      <div class="bar">
-        <button data-act="web.back">‹</button>
-        <button data-act="web.reload">⟳</button>
-        <div class="url"></div>
-        <button data-act="web.type">⌨️</button>
-        ${o.noScroll ? '' : '<button data-act="web.up">▲</button><button data-act="web.down">▼</button>'}
+    const w = wm.open({id: o.id || 'web', w: o.w || 1000, h: 720, html: `
+      <div class="tbar">
+        <button class="ib" data-act="web.back" aria-label="Back">${I['arrow-left']}</button>
+        <button class="ib" data-act="web.reload" aria-label="Reload">${I['rotate-cw']}</button>
+        <button class="url" data-act="web.type"><span></span></button>
+        ${o.noScroll ? '' : `<button class="ib" data-act="web.up" aria-label="Scroll up">${I['chevron-up']}</button><button class="ib" data-act="web.down" aria-label="Scroll down">${I['chevron-down']}</button>`}
       </div>
       <div class="webview" data-scroll data-twin>
         <iframe ${o.noScroll ? 'style="height:100%"' : ''} allow="autoplay; encrypted-media; fullscreen; clipboard-write"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"></iframe>
       </div>
       <div class="tip">Blank page? That site doesn't allow being opened inside other apps.</div>`});
-    if (fresh) { w.hist = []; w.title = o.title; }
+    if (fresh) { w.hist = []; w.title = o.title; w.app = o.id === 'web' ? 'browser' : o.id === 'maps' ? 'maps' : o.id?.replace('app:', ''); }
     navWeb(w, url, true);
     return w;
   }
@@ -110,7 +171,7 @@ export function initApps(ctx) {
     const f = w.body.querySelector('iframe');
     f.src = url;
     if (push) w.hist.push(url);
-    w.body.querySelector('.url').textContent = w.title || hostOf(url);
+    w.body.querySelector('.url span').textContent = w.title || hostOf(url);
     scrollEl(w.body.querySelector('.webview'), -1e9);
     if (w.id === 'web') store.set('lastUrl', url);
     const tip = w.body.querySelector('.tip');
@@ -129,7 +190,7 @@ export function initApps(ctx) {
   acts['web.down'] = el => scrollEl(winOf(el).body.querySelector('.webview'), 420);
   acts['web.type'] = el => {
     const w = winOf(el);
-    openKeyboard({ph: 'Website (like amazon.in) or search Wikipedia', onGo: t => {
+    openKeyboard({ph: 'Website (like amazon.in) or search', onGo: t => {
       const u = toUrl(t);
       const y = ytId(u);
       if (y) return playYT(y);
@@ -174,7 +235,8 @@ export function initApps(ctx) {
     if (Math.abs(main - twin) > 0.2) ytCmd('seekTo', [main + (yt.playing ? 0.15 : 0), true], 'twin');
   }, 1500);
   function openYT() {
-    const w = wm.open({id: 'yt', w: 1200, h: 720, onClose: () => { yt.frame = null; yt.id = null; }});
+    const w = wm.open({id: 'yt', w: 1240, h: 720, onClose: () => { yt.frame = null; yt.id = null; setCinema(false); }});
+    w.app = 'youtube';
     if (!yt.id) renderYTHome(w);
     return w;
   }
@@ -182,12 +244,12 @@ export function initApps(ctx) {
     const rec = store.get('ytRecent', []);
     yt.frame = null; yt.id = null;
     w.body.innerHTML = `<div class="pad">
-      <h2>YouTube</h2>
-      <p class="sub">In the YouTube app tap Share → VisionBox and the video opens here. Or:</p>
-      <div class="row"><button data-act="yt.paste">📋 Paste link</button><button data-act="yt.type">⌨️ Type link</button></div>
+      <div class="row"><span class="ytlogo">${appIcon(appOf('youtube'), 'mini')}YouTube</span><span class="spacer"></span>
+        <button data-act="yt.paste">${I.clipboard}Paste link</button><button data-act="yt.type">${I.keyboard}Type link</button></div>
+      <p class="sub">In the YouTube app tap Share, then VisionBox, and the video opens here.</p>
       <h3>Recent</h3>
       <div data-scroll><div class="thumbs ytthumbs">${rec.length ? rec.map(id => `<button class="thumb" data-act="yt.play" data-id="${id}">
-        <img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy"></button>`).join('') : '<div class="empty">Nothing yet.</div>'}</div></div>
+        <img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy"></button>`).join('') : '<div class="empty">Videos you watch show up here.</div>'}</div></div>
     </div>`;
   }
   function playYT(id) {
@@ -199,17 +261,19 @@ export function initApps(ctx) {
     w.body.innerHTML = `
       <div class="ytbox" data-twin data-twin-src="${src}&mute=1&controls=0"><iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
         <button class="ytcatch" data-act="yt.toggle" aria-label="Play or pause"></button></div>
-      <div class="bar">
-        <button data-act="yt.home">☰</button>
-        <button data-act="yt.back">−10s</button>
-        <button data-act="yt.toggle" class="ytPlay">⏸</button>
-        <button data-act="yt.fwd">+10s</button>
-        <button data-act="yt.mute" class="ytMute">🔊</button>
+      <div class="tbar">
+        <button class="ib" data-act="yt.home" aria-label="Videos">${I.list}</button>
         <span class="spacer"></span>
-        <button data-act="yt.cinema">🎬 Cinema</button>
+        <button class="ib" data-act="yt.back" aria-label="Back 10 seconds">${I.rewind}</button>
+        <button class="ib big ytPlay" data-act="yt.toggle" aria-label="Play or pause">${I.pause}</button>
+        <button class="ib" data-act="yt.fwd" aria-label="Forward 10 seconds">${I['fast-forward']}</button>
+        <button class="ib ytMute" data-act="yt.mute" aria-label="Mute">${I['volume-2']}</button>
+        <span class="spacer"></span>
+        <button data-act="yt.cinema" class="ytCin">${I.clapperboard}Cinema</button>
       </div>`;
     yt.frame = w.body.querySelector('iframe');
     yt.frame.addEventListener('load', () => ytHello(yt.frame), {once: true});
+    wm.focus(w);
   }
   function ytCmd(func, args = [], to = 'both') {
     const msg = JSON.stringify({event: 'command', func, args, id: 1, channel: 'widget'});
@@ -218,8 +282,9 @@ export function initApps(ctx) {
   }
   function ytUI() {
     const w = wm.get('yt'); if (!w) return;
-    const p = w.body.querySelector('.ytPlay'); if (p) p.textContent = yt.playing ? '⏸' : '▶';
-    const m = w.body.querySelector('.ytMute'); if (m) m.textContent = yt.muted ? '🔇' : '🔊';
+    const p = w.body.querySelector('.ytPlay'); if (p) p.innerHTML = yt.playing ? I.pause : I.play;
+    const m = w.body.querySelector('.ytMute'); if (m) m.innerHTML = yt.muted ? I['volume-x'] : I['volume-2'];
+    w.body.querySelector('.ytCin')?.classList.toggle('sel', yt.cinema);
   }
   addEventListener('message', e => {
     if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || !yt.frame) return;
@@ -243,18 +308,26 @@ export function initApps(ctx) {
     }
   });
   acts['yt.play'] = el => playYT(el.dataset.id);
-  acts['yt.home'] = el => renderYTHome(winOf(el));
+  acts['yt.home'] = el => { setCinema(false); renderYTHome(winOf(el)); };
   acts['yt.toggle'] = () => { yt.time = ytNow(); yt.at = performance.now(); ytCmd(yt.playing ? 'pauseVideo' : 'playVideo'); yt.playing = !yt.playing; ytUI(); };
   const ytNow = () => yt.time + (yt.playing ? (performance.now() - yt.at) / 1000 : 0);
   acts['yt.back'] = () => { yt.time = Math.max(0, ytNow() - 10); yt.at = performance.now(); ytCmd('seekTo', [yt.time, true]); };
   acts['yt.fwd'] = () => { yt.time = ytNow() + 10; yt.at = performance.now(); ytCmd('seekTo', [yt.time, true]); };
   acts['yt.mute'] = () => { ytCmd(yt.muted ? 'unMute' : 'mute'); yt.muted = !yt.muted; ytUI(); };
-  acts['yt.cinema'] = el => {
-    const w = winOf(el);
-    yt.cinema = !yt.cinema;
-    wm.resize(w, yt.cinema ? 1.7 : 1 / 1.7);
-    wm.bring(w);
-  };
+  // Cinema: the video floats big in front of you and the room goes dark.
+  function setCinema(on) {
+    const w = wm.get('yt');
+    if (on === yt.cinema) return;
+    yt.cinema = on;
+    document.body.classList.toggle('cinema', on);
+    if (w) {
+      if (on) { if (w.kind === 'tile') wm.toggleFloat(w); w.s = 1; w.d.t = 1.6; w.dirty = true; wm.focus(w); }
+      else if (w.kind === 'float') wm.toggleFloat(w);
+    }
+    for (const c of [bar, dock]) if (c) c.minimised = on;   // nothing in the way of the film
+    ytUI();
+  }
+  acts['yt.cinema'] = () => setCinema(!yt.cinema);
   acts['yt.paste'] = gesture(async () => {
     try {
       const t = await navigator.clipboard.readText();
@@ -276,17 +349,17 @@ export function initApps(ctx) {
   ctx.addMedia = addMedia;
   ctx.mediaCount = () => media.length;
   function openPhotos() {
-    const w = wm.open({id: 'photos', w: 1040, h: 720});
+    const w = wm.open({id: 'photos', w: 1000, h: 720});
     renderPhotos();
     return w;
   }
   function renderPhotos() {
     const w = wm.get('photos'); if (!w) return;
     w.body.innerHTML = `<div class="pad">
-      <div class="row"><h2>Photos &amp; Videos</h2><span class="spacer"></span><button data-act="media.add">＋ Add</button></div>
+      <div class="row"><h2>Photos</h2><span class="spacer"></span><button data-act="media.add">${I.plus}Add</button></div>
       <div data-scroll><div class="thumbs">${media.length ? media.map((m, i) => `<button class="thumb" data-act="media.open" data-i="${i}">
-        ${m.type === 'image' ? `<img src="${m.url}" alt="" loading="lazy">` : `<video src="${m.url}#t=0.5" muted preload="metadata"></video><span class="badge">▶</span>`}
-      </button>`).join('') : '<div class="empty">Pick photos and videos from your phone. Tip: do it on the start screen before you put the phone in the headset, or tap the screen to confirm here.</div>'}</div></div>
+        ${m.type === 'image' ? `<img src="${m.url}" alt="" loading="lazy">` : `<video src="${m.url}#t=0.5" muted preload="metadata"></video><span class="badge">${I.play}</span>`}
+      </button>`).join('') : '<div class="empty">Add photos and videos from your phone. It is easiest on the start screen, before the phone goes in the headset.</div>'}</div></div>
     </div>`;
   }
   acts['media.add'] = gesture(() => $('#pickMedia').click());
@@ -295,26 +368,27 @@ export function initApps(ctx) {
   let viewerVideo = null;
   function openViewer(i) {
     const m = media[i]; if (!m) return;
-    const w = wm.open({id: 'viewer', w: 1280, h: 800, onClose: () => { viewerVideo?.pause(); viewerVideo = null; }});
+    const w = wm.open({id: 'viewer', w: 1240, h: 720, onClose: () => { viewerVideo?.pause(); viewerVideo = null; }});
+    w.app = 'photos';
     w.i = i;
     viewerVideo?.pause();
     w.body.innerHTML = `<div class="stage">${m.type === 'image' ? `<img src="${m.url}" alt="">` : `<video src="${m.url}" playsinline autoplay></video>`}</div>
-      <div class="bar">
-        <button data-act="view.prev">‹</button>
-        ${m.type === 'video' ? `<button data-act="vid.back">−10s</button><button data-act="vid.toggle" class="vPlay">⏸</button><button data-act="vid.fwd">+10s</button>
-          <button class="seek" data-seek="vid"><b></b></button><span class="time">0:00</span>` : `<span class="url">${esc(m.name)}</span>`}
-        <button data-act="view.next">›</button>
+      <div class="tbar">
+        <button class="ib" data-act="view.prev" aria-label="Previous">${I['chevron-left']}</button>
+        ${m.type === 'video' ? `<button class="ib" data-act="vid.back">${I.rewind}</button><button class="ib vPlay" data-act="vid.toggle">${I.pause}</button><button class="ib" data-act="vid.fwd">${I['fast-forward']}</button>
+          <button class="seek" data-seek="vid"><b></b></button><span class="time">0:00</span>` : `<span class="name">${esc(m.name)}</span>`}
+        <button class="ib" data-act="view.next" aria-label="Next">${I['chevron-right']}</button>
       </div>`;
     viewerVideo = w.body.querySelector('video');
     if (viewerVideo) {
       const bar = w.body.querySelector('.seek b'), time = w.body.querySelector('.time'), btn = w.body.querySelector('.vPlay');
       const v = viewerVideo;
       v.addEventListener('timeupdate', () => {
-        bar.style.width = (v.duration ? v.currentTime / v.duration * 100 : 0) + '%';
+        bar.style.transform = `scaleX(${v.duration ? v.currentTime / v.duration : 0})`;
         time.textContent = `${fmtTime(v.currentTime)} / ${fmtTime(v.duration)}`;
       });
-      v.addEventListener('play', () => (btn.textContent = '⏸'));
-      v.addEventListener('pause', () => (btn.textContent = '▶'));
+      v.addEventListener('play', () => (btn.innerHTML = I.pause));
+      v.addEventListener('pause', () => (btn.innerHTML = I.play));
       v.play().catch(() => {});
     }
   }
@@ -332,7 +406,7 @@ export function initApps(ctx) {
   audio.addEventListener('timeupdate', () => {
     const w = wm.get('music'); if (!w) return;
     const b = w.body.querySelector('.seek b'), t = w.body.querySelector('.time');
-    if (b) b.style.width = (audio.duration ? audio.currentTime / audio.duration * 100 : 0) + '%';
+    if (b) b.style.transform = `scaleX(${audio.duration ? audio.currentTime / audio.duration : 0})`;
     if (t) t.textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;
   });
   audio.addEventListener('play', musicUI);
@@ -343,22 +417,22 @@ export function initApps(ctx) {
   }
   ctx.addAudio = addAudio;
   ctx.trackCount = () => tracks.length;
-  function openMusic() { const w = wm.open({id: 'music', w: 900, h: 720}); renderMusic(); return w; }
+  function openMusic() { const w = wm.open({id: 'music', w: 800, h: 720}); renderMusic(); return w; }
   function renderMusic() {
     const w = wm.get('music'); if (!w) return;
     w.body.innerHTML = `<div class="pad">
-      <div class="row"><h2>Music</h2><span class="spacer"></span><button data-act="music.add">＋ Add</button></div>
-      <div class="np">${cur >= 0 ? '♫ ' + esc(tracks[cur].name) : '<span class="sub">Nothing playing</span>'}</div>
-      <div class="row"><button data-act="music.prev">⏮</button><button data-act="music.toggle" class="mPlay">▶</button><button data-act="music.next">⏭</button>
+      <div class="row"><h2>Music</h2><span class="spacer"></span><button data-act="music.add">${I.plus}Add</button></div>
+      <div class="np"><span class="art">${I.music}</span><div><b>${cur >= 0 ? esc(tracks[cur].name) : 'Nothing playing'}</b><span class="sub">${tracks.length} songs</span></div></div>
+      <div class="row ctl"><button class="ib" data-act="music.prev">${I['skip-back']}</button><button class="ib big mPlay" data-act="music.toggle">${I.play}</button><button class="ib" data-act="music.next">${I['skip-forward']}</button>
         <button class="seek" data-seek="music"><b></b></button><span class="time">0:00</span></div>
       <div data-scroll><div class="tracks">${tracks.length ? tracks.map((t, i) => `<button class="track ${i === cur ? 'sel' : ''}" data-act="music.play" data-i="${i}">${esc(t.name)}</button>`).join('')
-        : '<div class="empty">Add songs from your phone. Tip: do it on the start screen, or tap the screen to confirm here.</div>'}</div></div>
+        : '<div class="empty">Add songs from your phone. It is easiest on the start screen.</div>'}</div></div>
     </div>`;
     musicUI();
   }
   function musicUI() {
     const b = wm.get('music')?.body.querySelector('.mPlay');
-    if (b) b.textContent = audio.paused ? '▶' : '⏸';
+    if (b) b.innerHTML = audio.paused ? I.play : I.pause;
   }
   function playTrack(i) {
     if (!tracks[i]) return;
@@ -377,21 +451,17 @@ export function initApps(ctx) {
     if (m && m.duration) m.currentTime = clamp(frac, 0, 1) * m.duration;
   };
 
-  /* ---------- clock ---------- */
+  /* ---------- clock widget ---------- */
   let clockT = 0;
-  function openClock(o = {}) {
-    const w = wm.open({id: 'clock', cls: 'clock', w: 470, h: 250, scale: 0.85, ...o,
-      onClose: () => clearInterval(clockT), html: '<div class="pad"><div class="t"></div><div class="d"></div><div class="b"></div></div>'});
+  function openClock() {
+    const w = wm.open({id: 'clock', kind: 'widget', cls: 'clock', w: 470, h: 230, dist: 1.45,
+      onClose: () => clearInterval(clockT), html: '<div class="pad"><div class="t"></div><div class="d"></div></div>'});
     const tick = () => {
       const n = new Date();
       w.body.querySelector('.t').textContent = n.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
       w.body.querySelector('.d').textContent = n.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'});
     };
     tick(); clearInterval(clockT); clockT = setInterval(tick, 5000);
-    navigator.getBattery?.().then(b => {
-      const s = () => { const e = w.body.querySelector('.b'); if (e) e.textContent = `🔋 ${Math.round(b.level * 100)}%${b.charging ? ' ⚡' : ''}`; };
-      s(); b.addEventListener('levelchange', s); b.addEventListener('chargingchange', s);
-    });
     return w;
   }
 
@@ -408,25 +478,42 @@ export function initApps(ctx) {
     });
   }
   ctx.getLoc = getLoc;
-  async function openWeather(o = {}) {
-    const w = wm.open({id: 'weather', cls: 'weather', w: 560, h: 290, scale: 0.85, ...o, html: '<div class="pad"><div class="sub">Loading weather…</div></div>'});
+  let wxCache = null;
+  async function weatherData() {
+    if (wxCache && Date.now() - wxCache.at < 15 * 60e3) return wxCache;
     const loc = await getLoc();
-    if (!loc) { w.body.innerHTML = '<div class="pad"><h2>Weather</h2><p class="sub">Allow location to see the weather.</p></div>'; return w; }
+    if (!loc) return null;
+    const [wx, place] = await Promise.all([
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=4&timezone=auto`).then(r => r.json()),
+      fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${loc.lat}&longitude=${loc.lon}&localityLanguage=en`).then(r => r.json()).catch(() => ({})),
+    ]);
+    wxCache = {wx, place, at: Date.now()};
+    return wxCache;
+  }
+  async function weatherNow() {
+    try { const d = await weatherData(); if (!d) return null; const c = d.wx.current; return {t: Math.round(c.temperature_2m), ico: (WX[c.weather_code] || ['cloud'])[0]}; }
+    catch { return null; }
+  }
+  function openWeather() {
+    const fresh = !wm.get('weather');
+    const w = wm.open({id: 'weather', kind: 'widget', cls: 'weather', w: 560, h: 290, dist: 1.45, html: '<div class="pad"><div class="sub">Loading weather…</div></div>'});
+    if (fresh) fillWeather(w);
+    return w;
+  }
+  async function fillWeather(w) {
     try {
-      const [wx, place] = await Promise.all([
-        fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=4&timezone=auto`).then(r => r.json()),
-        fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${loc.lat}&longitude=${loc.lon}&localityLanguage=en`).then(r => r.json()).catch(() => ({})),
-      ]);
-      const c = wx.current, d = wx.daily, [em, txt] = WX[c.weather_code] || ['🌡️', ''];
+      const data = await weatherData();
+      if (!data) { w.body.innerHTML = '<div class="pad"><h2>Weather</h2><p class="sub">Allow location to see the weather.</p></div>'; return; }
+      const {wx, place} = data;
+      const c = wx.current, d = wx.daily, [ico, txt] = WX[c.weather_code] || ['cloud', ''];
       const day = i => new Date(d.time[i] + 'T12:00').toLocaleDateString([], {weekday: 'short'});
       w.body.innerHTML = `<div class="pad">
         <div class="sub">${esc(place.city || place.locality || 'Your location')} · ${txt}</div>
-        <div class="now"><span class="em">${em}</span><span class="tmp">${Math.round(c.temperature_2m)}°</span>
+        <div class="now"><span class="em">${WXE[ico]}</span><span class="tmp">${Math.round(c.temperature_2m)}°</span>
           <span class="sub">H ${Math.round(d.temperature_2m_max[0])}°<br>L ${Math.round(d.temperature_2m_min[0])}°</span></div>
-        <div class="days">${[1, 2, 3].map(i => `<span>${day(i)} ${(WX[d.weather_code[i]] || ['🌡️'])[0]} ${Math.round(d.temperature_2m_max[i])}°</span>`).join('')}</div>
+        <div class="days">${[1, 2, 3].map(i => `<span>${day(i)} ${WXE[(WX[d.weather_code[i]] || ['cloud'])[0]]} ${Math.round(d.temperature_2m_max[i])}°</span>`).join('')}</div>
       </div>`;
     } catch { w.body.innerHTML = '<div class="pad"><h2>Weather</h2><p class="sub">Couldn\'t load the weather. Check your internet.</p></div>'; }
-    return w;
   }
 
   /* ---------- keyboard ---------- */
@@ -434,14 +521,14 @@ export function initApps(ctx) {
   function openKeyboard({ph = '', value = '', onGo}) {
     kb.text = value; kb.onGo = onGo;
     const rows = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
-    const w = wm.open({id: 'kbd', cls: 'kbd', w: 1060, h: 560, mode: 'follow', pitch: -0.22, yaw: 0,
+    const w = wm.open({id: 'kbd', kind: 'ui', cls: 'kbd', w: 1060, h: 560, pitch: -0.2, dist: 1.3, lazy: 0.2, chrome: false,
       html: `<div class="pad"><div class="kout" data-ph="${esc(ph)}"></div>
       ${rows.map(r => `<div class="krow">${[...r].map(c => `<button class="key" data-act="key" data-k="${c}">${c}</button>`).join('')}</div>`).join('')}
       <div class="krow">${['.', '/', ':', '-', '_'].map(c => `<button class="key" data-act="key" data-k="${c}">${c}</button>`).join('')}
         <button class="key wide" data-act="key" data-k=" ">space</button><button class="key" data-act="key" data-k=".com">.com</button>
-        <button class="key" data-act="kbsp">⌫</button></div>
-      <div class="krow"><button data-act="kclear">Clear</button><button data-act="kpaste">📋 Paste</button><span class="spacer"></span>
-        <button data-act="kclose">Cancel</button><button class="kgo" data-act="kgo">Go</button></div></div>`});
+        <button class="key" data-act="kbsp" aria-label="Delete">${I.delete}</button></div>
+      <div class="krow"><button data-act="kclear">Clear</button><button data-act="kpaste">${I.clipboard}Paste</button><span class="spacer"></span>
+        <button data-act="kclose">Cancel</button><button class="kgo" data-act="kgo">${I['corner-down-left']}Go</button></div></div>`});
     kbUI();
     return w;
   }
@@ -463,36 +550,52 @@ export function initApps(ctx) {
   });
 
   /* ---------- settings ---------- */
-  function openSettings() { const w = wm.open({id: 'settings', cls: 'set', w: 860, h: 800}); renderSettings(); return w; }
+  let statT = 0;
+  function openSettings() {
+    const w = wm.open({id: 'settings', cls: 'set', w: 800, h: 720, onClose: () => clearInterval(statT)});
+    renderSettings();
+    clearInterval(statT);
+    statT = setInterval(() => { const e = wm.get('settings')?.body.querySelector('.hstat'); if (e) e.textContent = ctx.handStatus(); }, 500);
+    return w;
+  }
   function renderSettings() {
     const w = wm.get('settings'); if (!w) return;
-    const tog = (k, label) => `<div class="srow"><span>${label}</span><button data-act="set.tog" data-k="${k}" class="${S[k] ? 'sel' : ''}">${S[k] ? 'On' : 'Off'}</button></div>`;
-    const num = (k, label, v) => `<div class="srow"><span>${label}</span><button data-act="set.num" data-k="${k}" data-d="-1">−</button><span class="val">${v}</span><button data-act="set.num" data-k="${k}" data-d="1">+</button></div>`;
-    w.body.innerHTML = `<div class="pad">
-      <h2>Settings</h2>
-      <div class="srow"><span>View</span><button data-act="set.vr" data-v="1" class="${S.vr ? 'sel' : ''}">🥽 VR box</button><button data-act="set.vr" data-v="0" class="${S.vr ? '' : 'sel'}">📱 In hand</button></div>
-      ${num('ipd', 'Eye distance (VR box)', Math.round(S.ipd * 1000) / 10 + '%')}
-      ${num('fov', 'Camera angle (fix sliding windows)', S.fov + '°')}
-      ${tog('hands', 'Hand tracking')}
-      ${tog('occlude', 'Real hands in front of windows')}
-      ${tog('dwellGaze', 'Look at a button to click it')}
-      ${tog('dwellHand', 'Hold your finger still to click')}
+    const seg = (k, label, opts) => `<div class="srow"><span>${label}</span><div class="segs">${opts.map(([v, t]) =>
+      `<button data-act="set.pick" data-k="${k}" data-v="${v}" class="${String(S[k]) === String(v) ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`;
+    const tog = (k, label) => `<div class="srow"><span>${label}</span><button data-act="set.tog" data-k="${k}" class="sw ${S[k] ? 'on' : ''}" aria-label="${label}"><i></i></button></div>`;
+    const num = (k, label, v) => `<div class="srow"><span>${label}</span><div class="segs"><button class="ib" data-act="set.num" data-k="${k}" data-d="-1">${I.minus}</button><span class="val">${v}</span><button class="ib" data-act="set.num" data-k="${k}" data-d="1">${I.plus}</button></div></div>`;
+    w.body.innerHTML = `<div class="pad"><h2>Settings</h2>
+      <div data-scroll><div class="slist">
+      <h3>View</h3>
+      ${seg('vr', 'Mode', [[true, 'VR box'], [false, 'In hand']])}
+      ${num('ipd', 'Eye distance', Math.round(S.ipd * 1000) / 10 + '%')}
+      ${num('fov', 'Camera angle', S.fov + '°')}
+      ${seg('res', 'Camera quality', [[720, '720p'], [1080, '1080p']])}
       ${tog('glass', 'Frosted glass (slower)')}
-      <div class="srow"><span>Camera quality</span><button data-act="set.res" data-v="720" class="${S.res === 720 ? 'sel' : ''}">720p smooth</button><button data-act="set.res" data-v="1080" class="${S.res === 1080 ? 'sel' : ''}">1080p sharp</button></div>
-      <div class="row"><button data-act="recenter">⟲ Bring windows here</button><button data-act="set.reset">Close all windows</button><button data-act="exit">⏏ Exit</button></div>
-    </div>`;
+      <h3>Hands</h3>
+      ${tog('hands', 'Hand tracking')}
+      ${seg('aim', 'Point with', [['look', 'Look + pinch'], ['hand', 'Hand cursor']])}
+      ${seg('handLook', 'Your hand over windows', [['ghost', 'See-through'], ['solid', 'Solid'], ['off', 'Hidden']])}
+      ${tog('dwellGaze', 'No hand: look at a button to click')}
+      <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>
+      <h3>Windows</h3>
+      <div class="row"><button data-act="recenter">${I['locate-fixed']}Bring windows here</button><button data-act="set.reset">${I.x}Close all</button><button data-act="exit">${I.power}Exit</button></div>
+      </div></div></div>`;
   }
   acts['set.tog'] = el => { const k = el.dataset.k; S[k] = !S[k]; saveS(); ctx.apply(k); renderSettings(); };
+  acts['set.pick'] = el => {
+    const k = el.dataset.k, v = el.dataset.v;
+    S[k] = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v;
+    saveS(); ctx.apply(k); renderSettings();
+  };
   acts['set.num'] = el => {
     const k = el.dataset.k, d = +el.dataset.d;
     if (k === 'ipd') S.ipd = clamp(Math.round((S.ipd + d * 0.005) * 1000) / 1000, 0.36, 0.6);
     if (k === 'fov') S.fov = clamp(S.fov + d * 2, 40, 100);
     saveS(); ctx.apply(k); renderSettings();
   };
-  acts['set.vr'] = el => { S.vr = el.dataset.v === '1'; saveS(); ctx.apply('vr'); renderSettings(); };
-  acts['set.res'] = el => { S.res = +el.dataset.v; saveS(); ctx.apply('res'); renderSettings(); };
-  acts['set.reset'] = () => { for (const w of [...wm.wins.values()]) wm.close(w); openHome(); };
-  acts.recenter = () => { wm.recenter(); for (const w of wm.wins.values()) if (w.mode === 'follow') { w.oy = clamp(w.oy, -0.6, 0.6); } toast('Windows moved in front of you'); };
+  acts['set.reset'] = () => { for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w); };
+  acts.recenter = () => { wm.recenter(); toast('Windows moved in front of you', 1400); };
 
   /* ---------- shared links (Android share sheet → VisionBox) ---------- */
   function openShared(p) {
@@ -503,18 +606,25 @@ export function initApps(ctx) {
     const id = ytId(url);
     if (id) { playYT(id); return true; }
     const sp = url.match(/open\.spotify\.com\/(track|album|playlist|episode|show|artist)\/(\w+)/);
-    if (sp) { openWeb(`https://open.spotify.com/embed/${sp[1]}/${sp[2]}`, {id: 'app:spotify', title: 'Spotify', noScroll: true}); return true; }
+    if (sp) { const w = openWeb(`https://open.spotify.com/embed/${sp[1]}/${sp[2]}`, {id: 'app:spotify', title: 'Spotify', noScroll: true, w: 800}); w.app = 'spotify'; return true; }
     openWeb(url, {id: 'web'});
     return true;
   }
 
   function openDefaults() {
-    wm.open({id: 'orb', cls: 'orb', w: 110, h: 110, chrome: false, fixed: true, mode: 'follow', yaw: 0, pitch: -0.5,
-      html: `<button class="orbbtn" data-act="home" aria-label="Apps">${ICONS.home}</button>`});
+    openBar();
+    openDock();
+    placeChrome(S.vr);
     openHome();
-    openClock({yaw: 0.7, pitch: 0.36});
-    openWeather({yaw: -0.7, pitch: 0.36});
+    renderChrome();
   }
 
-  return {acts, openDefaults, openShared, openApp, toggleHome, openKeyboard, playYT};
+  // Hand-held, the view is shorter: bring the bar and dock closer to the middle.
+  function placeChrome(vr) {
+    const p = vr ? 0.31 : 0.22;
+    if (bar) { bar.op = p; bar.chasing = true; }
+    if (dock) { dock.op = -p; dock.chasing = true; }
+  }
+
+  return {acts, openDefaults, openShared, openApp, toggleHome, openKeyboard, playYT, setWs, placeChrome};
 }

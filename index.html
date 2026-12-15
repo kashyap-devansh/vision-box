@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#07080c">
 <meta name="mobile-web-app-capable" content="yes">
 <title>VisionBox</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
+<link rel="preload" href="vendor/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">
 {"imports":{
-  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  "three":"./vendor/three/three.module.min.js",
+  "three/addons/renderers/CSS3DRenderer.js":"./vendor/three/CSS3DRenderer.js"
 }}
 </script>
 </head>
@@ -27,7 +28,7 @@
 </div>
 <!-- Right-eye copies of pages from other sites (the mirror can't copy those). -->
 <div id="twins" hidden></div>
-<!-- Drawn on top in both eyes: your real hands, the cursor, messages. -->
+<!-- Drawn on top in both eyes: your real hand, the pointer, messages. -->
 <div id="hud">
   <canvas id="handc"></canvas>
   <div class="ehud" id="hudL"><div class="vignette"></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div><div class="toast"></div></div>
@@ -36,35 +37,51 @@
 
 <section id="start">
   <div class="card">
-    <div class="logo"><span class="lens"></span><span class="lens"></span></div>
-    <h1>VisionBox</h1>
-    <p class="lead">Mixed reality for your phone and a VR box. Floating windows over the real world, controlled with your hands.</p>
+    <div class="brand">
+      <span class="mark"><svg viewBox="0 0 24 24" class="i"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <div><h1>VisionBox</h1><p class="tag">Mixed reality for your phone</p></div>
+    </div>
+    <p class="lead">Apps float in the room around you, tiled like a desktop. Look at something and pinch to click.</p>
 
-    <div class="seg" role="group" aria-label="View mode">
-      <button id="mVr" type="button">🥽 VR box</button>
-      <button id="mHand" type="button">📱 Hold in hand</button>
+    <div class="grp">
+      <span class="lbl">How you'll use it</span>
+      <div class="seg" role="group" aria-label="View mode">
+        <button id="mVr" type="button">VR box<small>Two lenses, phone inside</small></button>
+        <button id="mHand" type="button">In hand<small>Phone held in front of you</small></button>
+      </div>
+      <div id="vrOnly">
+        <label class="slider">Eye distance <input id="ipd" type="range" min="0.36" max="0.6" step="0.005"><output id="ipdVal"></output></label>
+      </div>
     </div>
 
-    <label class="slider" id="ipdRow">Eye distance <input id="ipd" type="range" min="0.36" max="0.6" step="0.005"></label>
+    <div class="grp">
+      <span class="lbl">Point with</span>
+      <div class="seg" role="group" aria-label="Pointing">
+        <button id="aLook" type="button">Look + pinch<small>Best in a VR box</small></button>
+        <button id="aHand" type="button">Hand cursor<small>A dot follows your hand</small></button>
+      </div>
+    </div>
 
     <div class="row">
-      <button id="addMedia" type="button" class="ghost">🖼️ Add photos &amp; videos</button>
-      <button id="addMusic" type="button" class="ghost">🎵 Add music</button>
+      <button id="addMedia" type="button" class="ghost">Add photos</button>
+      <button id="addMusic" type="button" class="ghost">Add music</button>
     </div>
     <p class="small" id="mediaCount"></p>
 
     <button id="go" type="button">Start</button>
     <p class="small" id="shareNote" hidden></p>
-    <button id="install" type="button" class="ghost" hidden>⬇ Install as app</button>
+    <button id="install" type="button" class="ghost" hidden>Install as app</button>
 
     <details>
       <summary>How to use</summary>
       <ul>
         <li>Open the front cover of the VR box so the back camera can see.</li>
-        <li><b>Pinch</b> thumb and index finger to click. Pinch and hold the bar under a window to move it.</li>
-        <li><b>Make a fist</b> and hold it, or look down at the ⌂ button, to open your apps.</li>
-        <li>No hands? Look at a button and hold your gaze for a second. Tapping the screen or the headset button also clicks.</li>
-        <li>📌 on a window pins it in place. 🚶 makes it follow you.</li>
+        <li><b>Click:</b> look at a button (the dot in the middle) and pinch thumb and index finger. Your hand can stay low, out of the way.</li>
+        <li><b>Scroll or drag:</b> pinch, then move your hand.</li>
+        <li><b>Move a window:</b> pinch the bar under it. Drop it on the row to tile it, anywhere else to float it.</li>
+        <li><b>Apps:</b> look down at the dock, or make a fist and hold it.</li>
+        <li><b>Workspaces:</b> look up at the top bar and pick 1 to 4.</li>
+        <li>No hands? Hold the dot on a button for a second. Tapping the screen or the headset button also clicks.</li>
         <li>Good light makes hand tracking much better.</li>
       </ul>
     </details>
