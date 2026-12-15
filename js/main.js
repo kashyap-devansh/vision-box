@@ -163,7 +163,7 @@ const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0,
   px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0, side: 1,
   tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0,
   // The ray, worked out at camera speed (15-30 times a second)…
-  ray: {ok: false, on: false, ox: 0, oy: 0, ex: 0, ey: 0, ay: new OneEuro(0.8, 2), ap: new OneEuro(0.8, 2), fx: new OneEuro(0.7, 0.005), fy: new OneEuro(0.7, 0.005), bx: 0, by: 0, z: 0.4, rawY: 0, rawP: 0, O: null},
+  ray: {pointing: false, pointN: 0, ok: false, on: false, ox: 0, oy: 0, ex: 0, ey: 0, ay: new OneEuro(0.8, 2), ap: new OneEuro(0.8, 2), fx: new OneEuro(0.7, 0.005), fy: new OneEuro(0.7, 0.005), bx: 0, by: 0, z: 0.4, rawY: 0, rawP: 0, O: null},
   // …and drawn at screen speed (60 a second), gliding toward it.
   draw: {ox: 0, oy: 0, ex: 0, ey: 0, tx: 0, ty: 0, ix: 0, iy: 0, init: false}};
 let maskDirty = false;
@@ -177,7 +177,7 @@ function onHand(lms, world, t, handed) {
       hand.vis = false;
       if (hand.pinch) { hand.pinch = false; evq.push('up'); }
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
-      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.top = null; hand.ray.bb = null; hand.ray.ok = false; hand.draw.init = false;
+      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.pointing = false; hand.ray.pointN = 0; hand.ray.ok = false; hand.draw.init = false;
     }
     clearMask();
     return;
@@ -330,7 +330,7 @@ ctx.handsState = () => ({on: S.hands, ready: hands.ready, loading: handsLoading,
 /* ---------- pointer: hand ray, look, touch or mouse ---------- */
 const ptr = {x: 0, y: 0, src: null};
 let hoverEl = null, hotWin = null, pressEl = null, pressAt = null, drag = null;
-let dwellEl = null, dwellT = 0, pending = null, touchPtr = null;
+let dwellEl = null, dwellT = 0, dwellDone = null, pending = null, touchPtr = null;
 const DWELL = 1100, GAIN = 1.5, DEAD = 16;
 let lastP = -1, lastCls = '';
 const v3 = new THREE.Vector3();
@@ -420,63 +420,28 @@ function activate(el, trusted) {
   setTimeout(() => twins.syncAll([...wm.wins.values()]), 0);
 }
 
-/* ---------- the hand cursor (like Meta Quest) ----------
-   No line to aim. A round cursor moves the same way your hand moves: hand right, cursor right; hand up, cursor up.
-   How your hand is turned doesn't matter, only where it is. The bottom of the palm is used because it hardly
-   moves when you pinch or tilt your hand. Your hand's comfortable resting spot (low, in front of you) is the
-   middle of the view, and the cursor moves about twice as far as your hand, so the hand can stay low and still
-   reach everything without covering the windows. The tutorial lets you set your own resting spot.
-   The cursor never goes below your fingertips: it always sits ahead of your hand, never behind it.
-   The cursor fills in as your fingers close and shrinks when you pinch. */
-const CUR_GAIN = 2.1;
-const restPoint = () => S.rest ? {x: S.rest.x * EW, y: S.rest.y * EH} : {x: EW / 2, y: EH * 0.72};
-const lerp2 = (a, b, k) => ({x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k});
-const focal = () => (EH / 2) / Math.tan(camera.fov * Math.PI / 360);
-
+/* The cursor sits ON your fingertip, like SK Vision: when you point (index out, other fingers curled) it's the tip
+   of your index finger; otherwise it's between your thumb and index tips, which is where a pinch closes. No
+   mapping, no calibration: what your finger is on is what you click, and the cursor is always at the front of
+   your hand. Light, quick smoothing (most of the way each frame) so it keeps up with your finger. */
 function castRay(P, world, t) {
-  const r = hand.ray, base = lerp2(P[0], P[9], 0.3), rest = restPoint();
-  r.bx = base.x; r.by = base.y; r.ox = base.x; r.oy = base.y;
-  let x = r.fx.filter(EW / 2 + (base.x - rest.x) * CUR_GAIN, t);
-  let y = r.fy.filter(EH / 2 + (base.y - rest.y) * CUR_GAIN, t);
-  // Always AHEAD of the hand: never lower than a clear gap above your highest fingertip, so your hand can never
-  // cover it. Only when the hand is so high there's no room above does it go beside the hand. Never off screen.
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
-  for (const p of P) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; }
-  const gap = d2(P[0], P[9]) * 0.45 + 18, k = r.bb ? 0.45 : 1;
-  const bb = r.bb ||= {x0, x1, y0};
-  bb.x0 += (x0 - bb.x0) * k; bb.x1 += (x1 - bb.x1) * k; bb.y0 += (y0 - bb.y0) * k;
-  const M = 28;
-  r.top = bb.y0 - gap;
-  if (r.top >= M) { y = Math.min(y, r.top); r.side = null; }
-  else {
-    // No room above: beside the hand, on the side the cursor is already on (left or right of the hand's middle).
-    const mid = (bb.x0 + bb.x1) / 2;
-    let side = r.side && r.side !== 'top' ? r.side : x < mid ? 'left' : 'right';
-    if (side === 'left' && bb.x0 - gap < M) side = 'right';
-    if (side === 'right' && bb.x1 + gap > EW - M) side = bb.x0 - gap >= M ? 'left' : 'top';
-    if (side === 'left') x = Math.min(x, bb.x0 - gap);
-    else if (side === 'right') x = Math.max(x, bb.x1 + gap);
-    else y = M;
-    r.side = side;
-  }
-  r.ex = clamp(x, M, EW - M); r.ey = clamp(y, M, EH - M);
+  const r = hand.ray, size = d2(P[0], P[9]) || 1, pd = d2(P[4], P[8]) / size;
+  const ext = (tip, mid) => d2(P[0], P[tip]) > d2(P[0], P[mid]) * 1.12;
+  const pointNow = ext(8, 6) && !ext(12, 10) && !ext(16, 14) && pd > 0.42 && !hand.pinch;
+  // two frames in a row before switching, so one odd frame doesn't make the cursor jump
+  if (pointNow !== r.pointing) { if (++r.pointN >= 2) { r.pointing = pointNow; r.pointN = 0; } } else r.pointN = 0;
+  // (kept fully on screen when your finger goes past the edge)
+  const tx = clamp(r.pointing ? P[8].x : (P[4].x + P[8].x) / 2, 14, EW - 14), ty = clamp(r.pointing ? P[8].y : (P[4].y + P[8].y) / 2, 14, EH - 14);
+  r.bx = r.ox = P[0].x; r.by = r.oy = P[0].y;
+  if (!r.ok || !Number.isFinite(r.ex)) { r.ex = tx; r.ey = ty; }
+  else { const k = hand.pinch ? 0.4 : 0.55; r.ex += (tx - r.ex) * k; r.ey += (ty - r.ey) * k; }
   r.on = true;
   r.ok = true;
 }
-
-/* Tutorial: wherever your hand is now becomes the middle. */
-function centerCursor() {
-  if (!hand.vis) return false;
-  // Your relaxed hand puts the cursor in the middle, unless your hand itself reaches above the middle: then the
-  // cursor sits just above your fingertips instead (it must never be behind your hand).
-  const r = hand.ray, upTo = Math.min(EH / 2, r.top ?? EH / 2);
-  S.rest = {x: r.bx / EW, y: (r.by - (upTo - EH / 2) / CUR_GAIN) / EH};
-  saveS();
-  hand.ray.fx.reset(); hand.ray.fy.reset();
-  return true;
-}
+const lerp2 = (a, b, k) => ({x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k});
+const focal = () => (EH / 2) / Math.tan(camera.fov * Math.PI / 360);
 ctx.mirror = () => mirror;
-ctx.calibrateRay = () => centerCursor();
+ctx.calibrateRay = () => true;
 
 /* Glide the drawn ray toward the latest camera result every frame, so it moves smoothly at 60 fps even
    though the camera only updates 15-30 times a second. Far moves catch up faster than small jitters. */
@@ -484,7 +449,7 @@ function glideRay(dt) {
   const r = hand.ray, g = hand.draw;
   if (!g.init) { Object.assign(g, {ox: r.ox, oy: r.oy, ex: r.ex, ey: r.ey, tx: hand.tx, ty: hand.ty, ix: hand.ix, iy: hand.iy, init: true}); return; }
   const dist = Math.hypot(r.ex - g.ex, r.ey - g.ey);
-  const ke = 1 - Math.exp(-dt * (14 + Math.min(40, dist * 0.25)));
+  const ke = 1 - Math.exp(-dt * (24 + Math.min(40, dist * 0.25)));   // fills in between hand frames, little lag
   const kh = 1 - Math.exp(-dt * 22);
   g.ex += (r.ex - g.ex) * ke; g.ey += (r.ey - g.ey) * ke;
   g.ox += (r.ox - g.ox) * kh; g.oy += (r.oy - g.oy) * kh;
@@ -603,13 +568,22 @@ function updatePointer(now, dt) {
     if (dwellEl !== hoverEl) { dwellEl = hoverEl; dwellT = now; }
     p = (now - dwellT) / DWELL;
     if (p >= 1) { activate(hoverEl, false); dwellT = now + 700; p = 0; }
-  } else dwellEl = null;
+  } else if (dwellOn) dwellEl = null;
+  // Point and hold: index finger out, held on a button, clicks it (like SK Vision). Keys are quicker.
+  if (!dwellOn && !drag && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act) {
+    if (dwellEl !== hoverEl) { dwellEl = hoverEl; dwellT = now; }
+    if (hoverEl !== dwellDone) {
+      const need = hoverEl.classList.contains('key') ? 400 : 600;
+      p = (now - dwellT) / need;
+      if (p >= 1) { activate(hoverEl, false); dwellDone = hoverEl; buzz(8); p = 0; }
+    }
+  } else if (!dwellOn) { dwellEl = null; if (hoverEl !== dwellDone) dwellDone = null; }
   const pp = fisting ? fp : clamp(p, 0, 1);
   if (pp !== lastP) {
     lastP = pp;
     for (const c of [...cursors, ...reticles]) c.style.setProperty('--p', pp);
   }
-  drawRays(ptr.src === 'ray', fisting ? fp : 0);
+  drawRays(ptr.src === 'ray', fisting ? fp : clamp(p, 0, 1));
 }
 
 /* Two hands: pinch with both and pull them apart or together to resize the window under the cursor,

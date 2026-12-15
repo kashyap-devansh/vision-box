@@ -27,7 +27,6 @@ export function initTour(ctx, acts, openHome) {
     const L = ['hello'];
     if (S.vr) L.push('size');
     if (S.hands) L.push('hand', 'pinch');
-    if (S.hands && !look) L.push('aim');
     L.push('point', 'scroll', 'move', 'apps', 'done');
     t.look = look;
     return L;
@@ -45,7 +44,7 @@ export function initTour(ctx, acts, openHome) {
     return t.w;
   }
 
-  const point = () => t.look ? 'Turn your head so the dot in the middle is on it' : 'Move the cursor onto it with your hand';
+  const point = () => t.look ? 'Turn your head so the dot in the middle is on it' : 'Put your fingertip on it (the cursor sits on your finger)';
 
   function render() {
     const id = t.steps[t.i], w = t.w;
@@ -83,15 +82,9 @@ export function initTour(ctx, acts, openHome) {
         extra = `<p class="status"></p>`;
         left = skip;
         break;
-      case 'aim':
-        title = 'Your cursor';
-        body = 'The round cursor moves the same way your hand does, about twice as far. Hold your hand where it\'s comfortable, a bit low, in front of you, and pinch. That spot becomes the middle.';
-        extra = `<div class="calt"><span></span></div><p class="status"></p>`;
-        left = skip;
-        break;
       case 'point':
         title = 'Point and click';
-        body = `${point()}, and pinch. Hit all three circles.`;
+        body = t.look ? `${point()}, and pinch. Hit all three circles.` : `${point()}, then pinch, or point with your index finger and hold still. Hit all three circles.`;
         extra = `<div class="targets">${[0, 1, 2].map(n => `<button class="target" data-act="tour.hit" data-n="${n}">${n + 1}</button>`).join('')}</div>`;
         btns = skip;
         break;
@@ -165,11 +158,6 @@ export function initTour(ctx, acts, openHome) {
       if (!h.vis) status('Show your hand to the camera first');
       else status(n >= 2 ? 'Perfect' : h.pinch ? 'Pinching… now open' : `Pinch ${n + 1} of 2`, n >= 2);
       if (n >= 2) done();
-    } else if (id === 'aim') {
-      if (el < 1200) { t.pc0 = h.pinchCount; return; }   // a pinch left over from the last step must not count
-      if (!h.vis) status('Show your hand to the camera');
-      else status(h.pinch ? '' : 'Relax your hand where it\'s comfortable, then pinch');
-      if (h.pinchCount > t.pc0 && ctx.calibrateRay(t.w.body.querySelector('.calt span'))) { status('Done. Move your hand to move the cursor', true); done(); }
     } else if (id === 'scroll') {
       const box = t.w.body.querySelector('.tlist');
       if (+box.dataset.sy > 120) done();

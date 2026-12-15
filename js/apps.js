@@ -594,7 +594,7 @@ export function initApps(ctx) {
       ${tog('glass', 'Frosted glass')}
       <h3>Hands</h3>
       ${tog('hands', 'Hand tracking')}
-      ${seg('aim', 'Point with', [['ray', 'Hand cursor'], ['look', 'Look + pinch']])}
+      ${seg('aim', 'Point with', [['ray', 'Fingertip'], ['look', 'Look + pinch']])}
       ${seg('handLook', 'Your hand over windows', [['ghost', 'See-through'], ['solid', 'Solid'], ['off', 'Hidden']])}
       ${tog('dwellGaze', 'No hand: look at a button to click')}
       <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>

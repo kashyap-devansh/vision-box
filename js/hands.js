@@ -5,7 +5,7 @@
 
 const BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
-const IN_W = 480;   // the model looks at 224×224 anyway; smaller frames are cheaper to copy
+const IN_W = 640;   // sharp enough for an accurate fingertip (the cursor sits on it), still cheap to copy
 
 export class Hands {
   constructor(video, onResult) {

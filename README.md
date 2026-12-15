@@ -14,46 +14,25 @@ Hyprland desktop, and you control them by looking and pinching, like Apple Visio
 
 ## Using it
 
-1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Hand cursor** (default) or **Look + pinch**.
+1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Fingertip cursor** (default) or **Look + pinch**.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
 4. The first time, a **tutorial** walks you through everything and checks each step works. It's in your apps
    (and on the start screen) any time.
 
-### Hand cursor (default), like Meta Quest
+### Fingertip cursor (default)
 
-A round cursor moves **the same way your hand moves**, about twice as far: hand right, cursor right; hand up,
-cursor up. How your hand is turned doesn't matter. Keep your hand low, in front of you, so it doesn't cover the
-windows.
+The round cursor sits **on your finger**, so what your finger is on is what you click:
 
-- The cursor's middle **fills in as your fingers come together**, and it shrinks to a solid dot when you pinch.
-- It grows when it's on something you can press.
-- It always stays **ahead of your hand**: never lower than a clear gap above your fingertips, so your hand never
-  hides it. If your hand is so high (or so close to the camera) that there's no room above it, the cursor moves
-  beside your hand instead. It never leaves the screen.
-- The tutorial's **Your cursor** step sets your comfortable hand spot as the middle: relax your hand and pinch.
-- **Laptop webcam or selfie camera:** the picture is shown as a mirror, so the cursor still moves the way you see
-  your hand move.
-
-| Do this | What happens |
-|---|---|
-| Point, then pinch thumb + index finger | Click |
-| Pinch, move your hand, let go | Scroll, drag a seek bar |
-| Point at the bar under a window, pinch and move | Move the window |
-| Make a fist and hold it | Open / close your apps |
-| No hand in view: hold the middle dot on a button for a second | Click without hands |
-| Tap the screen or the headset's button | Click where you point |
-
-**Look + pinch** instead aims with the dot in the middle of your view (turn your head), and you pinch anywhere.
-
-### Size and fit
-
-- **World size** (Settings, or the tutorial's first step): a phone camera image cropped to fill each eye and then
-  magnified by the lenses makes the room and your hands look about 2× too big and too close. World size shows more of
-  the camera picture so things look their real size. The default is 60%. Raise it if the picture feels too small.
-- **Switch camera** (Settings): many phones have a wide camera, which shows more of the room.
-- **Eye distance**: change it until the two pictures merge into one.
-- **Camera angle**: change it if windows slide when you turn your head.
+- **Point** (index finger out, other fingers curled): the cursor is on the tip of your index finger.
+- **Otherwise** it sits between your thumb and index tips, right where a pinch closes.
+- **Click** by pinching, or by **pointing and holding still** on a button (a ring fills up, then it clicks).
+- It fills in as your fingers come together, shrinks to a solid dot when you pinch, and grows when it's on
+  something you can press. It's drawn on top of your hand and always stays on screen.
+- No calibration needed. **Laptop webcam or selfie camera:** the picture is a mirror, so the cursor moves the way
+  you see your hand move.
+- Idea taken from [SK Vision](https://github.com/Sudhakaran7/SK-Vision): a direct fingertip cursor with light,
+  quick smoothing feels much more natural with a phone camera than a cursor that moves further than your hand.
 
 ### Windows
 
@@ -105,7 +84,7 @@ Tested in Chromium on a computer with a fake camera:
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
 | Your hand hides the windows | Settings → **Your hand over windows**: *See-through* (default) or *Hidden* |
 | The app feels slow | 720p camera and no frosted glass are now the default. Close windows you're not using: each website is loaded twice in a VR box (once per eye) |
-| The cursor sits in an awkward spot | Run the tutorial again (from your apps) and do the **Your cursor** step |
+| The cursor jumps around | More light, keep your whole hand in view, and hold the phone steady |
 | An app shows a blank or "Access denied" page | That site refuses to be shown inside other apps. Nothing VisionBox can change |
 
 ## Known limits
@@ -122,10 +101,10 @@ Tested in Chromium on a computer with a fake camera:
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` is the tiling window manager: a row of tiles per workspace, floating windows, and spring animations for every move, resize and fade.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
-- **Hand cursor** (`castRay` in `js/main.js`): the bottom of the palm (it barely moves when you pinch or tilt
-  your hand) is mapped around your resting spot with 2.1x gain, then One-Euro filtered and drawn gliding at
-  60 fps. Clicks use where the cursor was 120 ms before the pinch closed. An earlier version used a 3D pointing
-  ray; it depended on how the hand was turned and pointed the wrong way too often, so it was replaced.
+- **Fingertip cursor** (`castRay` in `js/main.js`): index tip when pointing (index out, others curled, checked
+  two frames in a row), otherwise the thumb–index midpoint. Smoothed 55% of the way each hand frame (40% while
+  pinching), then glided at 60 fps. Clicks use where the cursor was 120 ms before the pinch closed. Earlier
+  versions used a 3D pointing ray and then a 2x-gain "Quest" cursor; both felt detached from the hand.
 - **Windows:** app windows sit well back in the room (`MAIN_FAR` in `js/wm.js`) and are drawn larger
   (`MAIN_BIG`) so text stays readable. Windows behind you (more than about 100° away) aren't drawn, which saves
   the phone's GPU. Each window's distance (Closer / Further) is its own factor (`nudgeDist`) and glides.
