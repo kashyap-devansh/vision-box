@@ -56,7 +56,16 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 - **Styles** (Settings): **Vision** (glass, round, the default) or **Hyprland** (dark tiles, gradient border on the active window).
 - **Cinema** in YouTube: the video fills your view and the room goes dark.
 
-**YouTube:** in the YouTube app tap **Share → VisionBox**, and the video opens in VisionBox.
+**YouTube:** looks and works like YouTube: a **search bar** (opens the keyboard), topic buttons (Music, Gaming,
+News, Cricket, Comedy), a **home feed** of trending videos with thumbnails, titles, channels, views and length,
+**Up next** after a video, and **Watched**. Point at a video and pinch to play it. You can still paste a link, or
+in the YouTube app tap **Share → VisionBox**.
+
+Why not the real youtube.com in a window? YouTube refuses to be shown inside another page (`X-Frame-Options:
+SAMEORIGIN`), and SK Vision has the same limit (it only plays links). So VisionBox draws its own YouTube screen:
+the video lists come from [Piped](https://github.com/TeamPiped/Piped), an open YouTube front end with a public
+API (no key needed; several public servers are tried in turn, `js/ytfeed.js`), and videos play in YouTube's
+official embedded player. If every Piped server is down, the screen says so, and links still work.
 
 ## Apps inside
 
@@ -94,7 +103,9 @@ Tested in Chromium on a computer with a fake camera:
 
 ## Known limits
 
-- **YouTube in the right eye:** the mirror trick can't copy YouTube or websites, so the right eye gets its own copy. That YouTube copy is muted and re-synced to the left one every 1.5 seconds, but it can still be slightly out of time. Two players also use more battery and data. While the launcher or keyboard is open, the right-eye copies are hidden so they don't cover them.
+- **YouTube in the right eye:** the mirror trick can't copy YouTube or websites, so the right eye gets its own copy. That YouTube copy is muted and re-synced to the left one every 1.5 seconds, but it can still be slightly out of time. Two players also use more battery and data. The copies are drawn above the right eye, so holes are cut in them wherever a nearer window (or the dock,
+launcher, keyboard, window buttons) sits in front, worked out in 3D (`holes` in `js/twins.js`). Before this, things
+in front of a web page showed in the left eye only, and the eyes disagreed, which looks like flicker in VR.
 - **No lens correction:** the curve of the VR box lenses isn't corrected, so the edges of the view may look a bit bent.
 - **Flat view:** one phone camera means no real depth. Use it sitting down, not walking around.
 - **Clicking inside websites:** pinches can't click links inside websites (browsers don't allow it). Use the ▲ ▼ buttons or pinch-drag to scroll, and the address bar to type. In **In hand** mode you can touch websites directly.

@@ -1,6 +1,7 @@
 import {$, h, esc, toast, store, clamp, fmtTime} from './util.js';
 import {I, BRAND} from './icons.js';
 import {initTour} from './tour.js';
+import * as feed from './ytfeed.js';
 
 /* App list. Web apps here allow being shown inside another page (checked: no X-Frame-Options / frame-ancestors block).
    Icons: 'sys' = interface icon on a colour, 'brand' = the real logo (Simple Icons), 'img' = the site's own app icon. */
@@ -257,22 +258,51 @@ export function initApps(ctx) {
     if (!yt.id) renderYTHome(w);
     return w;
   }
-  function renderYTHome(w) {
-    const rec = store.get('ytRecent', []);
+  /* Our own YouTube screen: search, topics, a home feed, up next and history. (youtube.com itself can't be shown
+     inside another page, so the lists come from ytfeed.js and videos play in YouTube's embedded player.) */
+  const CHIPS = [['home', 'Home'], ['next', 'Up next'], ['Music', 'Music'], ['Gaming', 'Gaming'], ['News', 'News'],
+    ['Cricket', 'Cricket'], ['Comedy', 'Comedy'], ['hist', 'Watched']];
+  yt.tab = 'home'; yt.q = ''; yt.last = null;
+  function renderYTHome(w, tab = yt.tab, q = yt.q) {
+    if (!w) return;
+    if (tab === 'next' && !yt.last) tab = 'home';
+    yt.tab = tab; yt.q = q;
     yt.frame = null; yt.id = null;
-    w.body.innerHTML = `<div class="pad">
-      <div class="row"><span class="ytlogo">${appIcon(appOf('youtube'), 'mini')}YouTube</span><span class="spacer"></span>
-        <button data-act="yt.paste">${I.clipboard}Paste link</button><button data-act="yt.type">${I.keyboard}Type link</button></div>
-      <p class="sub">In the YouTube app tap Share, then VisionBox, and the video opens here.</p>
-      <h3>Recent</h3>
-      <div data-scroll><div class="thumbs ytthumbs">${rec.length ? rec.map(id => `<button class="thumb" data-act="yt.play" data-id="${id}">
-        <img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy"></button>`).join('') : '<div class="empty">Videos you watch show up here.</div>'}</div></div>
+    const chips = CHIPS.filter(([k]) => k !== 'next' || yt.last)
+      .map(([k, n]) => `<button class="chip${tab === k ? ' sel' : ''}" data-act="yt.tab" data-tab="${k}">${n}</button>`).join('');
+    w.body.innerHTML = `<div class="pad ythome">
+      <div class="row"><span class="ytlogo">${appIcon(appOf('youtube'), 'mini')}YouTube</span>
+        <button class="ysearch" data-act="yt.search">${I.search}<span>${tab === 'search' ? esc(q) : 'Search YouTube'}</span></button>
+        <button data-act="yt.paste">${I.clipboard}Paste link</button></div>
+      <div class="ychips">${chips}</div>
+      <div data-scroll><div class="ytlist"><div class="empty">Loading videos…</div></div></div>
     </div>`;
+    const list = w.body.querySelector('.ytlist'), my = ++yt.req;
+    const show = (items, empty) => {
+      if (my !== yt.req || !list.isConnected) return;
+      list.innerHTML = items.length ? `<div class="ytgrid">${items.map(card).join('')}</div>` : `<div class="empty">${empty}</div>`;
+      ctx.scrollEl?.(list.closest('[data-scroll]'), -1e9);
+    };
+    if (tab === 'hist') {
+      const rec = store.get('ytRecent', []).map(r => typeof r === 'string' ? {id: r} : r);
+      return show(rec, 'Videos you watch show up here.');
+    }
+    const job = tab === 'home' ? feed.trending() : tab === 'next' ? feed.upNext(yt.last) : feed.search(tab === 'search' ? q : tab);
+    job.then(items => show(items.filter(v => !v.short), 'Nothing found.'))
+      .catch(() => show([], `Couldn't reach YouTube's video list right now. You can still search again in a moment,
+        paste a link, or open a video from the YouTube app with Share → VisionBox.`));
   }
-  function playYT(id) {
+  yt.req = 0;
+  const card = v => `<button class="vcard" data-act="yt.play" data-id="${v.id}" data-t="${esc(v.title || '')}" data-c="${esc(v.ch || '')}">
+      <span class="vt"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.dur ? `<b class="dur${v.dur < 0 ? ' live' : ''}">${feed.dur(v.dur)}</b>` : ''}</span>
+      ${v.title ? `<span class="ti">${esc(v.title)}</span>` : ''}
+      ${v.ch || v.views >= 0 ? `<span class="me">${esc([v.ch, feed.views(v.views ?? -1), v.ago].filter(Boolean).join(' · '))}</span>` : ''}
+    </button>`;
+  function playYT(id, info = {}) {
     const w = openYT();
-    const rec = store.get('ytRecent', []).filter(x => x !== id);
-    rec.unshift(id); store.set('ytRecent', rec.slice(0, 24));
+    const rec = store.get('ytRecent', []).map(r => typeof r === 'string' ? {id: r} : r).filter(r => r.id !== id);
+    rec.unshift({id, title: info.title || '', ch: info.ch || ''}); store.set('ytRecent', rec.slice(0, 30));
+    yt.last = id;
     yt.id = id; yt.playing = true; yt.time = 0; yt.at = performance.now(); yt.ready = false;
     const src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&autoplay=1&origin=${encodeURIComponent(location.origin)}`;
     w.body.innerHTML = `
@@ -324,8 +354,14 @@ export function initApps(ctx) {
       ytUI();
     }
   });
-  acts['yt.play'] = el => playYT(el.dataset.id);
-  acts['yt.home'] = el => { setCinema(false); renderYTHome(winOf(el)); };
+  acts['yt.play'] = el => playYT(el.dataset.id, {title: el.dataset.t, ch: el.dataset.c});
+  acts['yt.home'] = el => { setCinema(false); renderYTHome(winOf(el), yt.last ? 'next' : yt.tab); };
+  acts['yt.tab'] = el => renderYTHome(winOf(el), el.dataset.tab, '');
+  acts['yt.search'] = el => { const w = winOf(el); openKeyboard({ph: 'Search YouTube', value: yt.tab === 'search' ? yt.q : '', onGo: t => {
+    t = t.trim(); if (!t) return;
+    const id = ytId(t); if (id) return playYT(id);
+    renderYTHome(w, 'search', t);
+  }}); };
   acts['yt.toggle'] = () => { yt.time = ytNow(); yt.at = performance.now(); ytCmd(yt.playing ? 'pauseVideo' : 'playVideo'); yt.playing = !yt.playing; ytUI(); };
   const ytNow = () => yt.time + (yt.playing ? (performance.now() - yt.at) / 1000 : 0);
   acts['yt.back'] = () => { yt.time = Math.max(0, ytNow() - 10); yt.at = performance.now(); ytCmd('seekTo', [yt.time, true]); };

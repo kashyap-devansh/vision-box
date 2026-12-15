@@ -36,7 +36,7 @@ space.appendChild(renderer.domElement);
 const head = new Head();
 const wm = new WM(scene, camera);
 
-const twins = new Twins(twinsEl);
+const twins = new Twins(twinsEl); twins.noHoles = /[?&]noholes\b/.test(location.search);
 const closeWin = wm.close.bind(wm);
 wm.close = w => { if (w) twins.remove(w); closeWin(w); };
 
@@ -744,7 +744,7 @@ function frame(now) {
   wm.update(dt);
   updatePointer(now, dt);
   renderer.render(scene, camera);
-  twins.render(camera, !!(wm.get('home') || wm.get('kbd') || wm.get('tour')));
+  twins.render(camera, [...wm.wins.values(), ...wm.dying]);
 }
 setInterval(() => twins.syncAll([...wm.wins.values()]), 1000);   // changes are synced right away anyway
 

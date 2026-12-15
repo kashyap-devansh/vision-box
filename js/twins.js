@@ -90,23 +90,69 @@ export class Twins {
 
   get count() { return this.map.size; }
 
-  /* Every frame: follow the original window and its scroll position. */
-  // hide: true while something sits in front of everything (launcher, keyboard): the copies are always drawn
-  // above the right eye, so they would cover it.
-  render(camera, hide = false) {
+  /* Every frame: follow the original window and its scroll position.
+     The copies are drawn above the right eye, so anything that sits in FRONT of a page (another window, the dock,
+     the launcher, window buttons) would be covered in the right eye only, and the two eyes would disagree (that
+     looks like flicker in VR). So each copy gets holes cut where nearer windows overlap it, worked out in 3D:
+     every corner of the nearer window is projected from the eye onto the page's plane. */
+  render(camera, all = []) {
     if (!this.on || !this.map.size) return;
+    camera.updateMatrixWorld();
+    const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
     for (const [w, t] of this.map) {
       t.obj.position.copy(w.obj.position);
       t.obj.quaternion.copy(w.obj.quaternion);
       t.obj.scale.copy(w.obj.scale);
-      t.obj.visible = w.obj.visible && !hide;
+      t.obj.visible = w.obj.visible;
       if (t.root.style.zIndex !== w.el.style.zIndex) t.root.style.zIndex = w.el.style.zIndex;
       if (t.root.style.opacity !== w.el.style.opacity) t.root.style.opacity = w.el.style.opacity;
       for (const it of t.items.values()) {
         const tr = it.orig?.style.transform || '';
         if (it.f.style.transform !== tr) it.f.style.transform = tr;
       }
+      const clip = t.obj.visible && !this.noHoles ? this.holes(w, all, eye) : "";
+      if (t.clip !== clip) { t.clip = clip; t.root.style.clipPath = clip; }
     }
     this.renderer.render(this.scene, camera);
+  }
+
+  // Window sizes, read from the page at most twice a second (reading them every frame forces layout).
+  box(w) {
+    const now = performance.now(), c = w.__box;
+    if (c && now - c.t < 500) return c;
+    const parts = [w.body, w.el.querySelector(':scope > .chrome')].filter(e => e && e.offsetWidth)
+      .map(e => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]);   // panel, button row
+    return (w.__box = {t: now, W: w.el.offsetWidth, H: w.el.offsetHeight, parts});
+  }
+
+  holes(w, all, eye) {
+    const z = +w.el.style.zIndex || 0, {W, H} = this.box(w);
+    w.obj.updateMatrixWorld();
+    const inv = this._inv ||= new THREE.Matrix4(), n = this._n ||= new THREE.Vector3(), o = this._o ||= new THREE.Vector3();
+    inv.copy(w.obj.matrixWorld).invert();
+    n.set(0, 0, 1).transformDirection(w.obj.matrixWorld);
+    o.setFromMatrixPosition(w.obj.matrixWorld);
+    const v = this._v ||= new THREE.Vector3(), d = this._d ||= new THREE.Vector3();
+    let path = '';
+    for (const q of all) {
+      if (q === w || !q.obj.visible || (+q.el.style.zIndex || 0) <= z || (q.o && q.o.v < 0.05)) continue;
+      q.obj.updateMatrixWorld();
+      const {W: qW, H: qH, parts} = this.box(q);
+      for (const [x0, y0, x1, y1] of parts) {
+        const pts = [];
+        for (const [px, py] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+          v.set(px - qW / 2, qH / 2 - py, 0).applyMatrix4(q.obj.matrixWorld);     // corner in the room
+          d.copy(v).sub(eye);
+          const den = d.dot(n); if (Math.abs(den) < 1e-9) { pts.length = 0; break; }
+          const k = o.clone().sub(eye).dot(n) / den; if (k <= 0) { pts.length = 0; break; }
+          v.copy(eye).addScaledVector(d, k).applyMatrix4(inv);                     // on the page, in its pixels
+          pts.push([v.x + W / 2, H / 2 - v.y]);
+        }
+        if (pts.length !== 4) continue;
+        if (pts.every(p => p[0] < 0) || pts.every(p => p[0] > W) || pts.every(p => p[1] < 0) || pts.every(p => p[1] > H)) continue;
+        path += 'M' + pts.map(p => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join('L') + 'Z';
+      }
+    }
+    return path ? `path(evenodd, "M-9999 -9999H${W + 9999}V${H + 9999}H-9999Z${path}")` : '';
   }
 }
