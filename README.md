@@ -28,7 +28,9 @@ windows.
 
 - The cursor's middle **fills in as your fingers come together**, and it shrinks to a solid dot when you pinch.
 - It grows when it's on something you can press.
-- It always stays **ahead of your hand** (above your fingertips), so your hand never hides it.
+- It always stays **ahead of your hand**: never lower than a clear gap above your fingertips, so your hand never
+  hides it. If your hand is so high (or so close to the camera) that there's no room above it, the cursor moves
+  beside your hand instead. It never leaves the screen.
 - The tutorial's **Your cursor** step sets your comfortable hand spot as the middle: relax your hand and pinch.
 - **Laptop webcam or selfie camera:** the picture is shown as a mirror, so the cursor still moves the way you see
   your hand move.
@@ -61,6 +63,10 @@ windows.
   **Stays here / Following you** button:
   - **Stays here**: move the window anywhere and it stays in that spot in the room.
   - **Following you**: it moves with your head and keeps its place in your view.
+- **Closer / Further** (under each window): move that window nearer or further away.
+- **Resize with two hands**, like Vision Pro: point the cursor at a window, **pinch with both hands**, and pull them
+  apart to make it bigger or push them together to make it smaller (40% to 260%). Let go to keep the size. Both
+  of your hands are shown over the windows.
 - **Top bar** (look up): workspaces **1–4**, time, weather, battery, and a hand icon that turns green when your hand is seen.
 - **Dock** (look down): apps, your open windows, and **bring windows here**.
 - **Styles** (Settings): **Vision** (glass, round, the default) or **Hyprland** (dark tiles, gradient border on the active window).
@@ -120,8 +126,13 @@ Tested in Chromium on a computer with a fake camera:
   your hand) is mapped around your resting spot with 2.1x gain, then One-Euro filtered and drawn gliding at
   60 fps. Clicks use where the cursor was 120 ms before the pinch closed. An earlier version used a 3D pointing
   ray; it depended on how the hand was turned and pointed the wrong way too often, so it was replaced.
-- **Windows** sit 25% further away and are drawn larger (`FAR`, `PX` in `js/wm.js`), so they look a bit bigger
-  but easier on the eyes.
+- **Windows:** app windows sit well back in the room (`MAIN_FAR` in `js/wm.js`) and are drawn larger
+  (`MAIN_BIG`) so text stays readable. Windows behind you (more than about 100° away) aren't drawn, which saves
+  the phone's GPU. Each window's distance (Closer / Further) is its own factor (`nudgeDist`) and glides.
+- **Two hands:** MediaPipe tracks up to two. The cursor hand stays the same hand from frame to frame (the one
+  nearest where it was). When both pinch, the distance between the two pinch points scales the window
+  (`twoHands` in `js/main.js`, `scaleTo` in `js/wm.js`).
+- **Cursor drawing:** a small SVG moved with a CSS `translate3d`, so the compositor moves it without a repaint.
 - **Tutorial:** `js/tour.js`.
 - **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. Your real hand is cut out of the camera image and drawn over the windows. No skeleton lines.
 - **App:** a PWA with offline cache (`sw.js`) and Android share target (`manifest.webmanifest`).

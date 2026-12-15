@@ -63,7 +63,7 @@ body.vr .vignette{display:block}
 body:not(.vr) #hudR{display:none}
 
 /* hand ray: a line from your fingertips to the dot it points at; the fingertip dots join when you pinch */
-.rays{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;opacity:0;transition:opacity .2s}
+.rays{position:absolute;left:-26px;top:-26px;width:52px;height:52px;overflow:visible;opacity:0;transition:opacity .2s;will-change:transform;pointer-events:none}
 .rays.on{opacity:1}
 .rays .prog{fill:none;stroke:var(--acc);stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
 

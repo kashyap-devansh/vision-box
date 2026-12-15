@@ -78,7 +78,6 @@ function layout() {
   camera.aspect = EW / EH;
   hudL.style.cssText = `left:${eyeX}px;width:${EW}px`;
   hudR.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px`;
-  for (const r of rays) r.svg.setAttribute('viewBox', `0 0 ${EW} ${EH}`);
   twinsEl.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px;height:${EH}px`;
   twins.setSize(EW, EH);
   twins.setOn(S.vr);
@@ -178,7 +177,7 @@ function onHand(lms, world, t, handed) {
       hand.vis = false;
       if (hand.pinch) { hand.pinch = false; evq.push('up'); }
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
-      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.top = null; hand.ray.ok = false; hand.draw.init = false;
+      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.top = null; hand.ray.bb = null; hand.ray.ok = false; hand.draw.init = false;
     }
     clearMask();
     return;
@@ -225,7 +224,39 @@ function onHand(lms, world, t, handed) {
   if (fist) { if (!hand.fistT) hand.fistT = performance.now(); } else { hand.fistT = 0; hand.fistDone = false; }
   if (S.handLook !== 'off') drawMask(P, palm); else clearMask();
 }
-const hands = new Hands(video, onHand);
+/* Up to two hands. The cursor hand stays the same hand from frame to frame (the one nearest where it was);
+   the other one only matters for two-hand resizing. */
+const hand2 = {vis: false, t: 0, pinch: false, flipN: 0, x: 0, y: 0, P: null};
+let lastWrist = null;
+function onHands(list, t) {
+  let a = list[0] || null, b = list[1] || null;
+  if (a && b) {
+    const dist = h => lastWrist ? Math.hypot(h.lms[0].x - lastWrist.x, h.lms[0].y - lastWrist.y) : (h.handed === 'Left' ? 0 : 1);
+    if (dist(b) < dist(a)) [a, b] = [b, a];
+  }
+  lastWrist = a ? {x: a.lms[0].x, y: a.lms[0].y} : null;
+  onHand2(b, t);
+  onHand(a?.lms || null, a?.world || null, t, a?.handed || null);
+}
+function onHand2(h, t) {
+  if (!h) { if (hand2.vis) { hand2.vis = false; hand2.pinch = false; hand2.flipN = 0; } return; }
+  let {lms, world} = h;
+  if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
+  const F = lms.map(p => ({x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}));
+  if (!F.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return;
+  hand2.P = F;
+  const P = [F[0], F[4], F[8], F[9]];
+  const r2 = d2(P[1], P[2]) / (d2(P[0], P[3]) || 1);
+  let on, off;
+  if (world) { const d = d3(world[4], world[8]); on = d < 0.03 || r2 < 0.2; off = d > 0.05 && r2 > 0.38; }
+  else { on = r2 < 0.3; off = r2 > 0.45; }
+  const want = hand2.pinch ? !off : on;
+  if (want !== hand2.pinch) { if (++hand2.flipN >= 2) { hand2.pinch = want; hand2.flipN = 0; } } else hand2.flipN = 0;
+  const x = (P[1].x + P[2].x) / 2, y = (P[1].y + P[2].y) / 2, k = hand2.vis ? 0.5 : 1;
+  hand2.x += (x - hand2.x) * k; hand2.y += (y - hand2.y) * k;
+  hand2.vis = true; hand2.t = performance.now();
+}
+const hands = new Hands(video, onHands);
 
 /* Your real hand, cut out of the camera image and drawn over the windows.
    'ghost' keeps it see-through so it never hides what you are pointing at. */
@@ -240,15 +271,19 @@ function drawMask(P, palm) {
   c.beginPath(); c.rect(0, 0, EW, EH); c.clip();
   c.strokeStyle = c.fillStyle = '#fff';
   c.lineCap = c.lineJoin = 'round';
-  // Fingers: thicker near the palm, thinner at the tips.
-  for (const [a, b] of BONES) {
-    c.lineWidth = palm * (a % 4 === 1 || a === 0 ? 0.27 : a % 4 === 2 ? 0.24 : 0.21);
-    c.beginPath(); c.moveTo(P[a].x, P[a].y); c.lineTo(P[b].x, P[b].y); c.stroke();
+  // Both hands (the second one too, when it's in view). Fingers: thicker near the palm, thinner at the tips.
+  const list = [[P, palm]];
+  if (hand2.vis && hand2.P && performance.now() - hand2.t < 300) list.push([hand2.P, d2(hand2.P[0], hand2.P[9]) || 1]);
+  for (const [Q, pl] of list) {
+    for (const [a, b] of BONES) {
+      c.lineWidth = pl * (a % 4 === 1 || a === 0 ? 0.27 : a % 4 === 2 ? 0.24 : 0.21);
+      c.beginPath(); c.moveTo(Q[a].x, Q[a].y); c.lineTo(Q[b].x, Q[b].y); c.stroke();
+    }
+    c.lineWidth = pl * 0.2;
+    c.beginPath();
+    PALM.forEach((i, n) => n ? c.lineTo(Q[i].x, Q[i].y) : c.moveTo(Q[i].x, Q[i].y));
+    c.closePath(); c.fill(); c.stroke();
   }
-  c.lineWidth = palm * 0.2;
-  c.beginPath();
-  PALM.forEach((i, n) => n ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y));
-  c.closePath(); c.fill(); c.stroke();
   c.globalCompositeOperation = 'source-in';
   if (mirror) { c.translate(2 * vOX + VW * vScale, 0); c.scale(-1, 1); }
   c.drawImage(video, vOX, vOY, VW * vScale, VH * vScale);
@@ -318,6 +353,7 @@ function setHover(el, win) {
   if (el !== hoverEl) { hoverEl?.classList.remove('hover'); el?.classList.add('hover'); hoverEl = el; }
   if (win !== hotWin) {
     hotWin?.classList.remove('hot'); win?.classList.add('hot'); hotWin = win;
+    if (win?.__win && win.__win.kind !== 'ui') { lastApp.w = win.__win; lastApp.t = performance.now(); }
     if (win?.__win) wm.setActive(win.__win);   // focus follows the pointer
   }
 }
@@ -400,15 +436,31 @@ const focal = () => (EH / 2) / Math.tan(camera.fov * Math.PI / 360);
 function castRay(P, world, t) {
   const r = hand.ray, base = lerp2(P[0], P[9], 0.3), rest = restPoint();
   r.bx = base.x; r.by = base.y; r.ox = base.x; r.oy = base.y;
-  r.ex = r.fx.filter(EW / 2 + (base.x - rest.x) * CUR_GAIN, t);
-  const ey = r.fy.filter(EH / 2 + (base.y - rest.y) * CUR_GAIN, t);
-  // Always ahead of the hand: never lower than a little above your highest fingertip, so the hand can't hide it.
-  let top = Infinity;
-  for (const p of P) if (p.y < top) top = p.y;
-  const gap = d2(P[0], P[9]) * 0.45 + 14;
-  r.top = r.top == null ? top - gap : r.top + (top - gap - r.top) * 0.4;
-  r.ey = Math.min(ey, r.top);
-  r.on = true;   // the cursor stays at the edge rather than vanishing
+  let x = r.fx.filter(EW / 2 + (base.x - rest.x) * CUR_GAIN, t);
+  let y = r.fy.filter(EH / 2 + (base.y - rest.y) * CUR_GAIN, t);
+  // Always AHEAD of the hand: never lower than a clear gap above your highest fingertip, so your hand can never
+  // cover it. Only when the hand is so high there's no room above does it go beside the hand. Never off screen.
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
+  for (const p of P) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; }
+  const gap = d2(P[0], P[9]) * 0.45 + 18, k = r.bb ? 0.45 : 1;
+  const bb = r.bb ||= {x0, x1, y0};
+  bb.x0 += (x0 - bb.x0) * k; bb.x1 += (x1 - bb.x1) * k; bb.y0 += (y0 - bb.y0) * k;
+  const M = 28;
+  r.top = bb.y0 - gap;
+  if (r.top >= M) { y = Math.min(y, r.top); r.side = null; }
+  else {
+    // No room above: beside the hand, on the side the cursor is already on (left or right of the hand's middle).
+    const mid = (bb.x0 + bb.x1) / 2;
+    let side = r.side && r.side !== 'top' ? r.side : x < mid ? 'left' : 'right';
+    if (side === 'left' && bb.x0 - gap < M) side = 'right';
+    if (side === 'right' && bb.x1 + gap > EW - M) side = bb.x0 - gap >= M ? 'left' : 'top';
+    if (side === 'left') x = Math.min(x, bb.x0 - gap);
+    else if (side === 'right') x = Math.max(x, bb.x1 + gap);
+    else y = M;
+    r.side = side;
+  }
+  r.ex = clamp(x, M, EW - M); r.ey = clamp(y, M, EH - M);
+  r.on = true;
   r.ok = true;
 }
 
@@ -455,11 +507,10 @@ function drawRays(show, p) {
   const hot = !!hoverEl;   // bigger on something you can press
   // The middle fills in as your fingers come together, like Quest's pinch cursor.
   const ps = hand.pinch ? 1 : Math.round((hand.ps || 0) * 20) / 20;
+  const tf = `translate3d(${ptr.x.toFixed(1)}px,${ptr.y.toFixed(1)}px,0)`;
   for (const r of rays) {
-    r.end.setAttribute('cx', ptr.x); r.end.setAttribute('cy', ptr.y);
-    r.core.setAttribute('cx', ptr.x); r.core.setAttribute('cy', ptr.y);
-    r.prog.setAttribute('cx', ptr.x); r.prog.setAttribute('cy', ptr.y);
-    r.prog.style.strokeDashoffset = String(100 - p * 100);
+    r.svg.style.transform = tf;   // moved by the compositor: no repaint
+    if (r.p !== p) { r.p = p; r.prog.style.strokeDashoffset = String(100 - p * 100); }
     if (ps !== psDrawn) r.core.setAttribute('r', (1.5 + ps * 6.5).toFixed(1));
     if (r.hot !== hot) { r.hot = hot; r.svg.classList.toggle('hot', hot); }
     if (r.svg.dataset.s !== pin) { r.svg.dataset.s = pin; r.svg.classList.toggle('pinch', !!pin); }
@@ -524,6 +575,7 @@ function updatePointer(now, dt) {
 
   while (evq.length) {
     const e = evq.shift();
+    if (two) continue;
     if (ptr.src !== 'ray' && ptr.src !== 'look') continue;
     if (e === 'down' && ptr.src === 'ray' && !drag) {
       const b = before(now, 120);
@@ -532,6 +584,8 @@ function updatePointer(now, dt) {
     if (e === 'down') press();
     else { release(false); hand.moved = false; }
   }
+
+  twoHands(now, handOn);
 
   // Pinch on a button inside a scroll list, then move: turn it into a scroll.
   if (pressEl && !drag && pressAt && Math.abs(ptr.y - pressAt.y) > 28) {
@@ -556,6 +610,37 @@ function updatePointer(now, dt) {
     for (const c of [...cursors, ...reticles]) c.style.setProperty('--p', pp);
   }
   drawRays(ptr.src === 'ray', fisting ? fp : 0);
+}
+
+/* Two hands: pinch with both and pull them apart or together to resize the window under the cursor,
+   like on Vision Pro and Quest. */
+let two = null;
+const lastApp = {w: null, t: 0};
+const pinchPt = () => ({x: (hand.tx + hand.ix) / 2, y: (hand.ty + hand.iy) / 2});
+function twoHands(now, handOn) {
+  const both = handOn && hand.pinch && hand2.vis && hand2.pinch && now - hand2.t < 500;
+  if (both && !two) {
+    // Which window: the one under the cursor, or the app window it was on a moment ago, or the focused one.
+    const app = x => x && x.kind !== 'ui' && wm.wins.has(x.id) ? x : null;
+    const w = app((pressEl || hoverEl || hotWin)?.closest?.('.win')?.__win)
+      || (now - lastApp.t < 2500 ? app(lastApp.w) : null) || app(wm.active);
+    if (!w) return;
+    if (drag) { drag.end?.(); drag = null; }       // the first pinch may have grabbed something: let go of it
+    pressEl?.classList.remove('press'); pressEl = null; pressAt = null;
+    const p = pinchPt();
+    two = {w, d0: Math.max(40, Math.hypot(p.x - hand2.x, p.y - hand2.y)), s0: w.s, pct: 0};
+    w.el.classList.add('resizing');
+    buzz(10);
+  } else if (two && !both) {
+    two.w.el.classList.remove('resizing');
+    two = null;
+    hand.moved = false;
+  } else if (two) {
+    const p = pinchPt(), d = Math.hypot(p.x - hand2.x, p.y - hand2.y);
+    const sc = wm.scaleTo(two.w, two.s0 * d / two.d0);
+    const pct = Math.round(sc * 100 / 5) * 5;
+    if (pct !== two.pct) { two.pct = pct; toast(`Size ${pct}%`, 900); }
+  }
 }
 
 /* Real touches. VR box: a tap anywhere = click where you point (works with the headset's button).
@@ -630,7 +715,7 @@ function frame(now) {
   renderer.render(scene, camera);
   twins.render(camera, !!(wm.get('home') || wm.get('kbd') || wm.get('tour')));
 }
-setInterval(() => twins.syncAll([...wm.wins.values()]), 400);
+setInterval(() => twins.syncAll([...wm.wins.values()]), 1000);   // changes are synced right away anyway
 
 /* ---------- start ---------- */
 let wakeLock = null;
@@ -692,7 +777,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {wm, apps, ctx, S, hands, hand, onHand, ptr, head, camera,
+  window.__vb = {wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

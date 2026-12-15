@@ -65,6 +65,8 @@ export function initApps(ctx) {
     const on = wm.toggleFollow(w);
     toast(on ? 'Following you: it moves with your head and keeps its place in view' : 'Stays here: it stays in this spot in the room', 2400);
   };
+  acts['win.closer'] = el => { const w = winOf(el); if (w) toast(`Distance ${Math.round(wm.nudgeDist(w, -1) * 100)}%`, 1200); };
+  acts['win.further'] = el => { const w = winOf(el); if (w) toast(`Distance ${Math.round(wm.nudgeDist(w, 1) * 100)}%`, 1200); };
   acts['win.bigger'] = el => { const w = winOf(el); w && wm.grow(w, 1); };
   acts['win.smaller'] = el => { const w = winOf(el); w && wm.grow(w, -1); };
 

@@ -17,7 +17,7 @@ import {I} from './icons.js';
 export const PX = 0.00142;         // metres per CSS pixel
 const FAR = 1.25;                   // everything sits 25% further away than its nominal distance (and PX is bigger),
                                     // so windows look a little larger but further off, easier on the eyes
-const MAIN_FAR = 1.2, MAIN_BIG = 1.4; // app windows (tiles, floats): further still, and bigger in view
+const MAIN_FAR = 1.55, MAIN_BIG = 1.6;   // app windows: further away, drawn bigger so they stay readable // app windows (tiles, floats): further still, and bigger in view
 const isMain = w => w.kind === 'tile' || w.kind === 'float';
 const D = 1.6;                      // distance to windows
 export const TILE_H = 720;
@@ -65,6 +65,8 @@ export class WM {
         <button class="cbtn" data-act="win.smaller" aria-label="Smaller">${I.minus}</button>
         <div class="grab" data-grab aria-label="Move"></div>
         <button class="cbtn" data-act="win.bigger" aria-label="Bigger">${I.plus}</button>
+        <button class="cbtn pill" data-act="win.closer" aria-label="Closer">${I['arrow-down-to-dot']}<span>Closer</span></button>
+        <button class="cbtn pill" data-act="win.further" aria-label="Further">${I['arrow-up-from-dot']}<span>Further</span></button>
         <button class="cbtn mode" data-act="win.float" aria-label="Float or tile"></button>
         <button class="cbtn follow pill" data-act="win.follow" aria-label="Stay here or follow me"></button>
       </div>`;
@@ -98,7 +100,7 @@ export class WM {
   }
 
   /* ---------- strip layout ---------- */
-  angW(w) { return 2 * Math.atan(w.pw * w.s * PX * MAIN_BIG / 2 / (D * this.distK * FAR * MAIN_FAR)); }
+  angW(w) { return 2 * Math.atan(w.pw * w.s * PX * MAIN_BIG / 2 / (D * (w.dk || 1) * this.distK * FAR * MAIN_FAR)); }
 
   setDistK(k) {
     if (k === this.distK) return;
@@ -205,10 +207,17 @@ export class WM {
         for (let i = 0; i < steps; i++) s.step(h, s === w.o ? 320 : K, s === w.o ? 36 : C);
         moved = true;
       }
+      // Closer / Further: glide to the new distance.
+      if (w.dk && Math.abs(w.dk - (w.dkv || 1)) > 1e-3) { w.dkv = (w.dkv || 1) + (w.dk - (w.dkv || 1)) * (1 - Math.exp(-dt * 9)); w.dirty = true; this.zDirty = true; }
+      else if (w.dk && w.dkv !== w.dk) { w.dkv = w.dk; w.dirty = true; }
       if (moved || w.dirty) { this.place(w); if (moved && !w.d.idle) this.zDirty = true; }
       if (w.o.v < 0.02 && w.o.t === 0) {
         if (w.closing) { this.scene.remove(w.obj); this.dying.delete(w); }
         else if (w.obj.visible) w.obj.visible = false;
+      } else {
+        // Behind you (more than ~100° away): don't draw it. Saves the phone's GPU; pages keep running.
+        const see = w.kind === 'ui' || Math.abs(angDiff(w.y.v, this.yaw)) < 1.75;
+        if (w.obj.visible !== see) w.obj.visible = see;
       }
     }
   }
@@ -218,7 +227,8 @@ export class WM {
      page would reload their iframes, so stacking order is set with z-index instead. Planes all face you, so
      sorting by distance is enough. */
   sortZ() {
-    const all = [...this.wins.values(), ...this.dying].sort((a, b) => b.d.v - a.d.v || (a === this.active) - (b === this.active));
+    const dd = w => w.d.v * (w.dkv || 1) * (isMain(w) ? MAIN_FAR : 1);
+    const all = [...this.wins.values(), ...this.dying].sort((a, b) => dd(b) - dd(a) || (a === this.active) - (b === this.active));
     all.forEach((w, i) => { const z = String(i + 1); if (w.el.style.zIndex !== z) w.el.style.zIndex = z; });
     this.zDirty = false;
   }
@@ -226,7 +236,7 @@ export class WM {
   place(w) {
     w.dirty = false;
     const main = isMain(w);
-    const yaw = w.y.v, pitch = w.p.v, dist = w.d.v * this.distK * FAR * (main ? MAIN_FAR : 1), c = Math.cos(pitch);
+    const yaw = w.y.v, pitch = w.p.v, dist = w.d.v * (w.dkv || 1) * this.distK * FAR * (main ? MAIN_FAR : 1), c = Math.cos(pitch);
     w.obj.position.set(-Math.sin(yaw) * c * dist, Math.sin(pitch) * dist, -Math.cos(yaw) * c * dist);
     w.obj.lookAt(ORIGIN);
     w.obj.scale.setScalar(PX * w.s * w.sc.v * (main ? MAIN_BIG : 1));
@@ -320,6 +330,24 @@ export class WM {
       w.dirty = true;
     }
     this.onChange?.();
+  }
+
+  /* Closer (-1) / further (+1). Returns the new distance factor. */
+  nudgeDist(w, dir) {
+    w.dk = clamp((w.dk || 1) * (dir > 0 ? 1.2 : 1 / 1.2), 0.5, 2.5);
+    if (Math.abs(w.dk - 1) < 0.02) w.dk = 1;
+    if (w.kind === 'tile') this.layout(this.ws[w.ws], w, w.y.t);
+    this.onChange?.();
+    return w.dk;
+  }
+
+  /* Continuous size (two-hand resize). Returns the size it settled on. */
+  scaleTo(w, sc) {
+    sc = clamp(sc, 0.4, 2.6);
+    if (Math.abs(sc - w.s) < 0.003) return w.s;
+    w.s = sc; w.dirty = true;
+    if (w.kind === 'tile') this.layout(this.ws[w.ws], w, w.y.t);
+    return sc;
   }
 
   setSize(w, pw, ph) {
