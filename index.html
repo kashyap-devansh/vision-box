@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>VisionBox</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+
+<!-- The left eye is the real, interactive page. The stage copies it to the right eye with a double reflection. -->
+<div id="stage">
+  <div id="eye">
+    <video id="cam" playsinline muted autoplay></video>
+    <div id="space"></div>
+  </div>
+</div>
+<!-- Right-eye copies of pages from other sites (the mirror can't copy those). -->
+<div id="twins" hidden></div>
+<!-- Drawn on top in both eyes: your real hands, the cursor, messages. -->
+<div id="hud">
+  <canvas id="handc"></canvas>
+  <div class="ehud" id="hudL"><div class="vignette"></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div><div class="toast"></div></div>
+  <div class="ehud" id="hudR"><div class="vignette"></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div><div class="toast"></div></div>
+</div>
+
+<section id="start">
+  <div class="card">
+    <div class="logo"><span class="lens"></span><span class="lens"></span></div>
+    <h1>VisionBox</h1>
+    <p class="lead">Mixed reality for your phone and a VR box. Floating windows over the real world, controlled with your hands.</p>
+
+    <div class="seg" role="group" aria-label="View mode">
+      <button id="mVr" type="button">🥽 VR box</button>
+      <button id="mHand" type="button">📱 Hold in hand</button>
+    </div>
+
+    <label class="slider" id="ipdRow">Eye distance <input id="ipd" type="range" min="0.36" max="0.6" step="0.005"></label>
+
+    <div class="row">
+      <button id="addMedia" type="button" class="ghost">🖼️ Add photos &amp; videos</button>
+      <button id="addMusic" type="button" class="ghost">🎵 Add music</button>
+    </div>
+    <p class="small" id="mediaCount"></p>
+
+    <button id="go" type="button">Start</button>
+    <p class="small" id="shareNote" hidden></p>
+    <button id="install" type="button" class="ghost" hidden>⬇ Install as app</button>
+
+    <details>
+      <summary>How to use</summary>
+      <ul>
+        <li>Open the front cover of the VR box so the back camera can see.</li>
+        <li><b>Pinch</b> thumb and index finger to click. Pinch and hold the bar under a window to move it.</li>
+        <li><b>Make a fist</b> and hold it, or look down at the ⌂ button, to open your apps.</li>
+        <li>No hands? Look at a button and hold your gaze for a second. Tapping the screen or the headset button also clicks.</li>
+        <li>📌 on a window pins it in place. 🚶 makes it follow you.</li>
+        <li>Good light makes hand tracking much better.</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<input type="file" id="pickMedia" accept="image/*,video/*" multiple hidden>
+<input type="file" id="pickAudio" accept="audio/*" multiple hidden>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
