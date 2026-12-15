@@ -28,6 +28,7 @@ windows.
 
 - The cursor's middle **fills in as your fingers come together**, and it shrinks to a solid dot when you pinch.
 - It grows when it's on something you can press.
+- It always stays **ahead of your hand** (above your fingertips), so your hand never hides it.
 - The tutorial's **Your cursor** step sets your comfortable hand spot as the middle: relax your hand and pinch.
 - **Laptop webcam or selfie camera:** the picture is shown as a mirror, so the cursor still moves the way you see
   your hand move.
@@ -56,7 +57,10 @@ windows.
 
 - New windows **tile** in a row around you and open where you're pointing. The others slide aside.
 - **Drag a window off the row** and it floats. **Drop it back on the row** and it tiles there.
-- Under each window: **×** close, **− / +** narrower / wider, **bar** to move, **float / tile**, **pin / follow**.
+- Under each window: **×** close, **− / +** narrower / wider, **bar** to move, **float / tile**, and a
+  **Stays here / Following you** button:
+  - **Stays here**: move the window anywhere and it stays in that spot in the room.
+  - **Following you**: it moves with your head and keeps its place in your view.
 - **Top bar** (look up): workspaces **1–4**, time, weather, battery, and a hand icon that turns green when your hand is seen.
 - **Dock** (look down): apps, your open windows, and **bring windows here**.
 - **Styles** (Settings): **Vision** (glass, round, the default) or **Hyprland** (dark tiles, gradient border on the active window).

@@ -63,7 +63,7 @@ export function initApps(ctx) {
   acts['win.follow'] = el => {
     const w = winOf(el); if (!w) return;
     const on = wm.toggleFollow(w);
-    toast(w.kind === 'tile' ? (on ? 'This workspace follows you' : 'This workspace stays in the room') : (on ? 'Follows you' : 'Stays in this spot'), 2000);
+    toast(on ? 'Following you: it moves with your head and keeps its place in view' : 'Stays here: it stays in this spot in the room', 2400);
   };
   acts['win.bigger'] = el => { const w = winOf(el); w && wm.grow(w, 1); };
   acts['win.smaller'] = el => { const w = winOf(el); w && wm.grow(w, -1); };
@@ -641,7 +641,7 @@ export function initApps(ctx) {
 
   // Hand-held, the view is shorter: bring the bar and dock closer to the middle.
   function placeChrome(vr) {
-    const p = vr ? 0.31 : 0.22;
+    const p = vr ? 0.43 : 0.3;   // clear of the (big) app windows: the bar above them, the dock below
     if (bar) { bar.op = p; bar.chasing = true; }
     if (dock) { dock.op = -p; dock.chasing = true; }
   }

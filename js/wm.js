@@ -17,6 +17,8 @@ import {I} from './icons.js';
 export const PX = 0.00142;         // metres per CSS pixel
 const FAR = 1.25;                   // everything sits 25% further away than its nominal distance (and PX is bigger),
                                     // so windows look a little larger but further off, easier on the eyes
+const MAIN_FAR = 1.2, MAIN_BIG = 1.4; // app windows (tiles, floats): further still, and bigger in view
+const isMain = w => w.kind === 'tile' || w.kind === 'float';
 const D = 1.6;                      // distance to windows
 export const TILE_H = 720;
 const WIDTHS = [620, 800, 1000, 1240, 1520];
@@ -64,7 +66,7 @@ export class WM {
         <div class="grab" data-grab aria-label="Move"></div>
         <button class="cbtn" data-act="win.bigger" aria-label="Bigger">${I.plus}</button>
         <button class="cbtn mode" data-act="win.float" aria-label="Float or tile"></button>
-        <button class="cbtn follow" data-act="win.follow" aria-label="Follow me"></button>
+        <button class="cbtn follow pill" data-act="win.follow" aria-label="Stay here or follow me"></button>
       </div>`;
     let pw = o.w, ph = o.h, wi = 2;
     if (kind === 'tile') { wi = nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
@@ -96,7 +98,7 @@ export class WM {
   }
 
   /* ---------- strip layout ---------- */
-  angW(w) { return 2 * Math.atan(w.pw * w.s * PX / 2 / (D * this.distK * FAR)); }
+  angW(w) { return 2 * Math.atan(w.pw * w.s * PX * MAIN_BIG / 2 / (D * this.distK * FAR * MAIN_FAR)); }
 
   setDistK(k) {
     if (k === this.distK) return;
@@ -223,10 +225,11 @@ export class WM {
 
   place(w) {
     w.dirty = false;
-    const yaw = w.y.v, pitch = w.p.v, dist = w.d.v * this.distK * FAR, c = Math.cos(pitch);
+    const main = isMain(w);
+    const yaw = w.y.v, pitch = w.p.v, dist = w.d.v * this.distK * FAR * (main ? MAIN_FAR : 1), c = Math.cos(pitch);
     w.obj.position.set(-Math.sin(yaw) * c * dist, Math.sin(pitch) * dist, -Math.cos(yaw) * c * dist);
     w.obj.lookAt(ORIGIN);
-    w.obj.scale.setScalar(PX * w.s * w.sc.v);
+    w.obj.scale.setScalar(PX * w.s * w.sc.v * (main ? MAIN_BIG : 1));
     const o = clamp(w.o.v, 0, 1);
     const os = o > 0.995 ? '' : o.toFixed(3);
     if (w.el.style.opacity !== os) w.el.style.opacity = os;
@@ -281,12 +284,13 @@ export class WM {
   }
 
   toggleFollow(w) {
+    // "Following you": the window moves with your head and keeps its place in your view.
+    // "Stays here": it stays in that spot in the room. A tiled window leaves the row to follow you.
     if (w.kind === 'tile') {
-      const ws = this.ws[w.ws];
-      ws.follow = !ws.follow;
-      ws.off = angDiff(ws.anchor, this.yaw);
-      for (const t of ws.order) this.updButtons(t);
-      return ws.follow;
+      this.removeTile(w);
+      w.kind = 'float';
+      w.fy = w.y.t; w.fp = w.p.t;
+      w.sticky = false;
     }
     w.sticky = !w.sticky;
     if (w.sticky) { w.fy = w.y.v; w.fp = w.p.v; w.oy = angDiff(w.fy, this.yaw); w.op = w.fp - this.pitch; }
@@ -294,12 +298,12 @@ export class WM {
     return w.sticky;
   }
 
-  following(w) { return w.kind === 'tile' ? this.ws[w.ws].follow : w.sticky; }
+  following(w) { return w.kind === 'tile' ? this.ws[w.ws].follow : !!w.sticky; }
 
   updButtons(w) {
     const m = w.el.querySelector('.cbtn.mode'), f = w.el.querySelector('.cbtn.follow');
     if (m) m.innerHTML = w.kind === 'tile' ? I['picture-in-picture-2'] : I['square-split-horizontal'];
-    if (f) { const on = this.following(w); f.innerHTML = on ? I.footprints : I.pin; f.classList.toggle('sel', on); }
+    if (f) { const on = this.following(w); f.innerHTML = on ? `${I.footprints}<span>Following you</span>` : `${I.pin}<span>Stays here</span>`; f.classList.toggle('sel', on); }
     w.el.classList.toggle('k-tile', w.kind === 'tile');
     w.el.classList.toggle('k-float', w.kind === 'float');
   }

@@ -178,7 +178,7 @@ function onHand(lms, world, t, handed) {
       hand.vis = false;
       if (hand.pinch) { hand.pinch = false; evq.push('up'); }
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
-      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.ok = false; hand.draw.init = false;
+      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.top = null; hand.ray.ok = false; hand.draw.init = false;
     }
     clearMask();
     return;
@@ -390,6 +390,7 @@ function activate(el, trusted) {
    moves when you pinch or tilt your hand. Your hand's comfortable resting spot (low, in front of you) is the
    middle of the view, and the cursor moves about twice as far as your hand, so the hand can stay low and still
    reach everything without covering the windows. The tutorial lets you set your own resting spot.
+   The cursor never goes below your fingertips: it always sits ahead of your hand, never behind it.
    The cursor fills in as your fingers close and shrinks when you pinch. */
 const CUR_GAIN = 2.1;
 const restPoint = () => S.rest ? {x: S.rest.x * EW, y: S.rest.y * EH} : {x: EW / 2, y: EH * 0.72};
@@ -400,7 +401,13 @@ function castRay(P, world, t) {
   const r = hand.ray, base = lerp2(P[0], P[9], 0.3), rest = restPoint();
   r.bx = base.x; r.by = base.y; r.ox = base.x; r.oy = base.y;
   r.ex = r.fx.filter(EW / 2 + (base.x - rest.x) * CUR_GAIN, t);
-  r.ey = r.fy.filter(EH / 2 + (base.y - rest.y) * CUR_GAIN, t);
+  const ey = r.fy.filter(EH / 2 + (base.y - rest.y) * CUR_GAIN, t);
+  // Always ahead of the hand: never lower than a little above your highest fingertip, so the hand can't hide it.
+  let top = Infinity;
+  for (const p of P) if (p.y < top) top = p.y;
+  const gap = d2(P[0], P[9]) * 0.45 + 14;
+  r.top = r.top == null ? top - gap : r.top + (top - gap - r.top) * 0.4;
+  r.ey = Math.min(ey, r.top);
   r.on = true;   // the cursor stays at the edge rather than vanishing
   r.ok = true;
 }
@@ -408,7 +415,10 @@ function castRay(P, world, t) {
 /* Tutorial: wherever your hand is now becomes the middle. */
 function centerCursor() {
   if (!hand.vis) return false;
-  S.rest = {x: hand.ray.bx / EW, y: hand.ray.by / EH};
+  // Your relaxed hand puts the cursor in the middle, unless your hand itself reaches above the middle: then the
+  // cursor sits just above your fingertips instead (it must never be behind your hand).
+  const r = hand.ray, upTo = Math.min(EH / 2, r.top ?? EH / 2);
+  S.rest = {x: r.bx / EW, y: (r.by - (upTo - EH / 2) / CUR_GAIN) / EH};
   saveS();
   hand.ray.fx.reset(); hand.ray.fy.reset();
   return true;

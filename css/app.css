@@ -404,3 +404,7 @@ body.t-hypr .primary{background:linear-gradient(45deg,var(--a1),var(--a2));color
 .rays .core{fill:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.5))}
 .rays.hot .end{r:17px;fill:rgba(255,255,255,.28)}
 .rays.pinch .end{r:10px;fill:rgba(255,255,255,.9);stroke-width:3}
+
+/* window mode: "Stays here" / "Following you", always visible under the window */
+.chrome .cbtn.pill{width:auto;padding:0 18px 0 14px;border-radius:24px;display:inline-flex;align-items:center;gap:8px;font:600 18px Inter,sans-serif;white-space:nowrap}
+.chrome .cbtn.follow{opacity:.9;transform:none}
