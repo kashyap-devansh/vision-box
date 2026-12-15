@@ -5,7 +5,7 @@
 
 const BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
-const IN_W = 640;   // sharp enough for an accurate fingertip (the cursor sits on it), still cheap to copy
+const IN_W = +(new URLSearchParams(location.search).get('inw')) || 640;   // sharp enough for an accurate fingertip, still cheap to copy
 
 export class Hands {
   constructor(video, onResult) {
@@ -21,6 +21,8 @@ export class Hands {
 
   async load() {
     if (this.ready) return;
+    const main = /[?&]handsmain\b/.test(location.search) || this.preferMain;
+    if (main) { await this.loadMain(); this.mode = 'main'; this.ready = true; return; }
     try { await this.loadWorker(); this.mode = 'worker'; }
     catch (e) { console.warn('Hand worker failed, using main thread', e); await this.loadMain(); this.mode = 'main'; }
     this.ready = true;
@@ -53,6 +55,7 @@ export class Hands {
   got(list, t, ms) {
     this.busy = false;
     this.ms = this.ms * 0.9 + ms * 0.1;
+    this.lat = (this.lat || 0) * 0.9 + (performance.now() - t) * 0.1;   // camera frame -> result, ms
     const now = performance.now();
     if (this.lastT) this.fps = this.fps * 0.9 + 1000 / Math.max(1, now - this.lastT) * 0.1;
     this.lastT = now;

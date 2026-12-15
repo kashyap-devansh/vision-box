@@ -105,6 +105,13 @@ Tested in Chromium on a computer with a fake camera:
   two frames in a row), otherwise the thumb–index midpoint. Smoothed 55% of the way each hand frame (40% while
   pinching), then glided at 60 fps. Clicks use where the cursor was 120 ms before the pinch closed. Earlier
   versions used a 3D pointing ray and then a 2x-gain "Quest" cursor; both felt detached from the hand.
+- **Less lag:** camera + model run ~60 ms behind your real hand. When the hand moves fast, the cursor is led
+  along its motion to hide that (prediction, like Quest), and smoothing adapts to speed (steady when still,
+  almost none when fast). Off when still or pinching, so clicks stay exact. Measured: a moving cursor trails
+  the finger about a third less (46 → 31 px); a still hand shakes 0.3 px.
+- **Why hand tracking stays in a Web Worker** (SK Vision runs it on the main thread): measured on a laptop with
+  a real hand video, the main thread made the screen drop to 17 fps because VisionBox draws two eyes; the
+  worker keeps a steady 60 fps for ~13 ms more delay. `?handsmain` in the URL switches to the main thread to compare.
 - **Windows:** app windows sit well back in the room (`MAIN_FAR` in `js/wm.js`) and are drawn larger
   (`MAIN_BIG`) so text stays readable. Windows behind you (more than about 100° away) aren't drawn, which saves
   the phone's GPU. Each window's distance (Closer / Further) is its own factor (`nudgeDist`) and glides.

@@ -177,7 +177,7 @@ function onHand(lms, world, t, handed) {
       hand.vis = false;
       if (hand.pinch) { hand.pinch = false; evq.push('up'); }
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
-      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.pointing = false; hand.ray.pointN = 0; hand.ray.ok = false; hand.draw.init = false;
+      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.pointing = false; hand.ray.pointN = 0; hand.ray.lt = 0; hand.ray.ok = false; hand.draw.init = false;
     }
     clearMask();
     return;
@@ -433,8 +433,24 @@ function castRay(P, world, t) {
   // (kept fully on screen when your finger goes past the edge)
   const tx = clamp(r.pointing ? P[8].x : (P[4].x + P[8].x) / 2, 14, EW - 14), ty = clamp(r.pointing ? P[8].y : (P[4].y + P[8].y) / 2, 14, EH - 14);
   r.bx = r.ox = P[0].x; r.by = r.oy = P[0].y;
-  if (!r.ok || !Number.isFinite(r.ex)) { r.ex = tx; r.ey = ty; }
-  else { const k = hand.pinch ? 0.4 : 0.55; r.ex += (tx - r.ex) * k; r.ey += (ty - r.ey) * k; }
+  // Prediction (like Quest): the camera and model run ~60-70 ms behind your real hand. When the hand moves fast,
+  // lead the cursor along its motion to hide that delay. Still or pinching: no lead, so it's steady and clicks
+  // land exactly where you are.
+  let px = tx, py = ty, w = 0;
+  if (r.lt && t > r.lt && S.predict !== false) {
+    const dtm = Math.min(100, t - r.lt), vx = (tx - r.lx) / dtm, vy = (ty - r.ly) / dtm;
+    r.vx = (r.vx || 0) * 0.5 + vx * 0.5; r.vy = (r.vy || 0) * 0.5 + vy * 0.5;
+    const sp = Math.hypot(r.vx, r.vy);
+    w = hand.pinch ? 0 : clamp((sp - 0.08) / 0.35, 0, 1);
+    const lead = Math.min(110, (hands.lat || 60) + 30) * w;   // camera + model delay, plus what smoothing adds
+    let dx = r.vx * lead, dy = r.vy * lead; const m = Math.hypot(dx, dy);
+    if (m > 90) { dx *= 90 / m; dy *= 90 / m; }
+    px = clamp(tx + dx, 14, EW - 14); py = clamp(ty + dy, 14, EH - 14);
+  }
+  r.lx = tx; r.ly = ty; r.lt = t;
+  if (!r.ok || !Number.isFinite(r.ex)) { r.ex = px; r.ey = py; r.vx = r.vy = 0; }
+  // Smoothing adapts to speed (like a One-Euro filter): steady when still, almost none when moving fast.
+  else { const k = hand.pinch ? 0.4 : 0.45 + 0.45 * w; r.ex += (px - r.ex) * k; r.ey += (py - r.ey) * k; }
   r.on = true;
   r.ok = true;
 }
