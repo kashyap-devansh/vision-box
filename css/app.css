@@ -96,6 +96,10 @@ body.t-hypr .toast{border-radius:14px;background:rgba(14,16,22,.92)}
   box-shadow:inset 0 1.5px 0 rgba(255,255,255,.22),0 30px 80px rgba(0,0,0,.32)}
 body.glass .panel{background:var(--pbg-glass);backdrop-filter:blur(30px) saturate(1.3) brightness(.72);-webkit-backdrop-filter:blur(30px) saturate(1.3) brightness(.72)}
 .win.active .panel{border-color:rgba(255,255,255,.38)}
+/* SK Vision: the window you point at gets a soft glow outline, the one you hold a bright one */
+.win .panel{outline:3px solid transparent;outline-offset:5px;transition:outline-color .18s}
+.win.hot:not(.k-ui)>.panel{outline-color:color-mix(in srgb,var(--acc) 45%,transparent)}
+.win.dragging>.panel,.win.resizing>.panel{outline-color:var(--acc)}
 .win.snap .panel{box-shadow:0 0 0 4px rgba(255,255,255,.45),0 30px 80px rgba(0,0,0,.32)}
 /* Hyprland: dark tile, thin grey border, gradient border on the active window */
 body.t-hypr .panel{border:3px solid transparent;box-shadow:0 24px 60px rgba(0,0,0,.35);

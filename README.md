@@ -37,6 +37,11 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 ### Windows
 
 - New windows **tile** in a row around you and open where you're pointing. The others slide aside.
+- **Grab a window anywhere** (from SK Vision): pinch on it and hold still for a moment, or pinch and move.
+  On a web page, pinch and move up/down still scrolls it; hold still or move sideways to grab the window.
+- **Pinch twice** on a window to bring it right in front of you; pinch twice again to send it back.
+- The window you point at gets a soft blue outline, and a bright one while you hold or resize it.
+- Each app **remembers its size, distance and Following/Stays mode** for next time.
 - **Drag a window off the row** and it floats. **Drop it back on the row** and it tiles there.
 - Under each window: **×** close, **− / +** narrower / wider, **bar** to move, **float / tile**, and a
   **Stays here / Following you** button:

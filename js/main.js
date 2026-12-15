@@ -361,14 +361,37 @@ function setHover(el, win) {
 function press() {
   const el = hoverEl;
   pressEl = el; pressAt = {x: ptr.x, y: ptr.y};
-  if (!el) return;
+  if (!el) { grabLater(hotWin?.__win, false); return; }
   if (el.hasAttribute('data-grab')) { const w = el.closest('.win').__win; drag = wm.beginDrag(w, ptr, ray); return; }
   if (el.hasAttribute('data-seek')) { seekAt(el); drag = {move: () => seekAt(el)}; return; }
-  if (el.hasAttribute('data-scroll')) { drag = beginScroll(el); return; }
+  if (el.hasAttribute('data-scroll')) {
+    // a page: pinch and move up/down scrolls it; hold still or move sideways grabs the window instead
+    const w = el.closest('.win')?.__win;
+    if (grabLater(w, true)) return;
+    drag = beginScroll(el); return;
+  }
   el.classList.add('press');
 }
 
+/* SK Vision: pinch on any part of a window (not a button) and hold or move to grab it; pinch twice to bring
+   it in front of you. Returns true when the double pinch was used. */
+let pendGrab = null;
+const lastTap = {w: null, t: 0};
+function grabLater(w, scroll) {
+  if (!w || w.kind === 'ui' || w.closing) return false;
+  const now = performance.now();
+  if (lastTap.w === w && now - lastTap.t < 450) {
+    lastTap.w = null; pendGrab = null;
+    toast(wm.toggleFront(w) ? 'In front of you. Pinch twice again to send it back' : 'Sent back', 1800);
+    buzz(12);
+    return true;
+  }
+  lastTap.w = w; lastTap.t = now;
+  pendGrab = {w, x: ptr.x, y: ptr.y, t: now, scroll, settle: Math.max(now, lockUntil) + 150};
+  return false;
+}
 function release(trusted) {
+  pendGrab = null;
   if (drag) {
     const kind = drag.end?.();
     if (kind === 'tile' || kind === 'float') toast(kind === 'tile' ? 'Tiled' : 'Floating: drop it on the row to tile it again', 1600);
@@ -567,6 +590,23 @@ function updatePointer(now, dt) {
   }
 
   twoHands(now, handOn);
+  if (pendGrab && !two) {
+    const g = pendGrab;
+    // closing the fingers shifts the pinch point a little: measure movement from where it settles
+    if (now < g.settle) { g.x = ptr.x; g.y = ptr.y; g.t0 = now; }
+    const dx = ptr.x - g.x, dy = ptr.y - g.y, m = Math.hypot(dx, dy), age = now - g.t;
+    let go = false;
+    if (g.scroll) {
+      if (m < 10 && now - (g.t0 || g.t) > 300) go = true;                          // held still on the page
+      else if (Math.abs(dx) > 24 && Math.abs(dx) > 2 * Math.abs(dy)) go = true;    // moved sideways
+      else if (Math.abs(dy) > 14) pendGrab = null;                                 // it's a scroll
+    } else go = !drag && (m > 18 || age > 250);
+    if (go) {
+      if (g.scroll) drag = null;   // stop scrolling, move the window instead
+      if (wm.wins.has(g.w.id)) { g.w.prev = null; drag = wm.beginDrag(g.w, ptr, ray); buzz(8); }
+      pendGrab = null; lastTap.w = null;
+    }
+  }
 
   // Pinch on a button inside a scroll list, then move: turn it into a scroll.
   if (pressEl && !drag && pressAt && Math.abs(ptr.y - pressAt.y) > 28) {
@@ -623,6 +663,7 @@ function twoHands(now, handOn) {
     buzz(10);
   } else if (two && !both) {
     two.w.el.classList.remove('resizing');
+    wm.savePref(two.w);
     two = null;
     hand.moved = false;
   } else if (two) {
@@ -767,7 +808,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {get pg() { return pendGrab; }, get drag() { return drag; }, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

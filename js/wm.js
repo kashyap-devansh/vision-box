@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
-import {h, clamp} from './util.js';
+import {h, clamp, store} from './util.js';
 import {I} from './icons.js';
 
 /* A tiling window manager in the room, in the spirit of Hyprland.
@@ -17,7 +17,7 @@ import {I} from './icons.js';
 export const PX = 0.00142;         // metres per CSS pixel
 const FAR = 1.25;                   // everything sits 25% further away than its nominal distance (and PX is bigger),
                                     // so windows look a little larger but further off, easier on the eyes
-const MAIN_FAR = 1.55, MAIN_BIG = 1.6;   // app windows: further away, drawn bigger so they stay readable // app windows (tiles, floats): further still, and bigger in view
+const MAIN_FAR = 1.55, MAIN_BIG = 1.6;   // app windows: further away, drawn bigger so they stay readable
 const isMain = w => w.kind === 'tile' || w.kind === 'float';
 const D = 1.6;                      // distance to windows
 export const TILE_H = 720;
@@ -71,11 +71,13 @@ export class WM {
         <button class="cbtn follow pill" data-act="win.follow" aria-label="Stay here or follow me"></button>
       </div>`;
     let pw = o.w, ph = o.h, wi = 2;
-    if (kind === 'tile') { wi = nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
+    // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).
+    const pr = (kind === 'tile' || kind === 'float') && o.id ? store.get('winPrefs', {})[o.id] : null;
+    if (kind === 'tile') { wi = pr?.wi ?? nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
     const el = h(`<div class="win k-${kind} ${o.cls || ''}"><div class="panel" style="width:${pw}px;height:${ph}px">${o.html || ''}</div>${chrome}</div>`);
     const obj = new CSS3DObject(el);
     const dist = o.dist || D;
-    const w = {id, el, body: el.firstElementChild, obj, kind, wi, pw, ph, s: o.scale || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
+    const w = {id, el, body: el.firstElementChild, obj, kind, wi, pw, ph, s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
       sticky: !!o.follow || kind === 'ui', lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
       y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.86), o: new Spring(0)};
     el.__win = w;
@@ -93,10 +95,37 @@ export class WM {
     w.y.snap(w.y.t); w.p.snap(w.p.t);
     w.sc.t = 1; w.o.t = 1;
     w.sc.v = 0.86;
+    if (pr?.follow && !w.sticky) this.toggleFollow(w);
     this.updButtons(w);
     this.place(w);
     this.onChange?.();
     return w;
+  }
+
+  savePref(w) {
+    if (!(w.kind === 'tile' || w.kind === 'float') || !w.id || /^w\d+$/.test(w.id)) return;
+    const all = store.get('winPrefs', {});
+    all[w.id] = {wi: w.wi, s: +w.s.toFixed(3), dk: +(w.dk || 1).toFixed(3), follow: !!w.sticky};
+    store.set('winPrefs', all);
+  }
+
+  /* Double-pinch (SK Vision): bring the window right in front of you, a bit closer; again sends it back. */
+  toggleFront(w) {
+    if (w.prev) {
+      const p = w.prev; w.prev = null;
+      w.dk = p.dk;
+      if (p.tile) { w.sticky = false; this.insertTile(w, p.fy); }
+      else { w.fy = p.fy; w.fp = p.fp; }
+      this.updButtons(w); this.onChange?.();
+      return false;
+    }
+    w.prev = {tile: w.kind === 'tile', fy: w.y.t, fp: w.p.t, dk: w.dk || 1};
+    if (w.kind === 'tile') { this.removeTile(w); w.kind = 'float'; }
+    w.sticky = false;
+    w.fy = this.yaw; w.fp = clamp(this.pitch, -0.4, 0.4);
+    w.dk = Math.min(w.dk || 1, 0.75);
+    this.setActive(w); this.updButtons(w); this.onChange?.();
+    return true;
   }
 
   /* ---------- strip layout ---------- */
@@ -305,6 +334,7 @@ export class WM {
     w.sticky = !w.sticky;
     if (w.sticky) { w.fy = w.y.v; w.fp = w.p.v; w.oy = angDiff(w.fy, this.yaw); w.op = w.fp - this.pitch; }
     this.updButtons(w);
+    this.savePref(w);
     return w.sticky;
   }
 
@@ -329,6 +359,7 @@ export class WM {
       w.s = clamp(w.s * (dir > 0 ? 1.15 : 1 / 1.15), 0.4, 2.6);
       w.dirty = true;
     }
+    this.savePref(w);
     this.onChange?.();
   }
 
@@ -337,6 +368,7 @@ export class WM {
     w.dk = clamp((w.dk || 1) * (dir > 0 ? 1.2 : 1 / 1.2), 0.5, 2.5);
     if (Math.abs(w.dk - 1) < 0.02) w.dk = 1;
     if (w.kind === 'tile') this.layout(this.ws[w.ws], w, w.y.t);
+    this.savePref(w);
     this.onChange?.();
     return w.dk;
   }
