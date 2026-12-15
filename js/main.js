@@ -650,7 +650,7 @@ async function start(userTap, tour) {
   const shared = apps.openShared(params);
   if (params.get('open')) apps.openApp(params.get('open'));
   enableHands();
-  if (tour || (!store.get('tourDone') && !shared && !params.has('test'))) apps.openTour();
+  if (tour) apps.openTour();
 }
 
 /* start screen */
@@ -662,8 +662,6 @@ function startUI() {
   $('#ipdVal').textContent = Math.round(S.ipd * 100) + '%';
   const n = ctx.mediaCount(), m = ctx.trackCount();
   $('#mediaCount').textContent = n || m ? `${n} photos and videos, ${m} songs ready` : '';
-  $('#go').textContent = store.get('tourDone') ? 'Start' : 'Start with the tutorial';
-  $('#tourBtn').hidden = !store.get('tourDone');
 }
 mVr.onclick = () => { S.vr = true; saveS(); startUI(); };
 mHand.onclick = () => { S.vr = false; saveS(); startUI(); };

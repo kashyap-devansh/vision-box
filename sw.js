@@ -1,7 +1,7 @@
 /* Offline support.
    App files: network first, so updates arrive. vendor/ (libraries, hand model, font): cache first, they never change
    without a new file name or a new cache version. */
-const APP = 'vb-app-v7', LIB = 'vb-lib-v1';
+const APP = 'vb-app-v8', LIB = 'vb-lib-v1';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/util.js', 'js/head.js', 'js/hands.js', 'js/hands-worker.js', 'js/wm.js',
   'js/apps.js', 'js/twins.js', 'js/icons.js', 'js/tour.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'vendor/three/three.module.min.js', 'vendor/three/CSS3DRenderer.js', 'vendor/inter/inter-latin-wght-normal.woff2'];
