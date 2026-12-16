@@ -31,12 +31,14 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   started on, even if your fingers pulled the cursor off it a little. After a click, hold-to-click waits until you
   move your finger, so it never clicks twice or clicks what appears behind.
 - **Video controls** are big buttons right under the video (back 10 s, play/pause, forward 10 s, sound, cinema);
-  the window's own buttons (Closer, Further, …) are a separate row below the move bar.
+  the window's own buttons (Stays here / Following you, Close) are a separate row below the move bar.
   Moving your finger starts the time again, so passing over buttons never clicks them.
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
-- **− Size +** above a screen makes the screen itself bigger or smaller (more room, same text size).
-  **Closer / Further** under it changes how far away it is (everything gets bigger or smaller).
+- **− Size +** above a screen, like SK Vision's Bigger / Smaller: **+** brings the screen closer (bigger), **−** sends
+  it further away (smaller). That's one control on purpose: both eyes see the same picture (SK Vision works the
+  same way), and without the two eyes seeing slightly different pictures, closer and bigger look exactly alike, so
+  separate size and distance buttons just felt broken.
 - **Open palm, hold still** (either hand), or the **Apps** button (bottom right): your **apps grid** opens in front
   of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
 - **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
@@ -63,8 +65,12 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 ### Screens
 
 - Each screen is a **dark glass panel**: the app, a **grab bar** under it, and a row of pill buttons:
-  **Closer**, **Further**, **Stays here / Following you**, **Close**. The **− Size +** pill above the top right
-  corner resizes the screen itself (its text stays the same size); Closer / Further move it.
+  **Stays here / Following you** and **Close**. The **− Size +** pill above the top right corner brings it closer or
+  sends it further away.
+- **Following you** works like a headset's "lazy follow": the screen holds still while you look around a little (so
+  it doesn't swim with every small head or phone movement); once it's drifted ~11° out of its spot it glides back to
+  where it sits in your view, keeps up while you turn, and settles without bouncing. Turning it on brings a screen
+  that was off to the side in front of you.
   - **Stays here**: move the screen anywhere and it stays in that spot in the room.
   - **Following you**: it moves with your head and keeps its place in your view.
 - New screens open **in front of you**, where you're looking.
@@ -180,7 +186,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   worker keeps a steady 60 fps for ~13 ms more delay. `?handsmain` in the URL switches to the main thread to compare.
 - **Windows:** app windows sit well back in the room (`MAIN_FAR` in `js/wm.js`) and are drawn larger
   (`MAIN_BIG`) so text stays readable. Windows behind you (more than about 100° away) aren't drawn, which saves
-  the phone's GPU. Each window's distance (Closer / Further) is its own factor (`nudgeDist`) and glides.
+  the phone's GPU. Each window's distance (− / +) is its own factor (`nudgeDist`, SK Vision's ×0.82 / ×1.22 steps) and glides.
 - **Two hands:** MediaPipe tracks up to two. The cursor hand stays the same hand from frame to frame (the one
   nearest where it was). When both pinch, the distance between the two pinch points scales the window
   (`twoHands` in `js/main.js`, `scaleTo` in `js/wm.js`).

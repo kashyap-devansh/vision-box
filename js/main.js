@@ -570,9 +570,12 @@ function hitTest() {
     // window behind it (say, after the apps grid opened on top).
     const scope = e && uiEl.contains(e) ? (e.closest('#ui > *') || uiEl) : win0;
     const inScope = c => !scope || scope.contains(c);
-    if (hoverEl && hoverEl !== el && hoverEl.isConnected && hoverEl.matches(ACT) && inScope(hoverEl) && gapTo(hoverEl) < 10) el = hoverEl;
-    // (Not when the cursor is on a window's glass frame: that's where you pinch to grab it.)
-    else if ((!el || el.classList.contains('big')) && e !== win0) {
+    // Small buttons only (big targets are easy to hit), and not when the cursor is on a window's glass frame:
+    // that's where you pinch to grab it.
+    const small = c => { const r = c.getBoundingClientRect(); return Math.min(r.width, r.height) <= 80; };
+    const onFrame = e === win0;
+    if (!onFrame && hoverEl && hoverEl !== el && hoverEl.isConnected && hoverEl.matches(ACT) && inScope(hoverEl) && small(hoverEl) && gapTo(hoverEl) < 10) el = hoverEl;
+    else if ((!el || el.classList.contains('big')) && !onFrame) {
       let best = null, bd = MAGNET;
       const seen = new Set();
       for (const [dx, dy] of AROUND) {
@@ -580,9 +583,7 @@ function hitTest() {
         if (!c || seen.has(c) || c === el || c.classList.contains('big')) continue;
         seen.add(c);
         if (!inScope(c)) continue;
-        const r = c.getBoundingClientRect();
-        if (Math.min(r.width, r.height) > 80) continue;   // big targets (video cards) are easy to hit; only small buttons pull,
-                                                          // so you can still pinch the space between cards to grab the window
+        if (!small(c)) continue;   // (so you can still pinch the space between video cards to grab the window)
         const d = gapTo(c); if (d < bd) { bd = d; best = c; }
       }
       if (best) el = best;

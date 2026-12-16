@@ -16,7 +16,8 @@ import {h, clamp, store} from './util.js';
 export const PX = 0.00142;         // metres per CSS pixel
 const FAR = 1.25;                   // everything sits 25% further away than its nominal distance (and PX is bigger),
                                     // so windows look a little larger but further off, easier on the eyes
-const MAIN_FAR = 1.55, MAIN_BIG = 1.6;   // app windows: further away, drawn bigger so they stay readable
+const MAIN_FAR = 1.55, MAIN_BIG = 1.6;
+const FOLLOW_ZONE = 0.19;             // how far a window that follows you may drift (radians) before it comes back   // app windows: further away, drawn bigger so they stay readable
 const isMain = w => w.kind === 'tile' || w.kind === 'float';
 const D = 1.6;                      // distance to windows
 export const TILE_H = 720;
@@ -65,13 +66,11 @@ export class WM {
     const pctl = `<div class="pctl"><button data-act="win.smaller" aria-label="Smaller">−</button><span>Size</span><button data-act="win.bigger" aria-label="Bigger">+</button></div>`;
     const mini = o.chrome === 'mini', framed = o.chrome !== false;
     const foot = framed && !mini ? `<div class="abar"></div><div class="grab" data-grab aria-label="Move"></div>
-      <div class="wbar"><button data-act="win.closer">Closer</button><button data-act="win.further">Further</button>
-        <button class="follow" data-act="win.follow"></button><button data-act="win.close">Close</button></div>` : '';
+      <div class="wbar"><button class="follow" data-act="win.follow"></button><button data-act="win.close">Close</button></div>` : '';
     let pw = o.w, ph = o.h, wi = 2;
     // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).
     const pr = (kind === 'tile' || kind === 'float') && o.id ? store.get('winPrefs', {})[o.id] : null;
     if (kind === 'tile') { wi = pr?.wi ?? nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
-    else if (pr?.pw && pw) { const r = pr.pw / pw; pw = pr.pw; if (ph) ph = Math.round(ph * r); }
     const el = h(`<div class="win k-${kind} ${framed ? 'framed' : ''} ${mini ? 'compact' : ''} ${o.modal ? 'modal' : ''} ${o.cls || ''}">${framed ? pctl : ''}<div class="panel" style="width:${pw}px;${ph ? `height:${ph}px` : ''}">${o.html || ''}</div>${foot}</div>`);
     const obj = new CSS3DObject(el);
     const dist = o.dist || D;
@@ -104,7 +103,7 @@ export class WM {
   savePref(w) {
     if (!(w.kind === 'tile' || w.kind === 'float') || !w.id || /^w\d+$/.test(w.id)) return;
     const all = store.get('winPrefs', {});
-    all[w.id] = {wi: w.wi, s: +w.s.toFixed(3), dk: +(w.dk || 1).toFixed(3), follow: !!w.sticky, pw: w.kind === 'float' && w.pw !== w.pw0 ? w.pw : undefined};
+    all[w.id] = {wi: w.wi, s: +w.s.toFixed(3), dk: +(w.dk || 1).toFixed(3), follow: !!w.sticky};
     store.set('winPrefs', all);
   }
 
@@ -213,21 +212,25 @@ export class WM {
   }
 
   update(dt) {
-    // Strips and windows that follow you drift after your head, with a dead zone so small head moves don't drag them.
-    const k = 1 - Math.exp(-dt * 3.2);
+    /* Following you, the way headsets do it ("lazy follow"): the window holds still in the room while you look
+       around a little (so it doesn't swim with every small head or phone movement), and once it's drifted
+       out of its spot by more than a comfortable amount (~11° sideways, ~9° up/down) it glides back to where it
+       sits in your view, keeps up while you keep turning, and settles again. One smooth glide, not a chase. */
     const ws = this.ws[this.cur];
     if (ws.follow) {
-      const want = this.yaw + ws.off, d = angDiff(want, ws.anchor);
-      if (Math.abs(d) > 0.02) ws.anchor += d * k;
+      const d = angDiff(this.yaw + ws.off, ws.anchor);
+      if (!ws.chasing && Math.abs(d) > FOLLOW_ZONE) ws.chasing = true;
+      if (ws.chasing) { ws.anchor += d * (1 - Math.exp(-dt * 7)); if (Math.abs(d) < 0.01) ws.chasing = false; }
     }
     for (const w of this.wins.values()) {
       if (!w.sticky || w.dragging) continue;
       const ty = this.yaw + w.oy, tp = clamp(this.pitch + w.op, -1.3, 1.3);
       const dy = angDiff(ty, w.fy), dp = tp - w.fp;
-      const lz = w.lazy;
-      if (lz && Math.abs(dy) < lz && Math.abs(dp) < lz * 0.8 && !w.chasing) continue;
-      w.chasing = Math.abs(dy) > 0.01 || Math.abs(dp) > 0.01;
-      w.fy += dy * k * (lz ? 1.6 : 1); w.fp += dp * k * (lz ? 1.6 : 1);
+      const zone = w.lazy || FOLLOW_ZONE;
+      if (!w.chasing && (Math.abs(dy) > zone || Math.abs(dp) > zone * 0.8)) w.chasing = true;
+      if (!w.chasing) continue;
+      w.fy = ty; w.fp = tp;   // the window's spring glides it there
+      if (Math.abs(angDiff(w.y.v, ty)) < 0.012 && Math.abs(w.p.v - tp) < 0.012) w.chasing = false;
     }
     this.targets();
 
@@ -237,14 +240,14 @@ export class WM {
     for (const w of [...this.wins.values(), ...this.dying]) {
       // Held windows stick to the pointer (it is already smoothed): stiff and critically damped, no wobble.
       const fast = w.dragging || w.sticky;
-      const K = w.dragging ? 700 : fast ? 260 : 150, C = w.dragging ? 53 : fast ? 30 : 21;
+      const K = w.dragging ? 700 : fast ? 150 : 150, C = w.dragging ? 53 : fast ? 25 : 21;   // following: ~0.3 s, no overshoot
       let moved = false;
       for (const s of [w.y, w.p, w.d, w.sc, w.o]) {
         if (s.idle) { if (s.v !== s.t) { s.v = s.t; moved = true; } continue; }
         for (let i = 0; i < steps; i++) s.step(h, s === w.o ? 320 : K, s === w.o ? 36 : C);
         moved = true;
       }
-      // Closer / Further: glide to the new distance.
+      // − / + (closer / further): glide to the new distance.
       if (w.dk && Math.abs(w.dk - (w.dkv || 1)) > 1e-3) { w.dkv = (w.dkv || 1) + (w.dk - (w.dkv || 1)) * (1 - Math.exp(-dt * 9)); w.dirty = true; this.zDirty = true; }
       else if (w.dk && w.dkv !== w.dk) { w.dkv = w.dk; w.dirty = true; }
       if (moved || w.dirty) { this.place(w); if (moved && !w.d.idle) this.zDirty = true; }
@@ -339,7 +342,13 @@ export class WM {
       w.sticky = false;
     }
     w.sticky = !w.sticky;
-    if (w.sticky) { w.fy = w.y.v; w.fp = w.p.v; w.oy = angDiff(w.fy, this.yaw); w.op = w.fp - this.pitch; }
+    if (w.sticky) {
+      // It keeps its place in your view; if it was off to the side (out of view), it comes in front of you.
+      w.fy = w.y.v; w.fp = w.p.v; w.oy = angDiff(w.fy, this.yaw); w.op = w.fp - this.pitch;
+      if (Math.abs(w.oy) > 0.45) w.oy = 0;
+      if (Math.abs(w.op) > 0.35) w.op = 0;
+      w.chasing = true;
+    }
     this.updButtons(w);
     this.savePref(w);
     return w.sticky;
@@ -363,7 +372,7 @@ export class WM {
       this.layout(this.ws[w.ws], w, w.y.t);
     } else if (w.kind === 'float' && w.pw) {
       // − / + change the window's real size: more room for what's in it, text stays the same size. (Zooming
-      // everything up looks exactly like the window coming closer; Closer / Further are for that.)
+      // everything up looks exactly like the window coming closer; − / + do that.) Not on a button now.
       const pw = clamp(Math.round(w.pw * (dir > 0 ? 1.15 : 1 / 1.15)), 420, 2600);
       if (pw === w.pw) return;
       const r = pw / w.pw;
@@ -380,7 +389,7 @@ export class WM {
 
   /* Closer (-1) / further (+1). Returns the new distance factor. */
   nudgeDist(w, dir) {
-    w.dk = clamp((w.dk || 1) * (dir > 0 ? 1.2 : 1 / 1.2), 0.5, 2.5);
+    w.dk = clamp((w.dk || 1) * (dir > 0 ? 1.22 : 0.82), 0.45, 2.5);   // SK Vision's steps: Bigger x0.82, Smaller x1.22
     if (Math.abs(w.dk - 1) < 0.02) w.dk = 1;
     if (w.kind === 'tile') this.layout(this.ws[w.ws], w, w.y.t);
     this.savePref(w);
