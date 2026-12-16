@@ -89,7 +89,7 @@ h3{margin:10px 0 0;font:600 18px Inter,sans-serif;color:var(--dim)}
 
 /* scroll areas we drive ourselves (pinch-drag or buttons) */
 [data-scroll]{position:relative;overflow:hidden;flex:1;min-height:0}
-[data-scroll]>*{will-change:transform}
+[data-scroll]>.scrolling{will-change:transform}
 
 /* ---------- windows ---------- */
 /* .win is the 3D object. Framed windows: a dark glass frame holds the screen, a grab pill and a row of pill buttons,
@@ -97,7 +97,7 @@ h3{margin:10px 0 0;font:600 18px Inter,sans-serif;color:var(--dim)}
 .win{display:flex;flex-direction:column;align-items:stretch}
 .panel{position:relative;display:flex;flex-direction:column;overflow:hidden;color:var(--ink)}
 .win.framed{position:relative;padding:20px;border-radius:38px;background:var(--glass);border:1.5px solid var(--line);
-  box-shadow:0 24px 60px rgba(0,0,0,.4);outline:4px solid transparent;outline-offset:6px;transition:outline-color .15s}
+  box-shadow:0 10px 28px rgba(0,0,0,.35);outline:4px solid transparent;outline-offset:6px;transition:outline-color .15s}
 body.glass .win.framed{background:rgba(18,20,28,.55);backdrop-filter:blur(26px) saturate(1.3);-webkit-backdrop-filter:blur(26px) saturate(1.3)}
 .win.framed>.panel{border-radius:18px}
 .win.aim{outline-color:rgba(94,224,255,.45)}
@@ -111,14 +111,14 @@ body.glass .win.framed{background:rgba(18,20,28,.55);backdrop-filter:blur(26px) 
 .pctl span{font-size:24px;font-weight:600;color:var(--sub);padding:0 6px}
 .pctl button{width:96px;min-height:96px;height:96px;padding:0;font-size:46px;font-weight:500;background:transparent;border:0}
 /* small widgets (clock, weather, hand controls): SK Vision's exact sizes; the window is scaled up instead */
-.win.compact{padding:14px;border-radius:26px;border-width:1px;outline-width:3px;outline-offset:4px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.win.compact{padding:14px;border-radius:26px;border-width:1px;outline-width:3px;outline-offset:4px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
 .win.compact>.panel{border-radius:0;overflow:visible}
 .win.compact .pctl{top:-92px;right:10px;gap:4px}
 .win.compact .pctl span{font-size:20px}
 .win.compact .pctl button{width:80px;min-height:80px;height:80px;font-size:40px}
 .win.compact button{font-size:18px;min-height:54px;padding:0 20px;border-width:1px}
 /* system panels without a frame (keyboard): the panel itself is the glass */
-.k-ui>.panel{background:var(--glass);border:1px solid var(--line);border-radius:26px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.k-ui>.panel{background:var(--glass);border:1px solid var(--line);border-radius:26px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
 
 /* ---------- on-screen controls ---------- */
 #ui{position:absolute;inset:0;pointer-events:none;z-index:3;font-size:16px}
@@ -155,7 +155,7 @@ body.vr .dbar{left:9%;right:9%;top:16%}
 #shot p{margin:0;color:var(--sub)}
 
 /* your apps: a grid of real app icons in front of you (open palm, or the Apps button) */
-.home .panel{background:rgba(16,18,26,.94);border:1.5px solid var(--line);border-radius:38px;box-shadow:0 20px 50px rgba(0,0,0,.4);padding:8px 10px 14px}
+.home .panel{background:rgba(16,18,26,.94);border:1.5px solid var(--line);border-radius:38px;box-shadow:0 10px 28px rgba(0,0,0,.35);padding:8px 10px 14px}
 .lhead{display:flex;gap:12px;padding:16px 18px 6px}
 .search{flex:1;justify-content:flex-start;gap:14px;background:rgba(255,255,255,.08);color:var(--sub);font-weight:500;font-size:22px;min-height:68px}
 .search svg{width:28px;height:28px}
@@ -393,5 +393,6 @@ body.modal .win:not(.modal):not(.k-ui){pointer-events:none}
 .cursor.fing.pinch i{transform:scale(.7);background:var(--acc);border-color:var(--acc)}
 /* windows are flat layers placed by js/flat.js */
 .flat{position:absolute;inset:0;overflow:hidden}
-.flat>*{position:absolute!important;left:0;top:0;will-change:transform}
+.fw{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;}
+.fw>*{position:absolute;left:0;top:0;transform-origin:0 0}
 .clk b{white-space:nowrap}

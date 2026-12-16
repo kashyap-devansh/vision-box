@@ -420,7 +420,7 @@ function palmRing(dt, now, handOn) {
     if (palm.fistT > 0.25 && (ring.on || !menuEl.hidden)) { hideRing(); toggleMenu(false); palm.fistT = -1; }
   } else palm.fistT = 0;
   // An open palm (the other hand, or this one when it isn't pinching), held still, brings the ring up around it.
-  const busy = drag || two || stroke || pendGrab;
+  const busy = drag || two || stroke || pendGrab || mode === 'draw';
   const PH = busy ? null : H2 && isOpenHand(H2) ? H2 : H1 && !hand.pinch && isOpenHand(H1) ? H1 : null;
   hud.palm = PH;
   if (PH) {
@@ -811,7 +811,7 @@ function updatePointer(now, dt) {
   if (!dwellOn && !drag && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act) {
     if (dwellEl !== hoverEl || Math.hypot(ptr.x - dwellAt.x, ptr.y - dwellAt.y) > 20) { dwellEl = hoverEl; dwellT = now; dwellAt.x = ptr.x; dwellAt.y = ptr.y; }
     if (hoverEl !== dwellDone) {
-      const need = hoverEl.classList.contains('key') ? 700 : 1100;
+      const need = hoverEl.classList.contains('key') ? 450 : 650;
       p = (now - dwellT) / need;
       if (p >= 1) { activate(hoverEl, false); dwellDone = hoverEl; buzz(8); p = 0; }
     }

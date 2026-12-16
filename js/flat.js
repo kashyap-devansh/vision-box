@@ -32,18 +32,37 @@ export class FlatRenderer {
     for (const o of scene.children) if (o.isCSS3DObject) this.place(o, camera, f, now);
   }
 
+  /* Each window sits in a wrapper the size it appears on screen. The window inside is shrunk to fit with a plain
+     scale (drawn at that size, sharp), and only the wrapper is a GPU layer, moved and turned by one matrix that
+     no longer scales. Chrome keeps such layers at full size: a 1300 px window shown at a third of that took ~9x
+     the graphics memory it needed (x the phone's 2-3x pixel density, squared); with a few big windows the phone
+     ran out and kept throwing tiles away and re-drawing them, which is what flickered. */
+  wrap(o) {
+    const u = o.userData, el = o.element;
+    const w = document.createElement('div');
+    w.className = 'fw';
+    w.appendChild(el);
+    this.domElement.appendChild(w);
+    u.wrap = w; u.W = el.offsetWidth; u.H = el.offsetHeight; u.s = 0;
+    u.ro = new ResizeObserver(es => { for (const e of es) { const b = e.borderBoxSize?.[0]; u.W = b ? b.inlineSize : el.offsetWidth; u.H = b ? b.blockSize : el.offsetHeight; u.s = 0; } });
+    u.ro.observe(el);
+    o.addEventListener('removed', () => { u.ro.disconnect(); w.remove(); u.wrap = null; });
+    return w;
+  }
+
   place(o, camera, f, now) {
-    const el = o.element, a = o.userData.aff || (o.userData.aff = {on: false, tf: '', rs: 0, rsT: 0});
-    if (el.parentNode !== this.domElement) this.domElement.appendChild(el);
+    const u = o.userData, el = o.element, a = u.aff || (u.aff = {on: false, tf: ''});
+    const wr = u.wrap && el.parentNode === u.wrap ? u.wrap : this.wrap(o);
+    if (el.style.zIndex !== wr.style.zIndex) wr.style.zIndex = el.style.zIndex;   // stacking is decided between wrappers
     M.multiplyMatrices(camera.matrixWorldInverse, o.matrixWorld);
     const e = M.elements, cx = e[12], cy = e[13], cz = e[14];
     const D = Math.hypot(cx, cy, cz);
     if (!o.visible || cz > -0.08 * D) {   // hidden, or level with / behind your head
       a.on = false;
-      if (el.style.display !== 'none') el.style.display = 'none';
+      if (wr.style.display !== 'none') wr.style.display = 'none';
       return;
     }
-    if (el.style.display === 'none') el.style.display = '';
+    if (wr.style.display === 'none') wr.style.display = '';
     // Centre: true perspective. Size: by distance, so a window keeps its size as you turn your head.
     const k = f / D;
     a.sx = this.W / 2 + f * cx / -cz;
@@ -51,21 +70,16 @@ export class FlatRenderer {
     // One window pixel to the right / down, in screen pixels (window +y is up in the room, down in CSS).
     a.a = e[0] * k; a.b = -e[1] * k; a.c = -e[4] * k; a.d = e[5] * k;
     a.on = true;
-    const tf = `translate(${a.sx.toFixed(1)}px,${a.sy.toFixed(1)}px) translate(-50%,-50%) matrix(${a.a.toFixed(5)},${a.b.toFixed(5)},${a.c.toFixed(5)},${a.d.toFixed(5)},0,0)`;
-    if (tf !== a.tf) { a.tf = tf; el.style.transform = tf; }
-    // Layers are drawn once at the size they have when they appear (will-change). When a window's size on screen
-    // changes for good (bigger / smaller, closer / further), re-draw it once at the new size so it stays sharp.
-    const s = Math.hypot(a.a, a.b);
-    if (!a.rs) a.rs = s;
-    if (Math.abs(s / a.rs - 1) > 0.08) {
-      if (Math.abs(s - (a.last || s)) > s * 0.002) a.rsT = now;   // still changing
-      else if (now - a.rsT > 250) {
-        a.rs = s;
-        el.style.willChange = 'auto';
-        requestAnimationFrame(() => { el.style.willChange = ''; });
-      }
+    // The size the window is drawn at, in steps of ~2% (re-drawn only when it really changes size or distance).
+    const raw = Math.sqrt(Math.abs(a.a * a.d - a.b * a.c)) || 1;
+    const sc = Math.exp(Math.round(Math.log(raw) * 50) / 50);
+    if (sc !== u.s) {
+      u.s = sc;
+      el.style.zoom = sc;
+      wr.style.width = (u.W * sc).toFixed(1) + 'px'; wr.style.height = (u.H * sc).toFixed(1) + 'px';
     }
-    a.last = s;
+    const tf = `translate(${a.sx.toFixed(1)}px,${a.sy.toFixed(1)}px) translate(-50%,-50%) matrix(${(a.a / sc).toFixed(5)},${(a.b / sc).toFixed(5)},${(a.c / sc).toFixed(5)},${(a.d / sc).toFixed(5)},0,0)`;
+    if (tf !== a.tf) { a.tf = tf; wr.style.transform = tf; }
   }
 }
 

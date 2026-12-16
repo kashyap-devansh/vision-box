@@ -229,7 +229,12 @@ export function initApps(ctx) {
     const max = Math.max(0, inner.offsetHeight - box.clientHeight);
     const y = clamp((+box.dataset.sy || 0) + dy, 0, max);
     box.dataset.sy = y;
-    inner.style.transform = `translate3d(0,${-y}px,0)`;
+    // A list is only its own GPU layer while it's being scrolled. Kept as a layer all the time, every list (a whole
+    // feed of thumbnails, its full length) sat in the phone's graphics memory; with a few big windows that ran out
+    // and Chrome kept throwing parts away and re-drawing them: flicker.
+    if (!inner.classList.contains('scrolling')) inner.classList.add('scrolling');
+    clearTimeout(inner.__st); inner.__st = setTimeout(() => inner.classList.remove('scrolling'), 400);
+    inner.style.transform = y ? `translateY(${-y}px)` : '';
   }
   ctx.scrollEl = scrollEl;
 

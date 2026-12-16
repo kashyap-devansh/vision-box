@@ -25,7 +25,7 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 
 ### Hand controls
 
-- **Point** your index finger at a button and **hold still about a second** to click (the ring fills up first).
+- **Point** your index finger at a button and **hold still for about two thirds of a second** to click (the ring fills up first).
   Moving your finger starts the time again, so passing over buttons never clicks them.
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
@@ -153,6 +153,12 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   2D layer: moved to where its centre projects, sized by distance, turned and squashed by how it faces you (one CSS
   `matrix()`). Turning your head only moves layers; z-index decides what's in front. The motion sensor's tiny
   jitter (under ~0.1°) is ignored and the view eases on smoothly above that, so a still phone gives a still picture.
+- **Graphics memory:** each window sits in a wrapper the size it appears on screen and is shrunk into it with CSS
+  `zoom` (laid out small, drawn sharp), and only the wrapper is a GPU layer. Shrunk with a transform instead, Chrome
+  kept every window's layer at its full size: a big YouTube window shown at a third of that took ~9x the memory, and
+  with a few big windows the phone ran out and kept throwing tiles away and re-drawing them (flicker). Measured in
+  Chrome's compositor with four windows open: 111 tiles before, 12 after. Scroll lists are their own layer only
+  while being scrolled.
   The camera picture is kept out of Android's video overlay (opacity 0.999): Chrome switching it in and out of the
   overlay under changing windows is a known source of flicker.
 - **Cursor and canvas:** the fingertip cursor is a small element the GPU moves. The full-screen canvas is only
