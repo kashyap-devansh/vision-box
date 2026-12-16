@@ -25,10 +25,12 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 
 ### Hand controls
 
-- **Point** your index finger at a button and **hold still** to click (a cyan ring fills up first).
+- **Point** your index finger at a button and **hold still about a second** to click (the ring fills up first).
+  Moving your finger starts the time again, so passing over buttons never clicks them.
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
-- **− / +** above a screen to resize it (or both hands, if you turn on **Two hands** in Settings).
+- **− Size +** above a screen makes the screen itself bigger or smaller (more room, same text size).
+  **Closer / Further** under it changes how far away it is (everything gets bigger or smaller).
 - **Open palm, hold still** (either hand), or the **Apps** button (bottom right): your **apps grid** opens in front
   of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
 - **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
@@ -55,8 +57,8 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 ### Screens
 
 - Each screen is a **dark glass panel**: the app, a **grab bar** under it, and a row of pill buttons:
-  **Closer**, **Further**, **Stays here / Following you**, **Close**. Round **− / +** buttons above the top right
-  corner make it smaller or bigger.
+  **Closer**, **Further**, **Stays here / Following you**, **Close**. The **− Size +** pill above the top right
+  corner resizes the screen itself (its text stays the same size); Closer / Further move it.
   - **Stays here**: move the screen anywhere and it stays in that spot in the room.
   - **Following you**: it moves with your head and keeps its place in your view.
 - New screens open **in front of you**, where you're looking.
@@ -150,7 +152,9 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   keeps huge layers in GPU memory, which flickered and left little GPU for hand tracking. Now each window is a plain
   2D layer: moved to where its centre projects, sized by distance, turned and squashed by how it faces you (one CSS
   `matrix()`). Turning your head only moves layers; z-index decides what's in front. The motion sensor's tiny
-  jitter (under ~0.25°) is ignored, so a still phone gives a still picture.
+  jitter (under ~0.1°) is ignored and the view eases on smoothly above that, so a still phone gives a still picture.
+  The camera picture is kept out of Android's video overlay (opacity 0.999): Chrome switching it in and out of the
+  overlay under changing windows is a known source of flicker.
 - **Cursor and canvas:** the fingertip cursor is a small element the GPU moves. The full-screen canvas is only
   drawn when there's something on it (air drawings, the palm-hold arc, hand lines if turned on).
 - **Why hand tracking stays in a Web Worker** (SK Vision runs it on the main thread): measured on a laptop with

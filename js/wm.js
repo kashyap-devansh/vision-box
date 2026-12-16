@@ -62,7 +62,7 @@ export class WM {
     const id = o.id || 'w' + (++this.seq);
     // SK Vision's window: a dark glass frame holding the screen, a grab pill under it and a row of pill buttons,
     // with round − / + buttons above the top right corner. Small widgets get only the − / +.
-    const pctl = `<div class="pctl"><button data-act="win.smaller" aria-label="Smaller">−</button><button data-act="win.bigger" aria-label="Bigger">+</button></div>`;
+    const pctl = `<div class="pctl"><button data-act="win.smaller" aria-label="Smaller">−</button><span>Size</span><button data-act="win.bigger" aria-label="Bigger">+</button></div>`;
     const mini = o.chrome === 'mini', framed = o.chrome !== false;
     const foot = framed && !mini ? `<div class="grab" data-grab aria-label="Move"></div>
       <div class="wbar"><span class="abar"></span><button data-act="win.closer">Closer</button><button data-act="win.further">Further</button>
@@ -71,12 +71,13 @@ export class WM {
     // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).
     const pr = (kind === 'tile' || kind === 'float') && o.id ? store.get('winPrefs', {})[o.id] : null;
     if (kind === 'tile') { wi = pr?.wi ?? nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
+    else if (pr?.pw && pw) { const r = pr.pw / pw; pw = pr.pw; if (ph) ph = Math.round(ph * r); }
     const el = h(`<div class="win k-${kind} ${framed ? 'framed' : ''} ${mini ? 'compact' : ''} ${o.modal ? 'modal' : ''} ${o.cls || ''}">${framed ? pctl : ''}<div class="panel" style="width:${pw}px;${ph ? `height:${ph}px` : ''}">${o.html || ''}</div>${foot}</div>`);
     const obj = new CSS3DObject(el);
     const dist = o.dist || D;
-    const w = {id, el, body: el.querySelector('.panel'), abar: el.querySelector('.abar'), obj, kind, wi, pw, ph, s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
+    const w = {id, el, body: el.querySelector('.panel'), abar: el.querySelector('.abar'), obj, kind, wi, pw, ph, pw0: o.w, s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
       sticky: !!o.follow || kind === 'ui', modal: !!o.modal, lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
-      y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.86), o: new Spring(0)};
+      y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.96), o: new Spring(0)};
     el.__win = w;
     this.raise(w);
     this.scene.add(obj);
@@ -92,7 +93,7 @@ export class WM {
     this.targets();
     w.y.snap(w.y.t); w.p.snap(w.p.t);
     w.sc.t = 1; w.o.t = 1;
-    w.sc.v = 0.86;
+    w.sc.v = 0.96;   // (a small pop: windows are drawn once at about their final size, so they stay sharp)
     if (pr?.follow && !w.sticky) this.toggleFollow(w);
     this.updButtons(w);
     this.place(w);
@@ -103,7 +104,7 @@ export class WM {
   savePref(w) {
     if (!(w.kind === 'tile' || w.kind === 'float') || !w.id || /^w\d+$/.test(w.id)) return;
     const all = store.get('winPrefs', {});
-    all[w.id] = {wi: w.wi, s: +w.s.toFixed(3), dk: +(w.dk || 1).toFixed(3), follow: !!w.sticky};
+    all[w.id] = {wi: w.wi, s: +w.s.toFixed(3), dk: +(w.dk || 1).toFixed(3), follow: !!w.sticky, pw: w.kind === 'float' && w.pw !== w.pw0 ? w.pw : undefined};
     store.set('winPrefs', all);
   }
 
@@ -360,6 +361,15 @@ export class WM {
       w.wi = wi; w.pw = WIDTHS[wi];
       w.body.style.width = w.pw + 'px';
       this.layout(this.ws[w.ws], w, w.y.t);
+    } else if (w.kind === 'float' && w.pw) {
+      // − / + change the window's real size: more room for what's in it, text stays the same size. (Zooming
+      // everything up looks exactly like the window coming closer; Closer / Further are for that.)
+      const pw = clamp(Math.round(w.pw * (dir > 0 ? 1.15 : 1 / 1.15)), 420, 2600);
+      if (pw === w.pw) return;
+      const r = pw / w.pw;
+      w.pw = pw; w.body.style.width = pw + 'px';
+      if (w.ph) { w.ph = Math.round(w.ph * r); w.body.style.height = w.ph + 'px'; }
+      w.__box = null;
     } else {
       w.s = clamp(w.s * (dir > 0 ? 1.15 : 1 / 1.15), 0.4, 2.6);
       w.dirty = true;

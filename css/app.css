@@ -24,7 +24,7 @@ svg.b{fill:currentColor}
 /* ---------- stereo stage ---------- */
 #stage{position:fixed;left:0;top:0;height:100%}
 #eye{position:absolute;top:0;overflow:hidden;background:#000}
-#cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;transition:filter .7s var(--ease)}
+#cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;transition:filter .7s var(--ease);opacity:.999}
 body.cinema #cam{filter:brightness(.16) saturate(.6)}
 #eye.nocam{background:radial-gradient(120% 80% at 50% 0%,#12324a 0%,#05070c 60%)}
 #eye.nocam #cam{display:none}
@@ -107,12 +107,14 @@ body.glass .win.framed{background:rgba(18,20,28,.55);backdrop-filter:blur(26px) 
 .grab.hover::after,.win.dragging .grab::after,.win.resizing .grab::after{background:var(--acc)}
 .wbar{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .wbar .abar{display:contents}
-.pctl{position:absolute;top:-116px;right:14px;display:flex;gap:14px}
-.pctl button{width:96px;min-height:96px;height:96px;padding:0;font-size:46px;font-weight:500;background:var(--glass)}
+.pctl{position:absolute;top:-116px;right:14px;display:flex;gap:6px;align-items:center;background:var(--glass);border:1.5px solid var(--line);border-radius:999px;padding:0}
+.pctl span{font-size:24px;font-weight:600;color:var(--sub);padding:0 6px}
+.pctl button{width:96px;min-height:96px;height:96px;padding:0;font-size:46px;font-weight:500;background:transparent;border:0}
 /* small widgets (clock, weather, hand controls): SK Vision's exact sizes; the window is scaled up instead */
 .win.compact{padding:14px;border-radius:26px;border-width:1px;outline-width:3px;outline-offset:4px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
 .win.compact>.panel{border-radius:0;overflow:visible}
-.win.compact .pctl{top:-92px;right:10px;gap:12px}
+.win.compact .pctl{top:-92px;right:10px;gap:4px}
+.win.compact .pctl span{font-size:20px}
 .win.compact .pctl button{width:80px;min-height:80px;height:80px;font-size:40px}
 .win.compact button{font-size:18px;min-height:54px;padding:0 20px;border-width:1px}
 /* system panels without a frame (keyboard): the panel itself is the glass */

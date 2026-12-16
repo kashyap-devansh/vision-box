@@ -72,8 +72,9 @@ export function initApps(ctx) {
   };
   acts['win.closer'] = el => { const w = winOf(el); if (w) toast(`Distance ${Math.round(wm.nudgeDist(w, -1) * 100)}%`, 1200); };
   acts['win.further'] = el => { const w = winOf(el); if (w) toast(`Distance ${Math.round(wm.nudgeDist(w, 1) * 100)}%`, 1200); };
-  acts['win.bigger'] = el => { const w = winOf(el); w && wm.grow(w, 1); };
-  acts['win.smaller'] = el => { const w = winOf(el); w && wm.grow(w, -1); };
+  const sized = w => { ctx.twins?.sync(w); toast(`Size ${Math.round(w.pw0 && w.kind === 'float' ? w.pw / w.pw0 * 100 : w.s * 100)}%`, 1000); };
+  acts['win.bigger'] = el => { const w = winOf(el); if (w) { wm.grow(w, 1); sized(w); } };
+  acts['win.smaller'] = el => { const w = winOf(el); if (w) { wm.grow(w, -1); sized(w); } };
 
   /* ---------- your apps: a grid of real app icons in front of you; everything else fades back ---------- */
   function openHome() {

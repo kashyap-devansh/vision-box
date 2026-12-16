@@ -534,6 +534,7 @@ ctx.handsState = () => ({on: S.hands, ready: hands.ready, loading: handsLoading,
 /* ---------- pointer: hand ray, look, touch or mouse ---------- */
 const ptr = {x: 0, y: 0, src: null};
 let hoverEl = null, hotWin = null, pressEl = null, pressAt = null, drag = null;
+const dwellAt = {x: 0, y: 0};
 let dwellEl = null, dwellT = 0, dwellDone = null, pending = null, touchPtr = null;
 const DWELL = 1100, GAIN = 1.5, DEAD = 16;
 let lastP = -1, lastCls = '';
@@ -805,11 +806,12 @@ function updatePointer(now, dt) {
     p = (now - dwellT) / DWELL;
     if (p >= 1) { activate(hoverEl, false); dwellT = now + 700; p = 0; }
   } else if (dwellOn) dwellEl = null;
-  // Point and hold: index finger out, held on a button, clicks it (like SK Vision). Keys are quicker.
+  // Point and hold: index finger out, held STILL on a button, clicks it. About a second (keys a bit quicker), and
+  // the time starts again if the finger moves, so sweeping across buttons never clicks one by accident.
   if (!dwellOn && !drag && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act) {
-    if (dwellEl !== hoverEl) { dwellEl = hoverEl; dwellT = now; }
+    if (dwellEl !== hoverEl || Math.hypot(ptr.x - dwellAt.x, ptr.y - dwellAt.y) > 20) { dwellEl = hoverEl; dwellT = now; dwellAt.x = ptr.x; dwellAt.y = ptr.y; }
     if (hoverEl !== dwellDone) {
-      const need = hoverEl.classList.contains('key') ? 380 : hoverEl.classList.contains('rapp') ? 400 : 550;   // SK Vision's timings
+      const need = hoverEl.classList.contains('key') ? 700 : 1100;
       p = (now - dwellT) / need;
       if (p >= 1) { activate(hoverEl, false); dwellDone = hoverEl; buzz(8); p = 0; }
     }
@@ -924,8 +926,10 @@ function frame(now) {
   head.update(dt);
   // Like SK Vision: ignore the motion sensor's tiny jitter (under ~0.25°) and ease onto the rest. Every camera change
   // moves every window on screen, so a still phone must give a perfectly still picture.
+  // Tiny motion-sensor jitter (under ~0.1°) is ignored so a still phone gives a perfectly still picture; above that
+  // the view eases on smoothly (slow for small moves, at once for big ones) instead of jumping in steps.
   const ang = camera.quaternion.angleTo(head.q);
-  if (ang > 0.0045) camera.quaternion.slerp(head.q, ang > 0.2 ? 1 : 0.5);
+  if (ang > 0.0018) camera.quaternion.slerp(head.q, Math.min(1, 0.3 + ang * 25));
   camera.updateMatrixWorld();
   wm.head();
   wm.update(dt);
