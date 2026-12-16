@@ -14,11 +14,11 @@ const ART = {
   point: `<div class="art pointart"><svg viewBox="0 0 160 120"><circle class="pe" cx="80" cy="60" r="12"/><circle cx="80" cy="60" r="4" fill="#fff"/></svg></div>`,
   scroll: `<div class="art scrollart">${I['chevron-up']}${I['chevron-up']}</div>`,
   move: `<div class="art moveart"><span class="mw"></span><span class="mb"></span></div>`,
-  apps: `<div class="art fistart">${I['hand-grab']}</div>`,
+  apps: `<div class="art palmart">${I.hand}</div>`,
   done: `<div class="art done">${I['circle-check']}</div>`,
 };
 
-export function initTour(ctx, acts, openHome) {
+export function initTour(ctx, acts) {
   const {wm, S, saveS} = ctx;
   const t = {i: 0, w: null, iv: 0, steps: [], t0: 0, pc0: 0, hits: new Set(), y0: 0, p0: 0, seenT: 0};
 
@@ -33,10 +33,10 @@ export function initTour(ctx, acts, openHome) {
   }
 
   function open() {
-    wm.close(wm.get('home'));
+    ctx.hideRing?.(); ctx.toggleMenu?.(false);
     t.steps = stepList();
     t.i = 0;
-    t.w = wm.open({id: 'tour', kind: 'widget', cls: 'tour', w: 900, h: 640, dist: 1.4, pitch: 0.02,
+    t.w = wm.open({id: 'tour', kind: 'widget', cls: 'tour', w: 900, h: 600, dist: 1.4, pitch: 0.02,
       onClose: () => { clearInterval(t.iv); t.w = null; }});
     render();
     clearInterval(t.iv);
@@ -96,13 +96,13 @@ export function initTour(ctx, acts, openHome) {
         break;
       case 'move':
         title = 'Move a window';
-        body = `${t.look ? 'Look at' : 'Point at'} the bar under this window, pinch, move your hand, then let go.`;
+        body = `${t.look ? 'Look at' : 'Point at'} this window (anywhere but a button), pinch and hold, move your hand, then let go.`;
         extra = `<p class="status"></p>`;
         btns = skip;
         break;
       case 'apps':
         title = 'Open your apps';
-        body = `Make a fist and hold it for a second. Or ${t.look ? 'look' : 'point'} at the ${I['layout-grid']} button in the dock below you and pinch.`;
+        body = 'Open your hand, palm to the camera, fingers spread, and hold it still. Your apps pop out around it. A fist closes them.';
         extra = `<p class="status"></p>`;
         btns = skip;
         break;
@@ -110,10 +110,10 @@ export function initTour(ctx, acts, openHome) {
         title = 'You\'re ready';
         body = 'Quick reminder:';
         extra = `<ul class="cheat">
-          <li>${I.pointer}<span><b>Point</b> with your hand, <b>pinch</b> to click</span></li>
-          <li>${I['chevron-up']}<span><b>Pinch and move</b> to scroll or drag</span></li>
-          <li>${I['hand-grab']}<span><b>Fist</b> or the dock for apps</span></li>
-          <li>${I.settings}<span><b>Settings</b> for size, style and camera. This tutorial is in your apps.</span></li></ul>`;
+          <li>${I.pointer}<span><b>Point</b> and hold still, or <b>pinch</b>, to click</span></li>
+          <li>${I['hand-grab']}<span><b>Pinch + hold</b> on a screen to move it, <b>pinch twice</b> to bring it in front</span></li>
+          <li>${I.hand}<span><b>Open palm</b> for your apps, a <b>fist</b> closes them</span></li>
+          <li>${I.settings}<span><b>Menu</b> (bottom right) for settings, size and this tutorial</span></li></ul>`;
         btns = `<button class="primary" data-act="tour.close">Finish</button>`;
         break;
     }
@@ -151,7 +151,7 @@ export function initTour(ctx, acts, openHome) {
       } else {
         t.seenT = 0;
         status('Looking for your hand…');
-        if (el > 10000) { help.hidden = false; help.textContent = 'Can\'t find it? Turn on more light, open the front cover of the box, and keep your whole hand in view. The hand icon in the top bar turns green when it\'s seen.'; }
+        if (el > 10000) { help.hidden = false; help.textContent = 'Can\'t find it? Turn on more light, open the front cover of the box, and keep your whole hand in view. The dot at the top left turns green when it\'s seen.'; }
       }
     } else if (id === 'pinch') {
       const n = h.pinchCount - t.pc0;
@@ -167,8 +167,8 @@ export function initTour(ctx, acts, openHome) {
       else if (moved > 0.1) { status('Nice', true); done(); }
       else status('');
     } else if (id === 'apps') {
-      if (wm.get('home')) { status('That\'s your apps', true); t.finishing = true; setTimeout(() => { wm.close(wm.get('home')); if (t.w) go(1); }, 1400); }
-      else if (ctx.hand.fistT) status('Keep holding…');
+      if (ctx.ringOn?.()) { status('That\'s your apps. Make a fist to close them', true); t.finishing = true; setTimeout(() => { ctx.hideRing?.(); if (t.w) go(1); }, 2200); }
+      else if (ctx.palmT?.() > 0.05) status('Keep holding still…');
     }
   }
 

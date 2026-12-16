@@ -25,7 +25,7 @@ const UI = ['x', 'pin', 'pin-off', 'move', 'maximize-2', 'minimize-2', 'layout-g
   'chevron-left', 'chevron-right', 'chevron-up', 'chevron-down', 'rotate-cw', 'play', 'pause', 'skip-back', 'skip-forward',
   'volume-2', 'volume-x', 'rewind', 'fast-forward', 'image', 'music', 'globe', 'cloud-sun', 'clock', 'settings', 'keyboard',
   'search', 'clipboard', 'house', 'locate-fixed', 'power', 'battery', 'battery-charging', 'hand', 'eye', 'footprints',
-  'film', 'clapperboard', 'hand-grab', 'switch-camera', 'graduation-cap', 'check', 'ellipsis', 'sparkles', 'scan', 'camera', 'palette', 'square-split-horizontal', 'picture-in-picture-2', 'grip-horizontal', 'arrow-left', 'list', 'delete', 'corner-down-left', 'pointer', 'circle-check', 'arrow-down-to-dot', 'arrow-up-from-dot'];
+  'film', 'clapperboard', 'hand-grab', 'switch-camera', 'graduation-cap', 'check', 'ellipsis', 'sparkles', 'scan', 'camera', 'palette', 'square-split-horizontal', 'picture-in-picture-2', 'grip-horizontal', 'arrow-left', 'list', 'delete', 'corner-down-left', 'pointer', 'circle-check', 'arrow-down-to-dot', 'arrow-up-from-dot', 'pen-line', 'chart-candlestick', 'ellipsis-vertical'];
 const BRANDS = ['youtube', 'spotify', 'wikipedia', 'openstreetmap', 'imdb', 'internetarchive', 'excalidraw', 'photopea'];
 
 const lucide = {};

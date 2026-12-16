@@ -11,21 +11,22 @@ import {Twins} from './twins.js';
              'look' = the dot in the middle of your view points (turn your head). Pinch anywhere to click.
    world:    how big the room looks in a VR box. 1 = cropped to fill each eye (looks about 2× too big
              through the lenses). Lower shows more of the camera picture, so things look their real size.
-   handLook: how your real hand shows over windows: 'ghost' (see-through), 'solid', 'off'.
-   theme:    'vision' (glass) or 'hypr' (dark tiles with a gradient border). */
-const DEF = {vr: true, ipd: 0.46, fov: 66, world: 0.6, hands: true, aim: 'ray', handLook: 'ghost', dwellGaze: true,
-  glass: false, theme: 'vision', res: 720, camId: '', cal: null};
-// v4: frosted glass off and a 720p camera by default (both cost a lot on phones). Keep everything else.
-const S = Object.assign({}, DEF, store.get('settings4') || Object.assign(store.get('settings3', {}), {glass: false, res: 720}));
-const saveS = () => store.set('settings4', S);
+   skel:     draw your hands (SK Vision's see-through hand with a white skeleton).
+   swapLR:   swap the L / R labels on your hands. */
+const DEF = {vr: true, ipd: 0.46, fov: 66, world: 0.6, hands: true, aim: 'ray', skel: true, swapLR: false, dwellGaze: true,
+  glass: false, res: 720, camId: ''};
+// v5: SK Vision look. Keep the earlier settings that still mean the same thing.
+const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
+  JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
+const saveS = () => store.set('settings5', S);
 const params = new URLSearchParams(location.search);
 if (params.has('nohands')) S.hands = false; // for testing only, not saved
 
 const stage = $('#stage'), eye = $('#eye'), video = $('#cam'), space = $('#space');
 const handc = $('#handc'), hctx = handc.getContext('2d');
 const cursors = [...document.querySelectorAll('.cursor')], reticles = [...document.querySelectorAll('.reticle')];
-const rays = [...document.querySelectorAll('.rays')].map(svg => ({svg, end: svg.querySelector('.end'), core: svg.querySelector('.core'), prog: svg.querySelector('.prog')}));
 const hudL = $('#hudL'), hudR = $('#hudR'), twinsEl = $('#twins');
+const uiEl = $('#ui'), ringEl = $('#ring'), menuEl = $('#menu'), drawBar = $('#drawBar');
 
 /* ---------- 3D scene of HTML windows ---------- */
 const scene = new THREE.Scene();
@@ -45,16 +46,14 @@ const apps = initApps(ctx);
 const acts = Object.assign({}, apps.acts);
 
 /* ---------- layout: one real eye, mirrored twice into the other ---------- */
-const MASK = 3;   // the hand layer is drawn at 1/3 size: cheaper, and the upscale softens its edge
+let DPR = 1;   // the hand / cursor / drawing layer's pixel density
 let EW = 1, EH = 1, eyeX = 0, EYE_T = 0;
 function layout() {
   const W = innerWidth, H = innerHeight;
   document.body.classList.toggle('vr', S.vr);
   document.body.classList.toggle('handheld', !S.vr);
   document.body.classList.toggle('glass', S.glass);
-  document.body.classList.toggle('t-hypr', S.theme === 'hypr');
   wm.setDistK(S.vr ? 1 : 1.5);
-  apps.placeChrome(S.vr);
   if (S.vr) {
     // Each eye is centred under its lens: T = distance between the two eye centres.
     const T = Math.round(S.ipd * W);
@@ -81,8 +80,9 @@ function layout() {
   twinsEl.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px;height:${EH}px`;
   twins.setSize(EW, EH);
   twins.setOn(S.vr);
-  handc.width = Math.max(1, Math.round(W / MASK)); handc.height = Math.max(1, Math.round(H / MASK));
-  maskDirty = true; clearMask();
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  handc.width = Math.max(1, Math.round(W * DPR)); handc.height = Math.max(1, Math.round(H * DPR));
+  hudDrawn = true; uiDirty = true;
   updateFov();
   hand.ray.dc = null;
 }
@@ -156,17 +156,18 @@ async function nextCamera() {
 acts['cam.next'] = () => nextCamera();
 
 /* ---------- hands ---------- */
-const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12],
-  [13, 14], [14, 15], [15, 16], [17, 18], [18, 19], [19, 20]];
-const PALM = [0, 1, 2, 5, 9, 13, 17];
+// SK Vision's hand: bones, and the palm drawn as one see-through shape
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+const PALM = [0, 1, 5, 9, 13, 17];
 const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0, pinchCount: 0, fistT: 0, fistDone: false,
   px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0, side: 1,
   tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0,
   // The ray, worked out at camera speed (15-30 times a second)…
   ray: {pointing: false, pointN: 0, ok: false, on: false, ox: 0, oy: 0, ex: 0, ey: 0, ay: new OneEuro(0.8, 2), ap: new OneEuro(0.8, 2), fx: new OneEuro(0.7, 0.005), fy: new OneEuro(0.7, 0.005), bx: 0, by: 0, z: 0.4, rawY: 0, rawP: 0, O: null},
   // …and drawn at screen speed (60 a second), gliding toward it.
-  draw: {ox: 0, oy: 0, ex: 0, ey: 0, tx: 0, ty: 0, ix: 0, iy: 0, init: false}};
-let maskDirty = false;
+  draw: {ox: 0, oy: 0, ex: 0, ey: 0, tx: 0, ty: 0, ix: 0, iy: 0, init: false},
+  P: null, lab: null};   // the hand's 21 points on screen, and MediaPipe's Left/Right label
 const evq = [];
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
@@ -179,7 +180,7 @@ function onHand(lms, world, t, handed) {
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
       hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.pointing = false; hand.ray.pointN = 0; hand.ray.lt = 0; hand.ray.ok = false; hand.draw.init = false;
     }
-    clearMask();
+    hand.P = null;
     return;
   }
   if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
@@ -222,8 +223,11 @@ function onHand(lms, world, t, handed) {
   if (!hand.vis) hand.seenAt = performance.now();
   hand.vis = true; hand.t = performance.now();
   if (fist) { if (!hand.fistT) hand.fistT = performance.now(); } else { hand.fistT = 0; hand.fistDone = false; }
-  if (S.handLook !== 'off') drawMask(P, palm); else clearMask();
+  hand.P = P; hand.lab = handed;
 }
+/* L / R badge. MediaPipe labels hands as if the picture were a mirror; the back camera's picture of your own hands
+   already looks like that, so its label is right. A camera facing you (selfie, laptop) gives the opposite. */
+const sideOf = lab => !lab ? '' : ((lab === 'Left') !== mirror) !== S.swapLR ? 'L' : 'R';
 /* Up to two hands. The cursor hand stays the same hand from frame to frame (the one nearest where it was);
    the other one only matters for two-hand resizing. */
 const hand2 = {vis: false, t: 0, pinch: false, flipN: 0, x: 0, y: 0, P: null};
@@ -239,7 +243,8 @@ function onHands(list, t) {
   onHand(a?.lms || null, a?.world || null, t, a?.handed || null);
 }
 function onHand2(h, t) {
-  if (!h) { if (hand2.vis) { hand2.vis = false; hand2.pinch = false; hand2.flipN = 0; } return; }
+  if (!h) { if (hand2.vis) { hand2.vis = false; hand2.pinch = false; hand2.flipN = 0; } hand2.P = null; return; }
+  hand2.lab = h.handed;
   let {lms, world} = h;
   if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
   const F = lms.map(p => ({x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}));
@@ -258,64 +263,294 @@ function onHand2(h, t) {
 }
 const hands = new Hands(video, onHands);
 
-/* Your real hand, cut out of the camera image and drawn over the windows.
-   'ghost' keeps it see-through so it never hides what you are pointing at. */
-function drawMask(P, palm) {
-  const c = hctx, k = 1 / MASK;
+/* ---------- the layer on top of everything, drawn every frame in both eyes ----------
+   SK Vision's look: your hands as a see-through palm with a white skeleton (and an L / R badge), a ring cursor with a
+   line from your wrist, a ring that fills while you point and hold, and air drawings. */
+let hudDrawn = false;
+const ACC = '#5ee0ff';
+const hud = {hot: false, dwell: 0, palm: null, palmP: 0};
+function drawHud(now) {
+  const handOn = S.hands && hand.vis && now - hand.t < 500 && hand.P;
+  const two2 = S.hands && hand2.vis && hand2.P && now - hand2.t < 300;
+  const lines = strokes.length ? projectStrokes() : null;
+  const want = handOn || two2 || lines?.length;
+  if (!want && !hudDrawn) return;
+  const c = hctx;
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.globalCompositeOperation = 'source-over';
-  c.globalAlpha = 1;
   c.clearRect(0, 0, handc.width, handc.height);
-  c.save();
-  c.setTransform(k, 0, 0, k, eyeX * k, 0);
-  c.beginPath(); c.rect(0, 0, EW, EH); c.clip();
-  c.strokeStyle = c.fillStyle = '#fff';
-  c.lineCap = c.lineJoin = 'round';
-  // Both hands (the second one too, when it's in view). Fingers: thicker near the palm, thinner at the tips.
-  const list = [[P, palm]];
-  if (hand2.vis && hand2.P && performance.now() - hand2.t < 300) list.push([hand2.P, d2(hand2.P[0], hand2.P[9]) || 1]);
-  for (const [Q, pl] of list) {
-    for (const [a, b] of BONES) {
-      c.lineWidth = pl * (a % 4 === 1 || a === 0 ? 0.27 : a % 4 === 2 ? 0.24 : 0.21);
-      c.beginPath(); c.moveTo(Q[a].x, Q[a].y); c.lineTo(Q[b].x, Q[b].y); c.stroke();
+  hudDrawn = !!want;
+  if (!want) return;
+  for (const off of S.vr ? [0, EYE_T] : [0]) {
+    c.setTransform(DPR, 0, 0, DPR, (eyeX + off) * DPR, 0);
+    c.save();
+    c.beginPath(); c.rect(0, 0, EW, EH); c.clip();
+    c.lineCap = c.lineJoin = 'round';
+    if (lines) drawStrokes(c, lines);
+    if (S.skel) {
+      if (two2) drawHand(c, hand2.P, sideOf(hand2.lab));
+      if (handOn) drawHand(c, hand.P, sideOf(hand.lab));
     }
-    c.lineWidth = pl * 0.2;
-    c.beginPath();
-    PALM.forEach((i, n) => n ? c.lineTo(Q[i].x, Q[i].y) : c.moveTo(Q[i].x, Q[i].y));
-    c.closePath(); c.fill(); c.stroke();
+    if (handOn && ptr.src === 'ray') drawCursor(c);
+    c.restore();
   }
-  c.globalCompositeOperation = 'source-in';
-  if (mirror) { c.translate(2 * vOX + VW * vScale, 0); c.scale(-1, 1); }
-  c.drawImage(video, vOX, vOY, VW * vScale, VH * vScale);
-  c.restore();
-  if (S.vr) { // same hand into the right eye
-    const sx = Math.round(eyeX * k), sw = Math.round(EW * k), sh = handc.height;
-    c.drawImage(handc, sx, 0, sw, sh, sx + Math.round(EYE_T * k), 0, sw, sh);
+}
+function drawHand(c, P, side) {
+  const size = d2(P[0], P[9]) || 1;
+  c.beginPath(); PALM.forEach((i, k) => k ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y)); c.closePath();
+  c.fillStyle = 'rgba(210,220,255,.18)'; c.fill();
+  c.beginPath(); for (const [a, b] of BONES) { c.moveTo(P[a].x, P[a].y); c.lineTo(P[b].x, P[b].y); }
+  c.strokeStyle = 'rgba(210,220,255,.3)'; c.lineWidth = size * 0.2; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.6; c.stroke();
+  c.fillStyle = '#fff';
+  for (const p of P) { c.beginPath(); c.arc(p.x, p.y, 2.6, 0, 7); c.fill(); }
+  if (side) {
+    const x = P[0].x, y = P[0].y + 26;
+    c.fillStyle = side === 'R' ? ACC : '#ff4f9a'; c.beginPath(); c.arc(x, y, 14, 0, 7); c.fill();
+    c.fillStyle = '#001018'; c.font = '700 15px Inter,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(side, x, y + 1);
   }
-  maskDirty = true;
 }
-function clearMask() {
-  if (!maskDirty) return;
-  hctx.setTransform(1, 0, 0, 1, 0, 0);
-  hctx.clearRect(0, 0, handc.width, handc.height);
-  maskDirty = false;
-}
-function applyHandLook() {
-  handc.style.opacity = S.handLook === 'ghost' ? '0.5' : '1';
-  if (S.handLook === 'off') clearMask();
+function drawCursor(c) {
+  const P = hand.P, pointing = hand.ray.pointing, pinching = hand.pinch, x = ptr.x, y = ptr.y;
+  const hot = hud.hot || pinching, col = mode === 'draw' ? pen.c : hot ? ACC : '#fff';
+  if (!pointing) {   // a line from your wrist to the cursor, fading in toward the cursor
+    const g = c.createLinearGradient(P[0].x, P[0].y, x, y);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, hot ? 'rgba(94,224,255,.95)' : 'rgba(255,255,255,.8)');
+    c.strokeStyle = g; c.lineWidth = 3; c.beginPath(); c.moveTo(P[0].x, P[0].y); c.lineTo(x, y); c.stroke();
+  }
+  c.beginPath(); c.arc(x, y, pinching ? 9 : pointing ? 11 : 15, 0, 7);
+  c.lineWidth = 3; c.strokeStyle = col; c.stroke();
+  if (pinching) { c.fillStyle = mode === 'draw' ? pen.c : ACC; c.fill(); }
+  if (hud.dwell > 0.03) {   // point and hold: the ring fills, then it clicks
+    c.beginPath(); c.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hud.dwell));
+    c.strokeStyle = ACC; c.lineWidth = 5; c.stroke();
+  }
+  if (hud.palmP > 0.05 && !ring.on && hud.palm) {   // open palm held still: the apps are coming
+    const s = d2(hud.palm[0], hud.palm[9]) || 1, q = hud.palm[9];
+    c.beginPath(); c.arc(q.x, q.y, s * 0.7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hud.palmP));
+    c.strokeStyle = ACC; c.lineWidth = 6; c.stroke();
+  }
 }
 
-let handsLoading = false, handsError = '';
+/* ---------- air drawing (SK Vision): strokes live in the room, or on a window and move with it ---------- */
+let mode = 'ui';
+const strokes = [];
+const pen = {c: ACC, line: false};
+let stroke = null;
+const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
+function rayDir(x, y) { return new THREE.Vector3(x / EW * 2 - 1, 1 - y / EH * 2, 0.5).unproject(camera).normalize(); }
+function onWin(w, x, y) {   // where the line through the screen point (x, y) meets the window, in its own pixels
+  const d = rayDir(x, y), n = tv.set(0, 0, 1).applyQuaternion(w.obj.quaternion), den = n.dot(d);
+  if (Math.abs(den) < 1e-4) return null;
+  const hit = d.multiplyScalar(n.dot(w.obj.position) / den), loc = w.obj.worldToLocal(hit); loc.z = 3; return loc;
+}
+function penPoint(x, y) {   // in the air: a bigger (closer) hand draws nearer
+  const size = hand.P ? d2(hand.P[0], hand.P[9]) : 100;
+  return rayDir(x, y).multiplyScalar(clamp(170 / Math.max(size, 40), 0.6, 2.6));
+}
+const strokeWorld = (s, v) => s.w ? s.w.obj.localToWorld(tv2.copy(v)) : v;
+function startStroke() {
+  const w = hotWin?.__win;
+  const loc = w && w.kind !== 'ui' && onWin(w, ptr.x, ptr.y);
+  stroke = loc ? {c: pen.c, w, pts: [loc]} : {c: pen.c, pts: [penPoint(ptr.x, ptr.y)]};
+  stroke.line = pen.line; strokes.push(stroke);
+}
+function growStroke() {
+  if (!stroke) return;
+  const np = stroke.w ? onWin(stroke.w, ptr.x, ptr.y) : penPoint(ptr.x, ptr.y);
+  if (!np) return;
+  if (stroke.line) { stroke.pts[1] = np; return; }
+  tv.copy(strokeWorld(stroke, stroke.pts[stroke.pts.length - 1])).project(camera);
+  const lx = (tv.x + 1) / 2 * EW, ly = (1 - tv.y) / 2 * EH;
+  if (Math.hypot(lx - ptr.x, ly - ptr.y) > 3) stroke.pts.push(np);
+}
+function projectStrokes() {
+  const f = focal(), out = [];
+  for (const s of strokes) {
+    if (s.pts.length < 2) continue;
+    if (s.w && (!wm.wins.has(s.w.id) || !s.w.obj.visible)) continue;
+    const pts = [];
+    let depth = 0;
+    for (const v of s.pts) {
+      const wv = strokeWorld(s, v);
+      if (!depth) depth = wv.length();
+      tv.copy(wv).project(camera);
+      pts.push(tv.z > 1 ? null : [(tv.x + 1) / 2 * EW, (1 - tv.y) / 2 * EH]);
+    }
+    out.push({c: s.c, pts, lw: (s.w ? 0.009 : 0.013) * f / Math.max(0.2, depth)});
+  }
+  return out;
+}
+function drawStrokes(c, lines) {
+  for (const s of lines) {
+    for (const [lw, a, col] of [[s.lw * 2.6, 0.25, s.c], [s.lw, 1, s.c], [s.lw * 0.35, 0.9, '#fff']]) {
+      c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
+      let on = false;
+      for (const p of s.pts) { if (!p) { on = false; continue; } on ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); on = true; }
+      c.stroke();
+    }
+  }
+  c.globalAlpha = 1;
+}
+function setMode(m) {
+  mode = m; drawBar.hidden = m !== 'draw'; uiDirty = true;
+  document.body.classList.toggle('drawing', m === 'draw');
+  toggleMenu(false); hideRing();
+  if (m === 'draw') toast('Pinch and move to draw. Hand closer = nearer. Pinch on a screen to draw on it', 3200);
+}
+ctx.setMode = setMode;
+acts['pen.col'] = el => { pen.c = el.dataset.c; drawBar.querySelectorAll('.pen').forEach(b => b.classList.toggle('sel', b === el)); };
+acts['pen.mode'] = el => { pen.line = !pen.line; el.textContent = pen.line ? '／ Line' : '✎ Free'; toast(pen.line ? 'Line: pinch at the start, move, let go at the end' : 'Free drawing'); };
+acts['pen.undo'] = () => strokes.pop();
+acts['pen.clear'] = () => { strokes.length = 0; toast('Drawings cleared'); };
+acts['pen.done'] = () => setMode('ui');
+
+/* ---------- palm ring (open palm, hold still) and the menu ---------- */
+const ring = {on: false, keep: 0, x: 0, y: 0};
+const RING_R = 185;
+function showRing(x, y) {
+  ring.on = true; ring.keep = 3.5; ringEl.innerHTML = apps.ringHTML(); ringEl.hidden = false;
+  ring.x = x; ring.y = y; ringAt(x, y, 1); buzz(12);
+}
+function hideRing() { if (!ring.on) return; ring.on = false; ringEl.hidden = true; }
+// In a VR box one eye is only about 420 px square, so the ring is drawn smaller there.
+const ringK = () => S.vr ? 0.72 : 1;
+function ringAt(x, y, k = 0.35) {
+  const R = RING_R * ringK();
+  x = Math.min(Math.max(x, R), EW - R); y = Math.min(Math.max(y, R + 40 * ringK()), EH - R - 20 * ringK());
+  ring.x += (x - ring.x) * k; ring.y += (y - ring.y) * k;
+  ringEl.style.transform = `translate(${ring.x.toFixed(1)}px,${ring.y.toFixed(1)}px) scale(${ringK()})`;
+}
+function toggleMenu(v) {
+  const show = v === undefined ? menuEl.hidden : !!v;
+  if (show) apps.renderMenu();
+  if (menuEl.hidden === !show) return;
+  menuEl.hidden = !show; uiDirty = true;
+  if (show) hideRing();
+}
+ctx.hideRing = hideRing; ctx.toggleMenu = toggleMenu;
+ctx.ringOn = () => ring.on; ctx.palmT = () => hud.palmP;
+const isOpenHand = Q => {
+  const sz = d2(Q[0], Q[9]) || 1, ext = (t, p) => d2(Q[0], Q[t]) > d2(Q[0], Q[p]) * 1.12;
+  return d2(Q[4], Q[8]) / sz > 0.6 && [[8, 6], [12, 10], [16, 14], [20, 18]].every(([t, p]) => ext(t, p));
+};
+const isFistHand = Q => [[8, 6], [12, 10], [16, 14], [20, 18]].every(([t, p]) => d2(Q[0], Q[t]) < d2(Q[0], Q[p]));
+const palm = {t: 0, at: null, fistT: 0};
+function palmRing(dt, now, handOn) {
+  const H1 = handOn ? hand.P : null, H2 = S.hands && hand2.vis && hand2.P && now - hand2.t < 300 ? hand2.P : null;
+  // A fist (either hand) closes the ring and the menu.
+  if ((H1 && hand.fistT) || (H2 && isFistHand(H2))) {
+    palm.fistT += dt;
+    if (palm.fistT > 0.25 && (ring.on || !menuEl.hidden)) { hideRing(); toggleMenu(false); palm.fistT = -1; }
+  } else palm.fistT = 0;
+  // An open palm (the other hand, or this one when it isn't pinching), held still, brings the ring up around it.
+  const busy = drag || two || stroke || pendGrab;
+  const PH = busy ? null : H2 && isOpenHand(H2) ? H2 : H1 && !hand.pinch && isOpenHand(H1) ? H1 : null;
+  hud.palm = PH;
+  if (PH) {
+    const sz = d2(PH[0], PH[9]) || 1;
+    if (palm.at && d2(palm.at, PH[9]) < sz * 0.35) palm.t += dt; else { palm.t = 0; palm.at = PH[9]; }
+    if (!ring.on && palm.t > 0.45) showRing(PH[9].x, PH[9].y - sz * 0.3);
+    if (ring.on) { ringAt(PH[9].x, PH[9].y - sz * 0.3); ring.keep = 2.5; }
+  } else {
+    palm.t = 0; palm.at = null;
+    if (ring.on) { ring.keep -= dt; if (ring.keep <= 0) hideRing(); }
+  }
+  hud.palmP = palm.t / 0.9;
+}
+
+/* The on-screen controls sit in front of everything, so the right eye's page copies need holes there too,
+   shaped like the controls: rounded rectangles, and a circle for each ring button. */
+let uiDirty = true, uiRects = [], uiRectsT = 0;
+function roundRect(x0, y0, x1, y1, r) {
+  r = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2);
+  const pts = [];
+  for (const [cx, cy, a0] of [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]])
+    for (let i = 0; i <= 4; i++) { const a = a0 + i * Math.PI / 8; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+  return pts;
+}
+function hudRects(now) {
+  if (!twins.count) return [];
+  if (uiDirty || now - uiRectsT > 700) {
+    uiRects = [...uiEl.children].filter(e => e !== ringEl && !e.hidden && e.offsetWidth)
+      .map(e => { const r = e.getBoundingClientRect(), rad = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
+        return roundRect(r.left - eyeX - 2, r.top - 2, r.right - eyeX + 2, r.bottom + 2, rad + 2); });
+    uiRectsT = now; uiDirty = false;
+  }
+  if (!ring.on) return uiRects;
+  const k = ringK(), out = [...uiRects];
+  for (const b of ringEl.children) {
+    const r = (b.offsetWidth / 2 + 1) * (b.classList.contains('hover') ? 1.18 : 1) * k;   // a pointed-at button grows 18%
+    const cx = ring.x + parseFloat(b.style.left) * k, cy = ring.y + parseFloat(b.style.top) * k;
+    out.push(roundRect(cx - r, cy - r, cx + r, cy + r, r));
+  }
+  return out;
+}
+
+/* ---------- status chip (top left) ---------- */
+const chipT = $('#chipT'), dotEl = $('#dot');
+setInterval(() => {
+  if (!document.body.classList.contains('running')) return;
+  const seen = hand.vis && performance.now() - hand.t < 500;
+  const sides = [seen && sideOf(hand.lab), hand2.vis && hand2.P && sideOf(hand2.lab)].filter(Boolean).sort().join('+');
+  const hs = !S.hands ? 'Hands off' : handsError ? 'Hands: error' : !hands.ready ? 'Loading hands…'
+    : (seen ? 'Hands: ' + (sides || '1') : 'Show your hand') + ` · ${Math.round(hands.fps)} fps`;
+  chipT.textContent = hs + (head.src === 'sensor' || head.src === 'orientation' ? ' · Motion on' : ' · Motion off');
+  dotEl.classList.toggle('ok', seen);
+}, 1000);
+
+/* ---------- snapshot: room + screens + drawings + hands in one picture ---------- */
+let shotUrl = '';
+const SNAME = {yt: '▶ YouTube', web: '🌐 Browser', stocks: '📈 Stocks', photos: 'Photos', music: '♫ Music', settings: 'Settings', viewer: 'Photo', tour: 'Tutorial', info: 'Hand controls', kbd: '⌨ Keyboard'};
+acts.snap = () => {
+  const cv = document.createElement('canvas'); cv.width = EW * DPR; cv.height = EH * DPR;
+  const x = cv.getContext('2d'); x.scale(DPR, DPR);
+  x.fillStyle = '#05070c'; x.fillRect(0, 0, EW, EH);
+  if (video.videoWidth && !eye.classList.contains('nocam')) {
+    x.save(); if (mirror) { x.translate(2 * vOX + VW * vScale, 0); x.scale(-1, 1); }
+    x.drawImage(video, vOX, vOY, VW * vScale, VH * vScale); x.restore();
+  }
+  // Pages from other sites can't be copied into a picture, so each screen is drawn as a glass card with its name.
+  const wins = [...wm.wins.values()].filter(w => w.obj.visible).sort((a, b) => (+a.el.style.zIndex || 0) - (+b.el.style.zIndex || 0));
+  for (const w of wins) {
+    const hw = w.el.offsetWidth / 2, hh = w.el.offsetHeight / 2;
+    const q = [[-hw, hh], [hw, hh], [hw, -hh], [-hw, -hh]].map(([a, b]) => { tv.set(a, b, 0); w.obj.localToWorld(tv).project(camera); return [(tv.x + 1) / 2 * EW, (1 - tv.y) / 2 * EH, tv.z]; });
+    if (q.some(p => p[2] > 1 || !Number.isFinite(p[0]))) continue;
+    x.beginPath(); q.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+    x.fillStyle = 'rgba(18,20,28,.82)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 1.5; x.stroke();
+    const cx = q.reduce((a, p) => a + p[0], 0) / 4, cy = q.reduce((a, p) => a + p[1], 0) / 4, pw = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
+    const label = w.id === 'clock' ? w.body.querySelector('.t')?.textContent : w.id === 'weather' ? `${w.body.querySelector('.wxI')?.textContent} ${w.body.querySelector('.wxT')?.textContent}`
+      : SNAME[w.id] || w.title || w.id.replace('app:', '');
+    x.fillStyle = '#fff'; x.font = `700 ${Math.max(12, Math.min(40, pw / 9))}px Inter,system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(label || '', cx, cy);
+  }
+  x.lineCap = x.lineJoin = 'round';
+  if (strokes.length) drawStrokes(x, projectStrokes());
+  if (S.skel && hand.P && hand.vis) drawHand(x, hand.P, sideOf(hand.lab));
+  x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(EW - 128, EH - 40, 116, 28);
+  x.fillStyle = ACC; x.font = '700 15px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('VisionBox', EW - 70, EH - 25);
+  shotUrl = cv.toDataURL('image/jpeg', 0.9);
+  $('#shotImg').src = shotUrl; $('#shot').hidden = false; uiDirty = true;
+  hideRing(); toggleMenu(false);
+};
+acts['shot.close'] = () => { $('#shot').hidden = true; uiDirty = true; };
+acts['shot.share'] = Object.assign(async () => {
+  try {
+    const blob = await (await fetch(shotUrl)).blob(), f = new File([blob], 'visionbox.jpg', {type: 'image/jpeg'});
+    if (navigator.canShare?.({files: [f]})) await navigator.share({files: [f], title: 'VisionBox'}); else toast('Long-press the picture to save it');
+  } catch {}
+}, {gesture: true});
+
+let handsLoading = false, handsError = '', welcome = '';
 async function enableHands() {
   hands.on = S.hands;
-  if (!S.hands) { hand.vis = false; clearMask(); return; }
+  if (!S.hands) { hand.vis = false; hand.P = null; return; }
   if (hands.ready || handsLoading) return;
   handsLoading = true; handsError = '';
   toast('Loading hand tracking…', 10000);
   try {
     await hands.load();
     hands.start();
-    toast('Hands ready', 1500);
+    toast(welcome || 'Hands ready', welcome ? 4500 : 1500); welcome = '';
   } catch (e) {
     console.warn(e);
     handsError = String(e?.message || e).slice(0, 80);
@@ -343,12 +578,12 @@ function ray(x, y) {
 
 function hitTest() {
   const e = document.elementFromPoint(eyeX + ptr.x, ptr.y);
-  return {
-    el: e?.closest?.('[data-act],[data-grab],[data-seek],[data-scroll]') || null,
-    win: e?.closest?.('.win') || null,
-  };
+  let el = e?.closest?.('[data-act],[data-grab],[data-seek],[data-scroll]') || null;
+  if (el && mode === 'draw' && !uiEl.contains(el)) el = null;   // drawing: screens ignore your hand, only the pen bar reacts
+  return {el, win: e?.closest?.('.win') || null};
 }
 
+let aimWin = null;
 function setHover(el, win) {
   if (el !== hoverEl) { hoverEl?.classList.remove('hover'); el?.classList.add('hover'); hoverEl = el; }
   if (win !== hotWin) {
@@ -356,11 +591,16 @@ function setHover(el, win) {
     if (win?.__win && win.__win.kind !== 'ui') { lastApp.w = win.__win; lastApp.t = performance.now(); }
     if (win?.__win) wm.setActive(win.__win);   // focus follows the pointer
   }
+  // SK Vision: the screen you point at (not at one of its buttons) gets a soft cyan outline
+  const aim = !el && win && win.classList.contains('framed') && mode === 'ui' ? win : null;
+  if (aim !== aimWin) { aimWin?.classList.remove('aim'); aim?.classList.add('aim'); aimWin = aim; }
+  hud.hot = !!el || !!aim;
 }
 
 function press() {
   const el = hoverEl;
   pressEl = el; pressAt = {x: ptr.x, y: ptr.y};
+  if (!el && mode === 'draw') { startStroke(); return; }   // drawing: pinch (or touch) and move draws; the pen bar still clicks
   if (!el) { grabLater(hotWin?.__win, false); return; }
   if (el.hasAttribute('data-grab')) { const w = el.closest('.win').__win; drag = wm.beginDrag(w, ptr, ray); return; }
   if (el.hasAttribute('data-seek')) { seekAt(el); drag = {move: () => seekAt(el)}; return; }
@@ -392,9 +632,9 @@ function grabLater(w, scroll) {
 }
 function release(trusted) {
   pendGrab = null;
+  if (stroke) { stroke = null; pressEl = null; return; }
   if (drag) {
-    const kind = drag.end?.();
-    if (kind === 'tile' || kind === 'float') toast(kind === 'tile' ? 'Tiled' : 'Floating: drop it on the row to tile it again', 1600);
+    drag.end?.();
     drag = null; pressEl = null; return;
   }
   const el = pressEl; pressEl = null;
@@ -503,25 +743,6 @@ function remember(now) { trail.push({x: ptr.x, y: ptr.y, t: now}); while (trail.
 function before(now, ms) { for (let i = trail.length - 1; i >= 0; i--) if (now - trail[i].t >= ms) return trail[i]; return trail[0]; }
 let lockUntil = 0, lockAt = null;
 
-let raysOn = null, psDrawn = -1;
-function drawRays(show, p) {
-  if (show !== raysOn) { raysOn = show; for (const r of rays) r.svg.classList.toggle('on', show); }
-  if (!show) return;
-  const pin = hand.pinch ? 'pinch' : '';
-  const hot = !!hoverEl;   // bigger on something you can press
-  // The middle fills in as your fingers come together, like Quest's pinch cursor.
-  const ps = hand.pinch ? 1 : Math.round((hand.ps || 0) * 20) / 20;
-  const tf = `translate3d(${ptr.x.toFixed(1)}px,${ptr.y.toFixed(1)}px,0)`;
-  for (const r of rays) {
-    r.svg.style.transform = tf;   // moved by the compositor: no repaint
-    if (r.p !== p) { r.p = p; r.prog.style.strokeDashoffset = String(100 - p * 100); }
-    if (ps !== psDrawn) r.core.setAttribute('r', (1.5 + ps * 6.5).toFixed(1));
-    if (r.hot !== hot) { r.hot = hot; r.svg.classList.toggle('hot', hot); }
-    if (r.svg.dataset.s !== pin) { r.svg.dataset.s = pin; r.svg.classList.toggle('pinch', !!pin); }
-  }
-  psDrawn = ps;
-}
-
 function updatePointer(now, dt) {
   const handOn = S.hands && hand.vis && now - hand.t < 500;
   const useRay = S.aim === 'ray' || !S.vr;
@@ -551,7 +772,6 @@ function updatePointer(now, dt) {
     ptr.src = handOn ? 'look' : 'gaze';
   } else ptr.src = null;
 
-  const fisting = handOn && hand.fistT;
   const showCur = ptr.src === 'touch' && S.vr || ptr.src === 'look' && hand.moved && hand.pinch;
   const cls = `${showCur ? 'on' : ''} ${hand.pinch && handOn ? 'pinch' : ''}`;
   const rcls = `${ptr.src === 'gaze' || ptr.src === 'look' ? 'on' : ''} ${ptr.src === 'look' ? 'hand' : ''} ${ptr.src === 'look' && hand.pinch ? 'pinch' : ''}`;
@@ -562,12 +782,7 @@ function updatePointer(now, dt) {
   }
   if (showCur) { const tf = `translate3d(${ptr.x}px,${ptr.y}px,0)`; for (const c of cursors) c.style.transform = tf; }
 
-  // Fist held = apps
-  let fp = 0;
-  if (fisting && !hand.fistDone) {
-    fp = Math.min(1, (performance.now() - hand.fistT) / 800);
-    if (fp >= 1) { hand.fistDone = true; apps.toggleHome(); buzz(15); }
-  }
+  palmRing(dt, now, handOn);
 
   if (ptr.src === 'ray' && now >= lockUntil) remember(now);
   if (!ptr.src) setHover(null, null);
@@ -588,6 +803,7 @@ function updatePointer(now, dt) {
     if (e === 'down') press();
     else { release(false); hand.moved = false; }
   }
+  if (stroke) growStroke();
 
   twoHands(now, handOn);
   if (pendGrab && !two) {
@@ -629,17 +845,17 @@ function updatePointer(now, dt) {
   if (!dwellOn && !drag && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act) {
     if (dwellEl !== hoverEl) { dwellEl = hoverEl; dwellT = now; }
     if (hoverEl !== dwellDone) {
-      const need = hoverEl.classList.contains('key') ? 400 : 600;
+      const need = hoverEl.classList.contains('key') ? 380 : hoverEl.classList.contains('rapp') ? 400 : 550;   // SK Vision's timings
       p = (now - dwellT) / need;
       if (p >= 1) { activate(hoverEl, false); dwellDone = hoverEl; buzz(8); p = 0; }
     }
   } else if (!dwellOn) { dwellEl = null; if (hoverEl !== dwellDone) dwellDone = null; }
-  const pp = fisting ? fp : clamp(p, 0, 1);
+  const pp = clamp(p, 0, 1);
   if (pp !== lastP) {
     lastP = pp;
     for (const c of [...cursors, ...reticles]) c.style.setProperty('--p', pp);
   }
-  drawRays(ptr.src === 'ray', fisting ? fp : clamp(p, 0, 1));
+  hud.dwell = ptr.src === 'ray' ? pp : 0;
 }
 
 /* Two hands: pinch with both and pull them apart or together to resize the window under the cursor,
@@ -696,8 +912,7 @@ addEventListener('pointerup', e => {
 addEventListener('pointercancel', () => { if (touchPtr) touchPtr.down = false; if (drag) { drag.end?.(); drag = null; } });
 addEventListener('keydown', e => {
   if (!document.body.classList.contains('running') || wm.get('kbd')) return;
-  if (/^[1-4]$/.test(e.key)) apps.setWs(+e.key - 1);
-  else if (e.key === 'a' || e.key === 'Escape') apps.toggleHome();
+  if (e.key === 'a' || e.key === 'Escape') toggleMenu();
 });
 
 /* ---------- core actions ---------- */
@@ -711,10 +926,9 @@ ctx.handStatus = () => !S.hands ? 'Off' : handsError ? 'Error: ' + handsError : 
   : `${hand.vis ? 'Hand seen' : 'No hand'} · ${Math.round(hands.fps)} fps · ${hands.delegate}${hands.mode === 'worker' ? ', background' : ''}`;
 
 function apply(k) {
-  if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim' || k === 'theme') layout();
+  if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim') layout();
   if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
-  if (k === 'handLook') applyHandLook();
   if (k === 'res') startCam();
   if (k === 'glass') perf.n = 0;
 }
@@ -744,7 +958,8 @@ function frame(now) {
   wm.update(dt);
   updatePointer(now, dt);
   renderer.render(scene, camera);
-  twins.render(camera, [...wm.wins.values(), ...wm.dying]);
+  twins.render(camera, [...wm.wins.values(), ...wm.dying], hudRects(now));
+  drawHud(now);
 }
 setInterval(() => twins.syncAll([...wm.wins.values()]), 1000);   // changes are synced right away anyway
 
@@ -763,7 +978,6 @@ async function start(userTap, tour) {
   }
   keepAwake();
   layout();
-  applyHandLook();
   if (started) { if (tour) apps.openTour(); return; }
   started = true;
   await startCam();
@@ -772,10 +986,13 @@ async function start(userTap, tour) {
   const src = await head.start();
   camera.quaternion.copy(head.q); camera.updateMatrixWorld(); wm.head();
   if (src === 'desktop') toast('No motion sensor: use the arrow keys or right-drag to look around', 4000);
-  apps.openDefaults();
+  const back = apps.openDefaults();
   const shared = apps.openShared(params);
+  welcome = shared ? '' : back ? 'Welcome back. Layout restored. Open your palm for your apps, tap 🔊 for sound'
+    : 'Pinch a video to play it. Open your palm and hold it still for your apps';
   if (params.get('open')) apps.openApp(params.get('open'));
   enableHands();
+  if (!S.hands && welcome) { toast(welcome, 4500); welcome = ''; }
   if (tour) apps.openTour();
 }
 
@@ -808,7 +1025,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {get pg() { return pendGrab; }, get drag() { return drag; }, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

@@ -2,6 +2,7 @@ import {$, h, esc, toast, store, clamp, fmtTime} from './util.js';
 import {I, BRAND} from './icons.js';
 import {initTour} from './tour.js';
 import * as feed from './ytfeed.js';
+import {angDiff} from './wm.js';
 
 /* App list. Web apps here allow being shown inside another page (checked: no X-Frame-Options / frame-ancestors block).
    Icons: 'sys' = interface icon on a colour, 'brand' = the real logo (Simple Icons), 'img' = the site's own app icon. */
@@ -24,14 +25,26 @@ const APPS = [
   {id: 'desmos', name: 'Desmos', img: 'desmos', w: 1000, url: 'https://www.desmos.com/calculator', fixed: true},
   {id: 'draw', name: 'Excalidraw', brand: 'excalidraw', bg: '#6965db', fg: '#fff', w: 1240, url: 'https://excalidraw.com/', fixed: true},
   {id: 'photopea', name: 'Photopea', brand: 'photopea', bg: '#18a497', fg: '#fff', w: 1240, url: 'https://www.photopea.com/', fixed: true},
+  {id: 'stocks', name: 'Stocks', sys: 'chart-candlestick', bg: 'linear-gradient(160deg,#2bd48f,#0f7a4f)', w: 1000},
+  {id: 'keyboard', name: 'Keyboard', sys: 'keyboard', bg: 'linear-gradient(160deg,#7b8294,#454b5a)'},
+  {id: 'airdraw', name: 'Air draw', sys: 'pen-line', bg: 'linear-gradient(160deg,#ff7ab8,#e0307a)'},
   {id: 'settings', name: 'Settings', sys: 'settings', bg: 'linear-gradient(160deg,#9aa0b0,#4b5060)', w: 800},
   {id: 'tour', name: 'Tutorial', sys: 'graduation-cap', bg: 'linear-gradient(160deg,#ffd76a,#ff8a3d)'},
 ];
+// The palm ring (SK Vision's launcher): these, then "More" for the menu with everything.
+const RING = ['youtube', 'browser', 'spotify', 'maps', 'keyboard', 'airdraw', 'stocks', 'weather', 'clock', 'photos', 'music',
+  'wiki', 'cricket', 'amazon', 'imdb', 'settings', 'tour'];
 
 export function appIcon(a, cls = 'ico') {
   if (a.img) return `<span class="${cls} img" style="background-image:url(icons/apps/${a.img}.png)"></span>`;
   if (a.brand) return `<span class="${cls}" style="background:${a.bg};color:${a.fg}"><svg viewBox="0 0 24 24" class="b"><path d="${BRAND[a.brand]}"/></svg></span>`;
   return `<span class="${cls}" style="background:${a.bg}">${I[a.sys]}</span>`;
+}
+// Round ring button: the app's colour (or its own icon picture) filling the circle, its logo in the middle.
+function ringBtn(a, style) {
+  const look = a.img ? `background-image:url(icons/apps/${a.img}.png);background-color:#fff` : `background:${a.bg};color:${a.fg || '#fff'}`;
+  const glyph = a.img ? '' : a.brand ? `<svg viewBox="0 0 24 24" class="b"><path d="${BRAND[a.brand]}"/></svg>` : I[a.sys];
+  return `<button class="rapp" data-act="app" data-app="${a.id}" style="${style};${look}">${glyph}<span>${esc(a.name)}</span></button>`;
 }
 
 const WX = {0: ['sun', 'Clear'], 1: ['sun', 'Mostly clear'], 2: ['cloud-sun', 'Partly cloudy'], 3: ['cloud', 'Cloudy'], 45: ['fog', 'Fog'], 48: ['fog', 'Fog'],
@@ -71,76 +84,80 @@ export function initApps(ctx) {
   acts['win.bigger'] = el => { const w = winOf(el); w && wm.grow(w, 1); };
   acts['win.smaller'] = el => { const w = winOf(el); w && wm.grow(w, -1); };
 
-  /* ---------- launcher (like wofi: a floating panel in front of you) ---------- */
-  function openHome() {
-    // Like visionOS: everything else fades back while your apps are open.
-    wm.dim = true; document.body.classList.add('homeopen');
-    return wm.open({id: 'home', kind: 'ui', cls: 'home', w: 1080, h: 700, dist: 1.3, lazy: 0.18, chrome: false,
-      onClose: () => { wm.dim = false; document.body.classList.remove('homeopen'); },
-      html: `<div class="lhead"><button class="search" data-act="home.search">${I.search}<span>Search the web or type a website</span></button>
-        <button class="cbtn" data-act="home" aria-label="Close">${I.x}</button></div>
-        <div class="grid">${APPS.map(a => `<button class="app" data-act="app" data-app="${a.id}">${appIcon(a)}<span class="lbl">${a.name}</span></button>`).join('')}</div>`});
+  /* ---------- palm ring and menu (SK Vision's launcher) ---------- */
+  // The ring's buttons, laid out around (0,0); main.js moves the ring to your open hand.
+  function ringHTML() {
+    const list = [...RING.map(appOf), {id: 'more', name: 'More', sys: 'ellipsis', bg: 'linear-gradient(160deg,#5b6275,#2c313d)'}];
+    const R = 152;
+    return list.map((a, i) => {
+      const ang = -Math.PI / 2 + i * Math.PI * 2 / list.length;
+      return ringBtn(a, `left:${(Math.cos(ang) * R).toFixed(1)}px;top:${(Math.sin(ang) * R).toFixed(1)}px;animation-delay:${i * 18}ms`);
+    }).join('') + `<button class="rapp rclose" data-act="ring.close" style="left:0;top:0">✕<span>Close</span></button>`;
   }
-  function toggleHome() {
-    const w = wm.get('home');
-    if (w) wm.close(w); else openHome();
+  acts.app = el => {
+    ctx.hideRing?.(); ctx.toggleMenu?.(false);
+    if (el.dataset.app === 'more') return ctx.toggleMenu?.(true);
+    openApp(el.dataset.app);
+  };
+  acts['ring.close'] = () => ctx.hideRing?.();
+  acts.menu = () => ctx.toggleMenu?.();
+  acts.home = () => ctx.toggleMenu?.();
+  acts['menu.close'] = () => ctx.toggleMenu?.(false);
+
+  // The Menu sheet: every app, then the things SK Vision's menu has.
+  function renderMenu() {
+    const box = $('#menu .mlist'); if (!box) return;
+    const mi = a => a.img ? `<i class="mi" style="background-image:url(icons/apps/${a.img}.png)"></i>`
+      : `<i class="mi" style="background:${a.bg};color:${a.fg || '#fff'}">${a.brand ? `<svg viewBox="0 0 24 24" class="b"><path d="${BRAND[a.brand]}"/></svg>` : I[a.sys]}</i>`;
+    const on = id => !!wm.get(id);
+    box.innerHTML = `
+      <h3>Screens</h3>
+      <div class="row"><button data-act="recenter">Bring all here</button>
+        <button data-act="menu.widget" data-w="info">${on('info') ? 'Hide' : 'Show'} hand controls</button>
+        <button data-act="menu.widget" data-w="clock">${on('clock') ? 'Hide' : 'Show'} clock</button>
+        <button data-act="menu.widget" data-w="weather">${on('weather') ? 'Hide' : 'Show'} weather</button>
+        <button data-act="set.tog" data-k="skel">${S.skel ? 'Hide hands' : 'Show hands'}</button>
+        <button data-act="set.tog" data-k="swapLR">Swap left/right</button>
+        <button data-act="layout.reset">Reset layout</button><button data-act="set.reset">Close all</button><button data-act="beep">Sound test</button></div>
+      <h3>View</h3>
+      <div class="row"><button data-act="set.pick" data-k="vr" data-v="true" class="${S.vr ? 'sel' : ''}">VR box</button>
+        <button data-act="set.pick" data-k="vr" data-v="false" class="${S.vr ? '' : 'sel'}">In hand</button>
+        <button data-act="app" data-app="settings">Settings</button><button data-act="app" data-app="tour">Tutorial</button><button data-act="exit">Exit</button></div>
+      <h3>Type</h3>
+      <div class="row"><button data-act="menu.search">Website or search</button><button data-act="yt.type">Play a YouTube link</button></div>
+      <h3>All apps</h3>
+      <div class="row">${APPS.filter(a => a.id !== 'tour' && a.id !== 'settings').map(a => `<button data-act="app" data-app="${a.id}">${mi(a)}${esc(a.name)}</button>`).join('')}</div>
+      <div class="row"><button data-act="menu.close">Close menu</button></div>`;
   }
-  acts.home = () => toggleHome();
-  acts.app = el => { wm.close(wm.get('home')); openApp(el.dataset.app); };
-  acts['home.search'] = () => {
-    wm.close(wm.get('home'));
-    openKeyboard({ph: 'Website (like amazon.in) or search', onGo: t => { const u = toUrl(t); const y = ytId(u); if (y) return playYT(y); openWeb(u, {id: 'web'}); }});
+  ctx.renderMenu = renderMenu;
+  acts['menu.search'] = () => { ctx.toggleMenu?.(false); openApp('keyboard'); };
+  acts['menu.widget'] = el => {
+    const id = el.dataset.w, w = wm.get(id);
+    if (w) wm.close(w); else openApp(id);
+    renderMenu();
+  };
+  acts.beep = () => {
+    try {
+      const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+      o.frequency.value = 660; g.gain.value = 0.25; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.4);
+      toast('Heard a beep? Then the phone is fine. If not: volume up, silent mode off');
+    } catch { toast('Tap Sound test with your finger'); }
+  };
+  acts.sound = () => {
+    if (!yt.frame) return toast('Play a video first, then tap 🔊');
+    ytCmd('unMute'); ytCmd('setVolume', [100]); yt.muted = false; ytUI();
+    toast('Sound on. Still silent? Tap the video once with your finger');
   };
 
-  /* ---------- top bar (like Waybar) and dock ---------- */
-  let bar, dock;
-  function openBar() {
-    bar = wm.open({id: 'bar', kind: 'ui', cls: 'bar', w: 1060, h: 68, pitch: 0.31, lazy: 0.32, chrome: false, html: `
-      <div class="wsl">${[0, 1, 2, 3].map(n => `<button class="wsb" data-act="ws" data-n="${n}">${n + 1}</button>`).join('')}</div>
-      <span class="spacer"></span><span class="bclock"></span><span class="spacer"></span>
-      <span class="bwx"></span><span class="bbat"></span><span class="bhand">${I.hand}</span>`});
-    const tick = () => {
-      const n = new Date();
-      bar.body.querySelector('.bclock').textContent = n.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}) + '  ' + n.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
-    };
-    tick(); setInterval(tick, 10000);
-    navigator.getBattery?.().then(b => {
-      const s = () => { bar.body.querySelector('.bbat').innerHTML = `${b.charging ? I['battery-charging'] : I.battery}${Math.round(b.level * 100)}%`; };
-      s(); b.addEventListener('levelchange', s); b.addEventListener('chargingchange', s);
-    });
-    setInterval(() => bar.body.querySelector('.bhand').classList.toggle('on', /Hand seen/.test(ctx.handStatus?.() || '')), 500);
-    weatherNow().then(x => { if (x) bar.body.querySelector('.bwx').textContent = `${WXE[x.ico]} ${x.t}°`; });
-  }
-  function openDock() {
-    dock = wm.open({id: 'dock', kind: 'ui', cls: 'dock', w: 200, h: 104, pitch: -0.31, lazy: 0.32, chrome: false, html: ''});
-  }
-  function renderChrome() {
-    if (bar) bar.body.querySelectorAll('.wsb').forEach(b => {
-      const n = +b.dataset.n;
-      b.classList.toggle('sel', n === wm.cur);
-      b.classList.toggle('used', wm.count(n) > 0);
-    });
-    if (!dock) return;
-    const open = [...wm.wins.values()].filter(w => (w.kind === 'tile' || w.kind === 'float' || w.kind === 'widget') && (w.ws < 0 || w.ws === wm.cur));
-    const ic = w => appIcon(appOf(w.app) || {sys: 'app-window', bg: 'linear-gradient(160deg,#6a6f80,#3a3e4a)'}, 'dico');
-    dock.body.innerHTML = `<button class="dbtn" data-act="home" aria-label="Apps">${I['layout-grid']}</button>
-      ${open.length ? '<i class="dsep"></i>' : ''}
-      ${open.map(w => `<button class="dapp ${w === wm.active ? 'sel' : ''}" data-act="dock.win" data-id="${w.id}">${ic(w)}</button>`).join('')}
-      <i class="dsep"></i><button class="dbtn" data-act="recenter" aria-label="Bring windows here">${I['locate-fixed']}</button>`;
-    const width = 30 + (open.length + 2) * 92 + (open.length ? 26 : 0) + 26;
-    if (width !== dock.pw) wm.setSize(dock, width, 104);
-  }
-  let chromeT = 0;
-  wm.onChange = () => { clearTimeout(chromeT); chromeT = setTimeout(renderChrome, 30); };
-  acts.ws = el => setWs(+el.dataset.n);
-  function setWs(n) { wm.setWs(n); renderChrome(); toast(`Workspace ${n + 1}`, 1000); }
-  acts['dock.win'] = el => { const w = wm.get(el.dataset.id); if (w) { wm.focus(w); renderChrome(); } };
-
   function openApp(id) {
-    const a = appOf(id);
+    const a = appOf(id) || (id === 'info' ? {id} : null);
     if (!a) return;
     let w;
-    if (id === 'youtube') w = openYT();
+    if (id === 'info') w = openInfo();
+    else if (id === 'stocks') w = openStocks();
+    else if (id === 'keyboard') return openKeyboard({ph: 'Website (like amazon.in) or search', onGo: t => { const u = toUrl(t); const y = ytId(u); if (y) return playYT(y); openWeb(u, {id: 'web'}); }});
+    else if (id === 'airdraw') return ctx.setMode?.('draw');
+    else if (id === 'youtube') w = openYT();
     else if (id === 'photos') w = openPhotos();
     else if (id === 'music') w = openMusic();
     else if (id === 'browser') w = openWeb(store.get('lastUrl', 'https://en.m.wikipedia.org/wiki/Main_Page'), {id: 'web'});
@@ -153,7 +170,7 @@ export function initApps(ctx) {
       const d = store.get('loc') ? 0.04 : 12;
       w = openWeb(`https://www.openstreetmap.org/export/embed.html?bbox=${l.lon - d * 1.6},${l.lat - d},${l.lon + d * 1.6},${l.lat + d}&layer=mapnik${store.get('loc') ? `&marker=${l.lat},${l.lon}` : ''}`, {id: 'maps', title: 'Maps', noScroll: true, w: a.w});
     } else if (a.url) w = openWeb(a.url, {id: 'app:' + id, title: a.name, noScroll: !!a.fixed, w: a.w});
-    if (w) { w.app = id; renderChrome(); }
+    if (w) w.app = id;
     return w;
   }
 
@@ -161,7 +178,7 @@ export function initApps(ctx) {
   function openWeb(url, o = {}) {
     const fresh = !wm.get(o.id || 'web');
     const w = wm.open({id: o.id || 'web', w: o.w || 1000, h: 720, html: `
-      <div class="tbar">
+      <div class="tbar web">
         <button class="ib" data-act="web.back" aria-label="Back">${I['arrow-left']}</button>
         <button class="ib" data-act="web.reload" aria-label="Reload">${I['rotate-cw']}</button>
         <button class="url" data-act="web.type"><span></span></button>
@@ -268,6 +285,7 @@ export function initApps(ctx) {
     if (tab === 'next' && !yt.last) tab = 'home';
     yt.tab = tab; yt.q = q;
     yt.frame = null; yt.id = null;
+    if (w.abar) w.abar.innerHTML = '';
     const chips = CHIPS.filter(([k]) => k !== 'next' || yt.last)
       .map(([k, n]) => `<button class="chip${tab === k ? ' sel' : ''}" data-act="yt.tab" data-tab="${k}">${n}</button>`).join('');
     w.body.innerHTML = `<div class="pad ythome">
@@ -307,17 +325,11 @@ export function initApps(ctx) {
     const src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&autoplay=1&origin=${encodeURIComponent(location.origin)}`;
     w.body.innerHTML = `
       <div class="ytbox" data-twin data-twin-src="${src}&mute=1&controls=0"><iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-        <button class="ytcatch" data-act="yt.toggle" aria-label="Play or pause"></button></div>
-      <div class="tbar">
-        <button class="ib" data-act="yt.home" aria-label="Videos">${I.list}</button>
-        <span class="spacer"></span>
-        <button class="ib" data-act="yt.back" aria-label="Back 10 seconds">${I.rewind}</button>
-        <button class="ib big ytPlay" data-act="yt.toggle" aria-label="Play or pause">${I.pause}</button>
-        <button class="ib" data-act="yt.fwd" aria-label="Forward 10 seconds">${I['fast-forward']}</button>
-        <button class="ib ytMute" data-act="yt.mute" aria-label="Mute">${I['volume-2']}</button>
-        <span class="spacer"></span>
-        <button data-act="yt.cinema" class="ytCin">${I.clapperboard}Cinema</button>
-      </div>`;
+        <button class="ytcatch" data-act="yt.toggle" aria-label="Play or pause"></button></div>`;
+    // SK Vision's player buttons, in the window's row of pills under the grab bar
+    if (w.abar) w.abar.innerHTML = `<button data-act="yt.home">Videos</button><button data-act="yt.back">−10s</button>
+      <button class="ytPlay" data-act="yt.toggle">Pause</button><button data-act="yt.fwd">+10s</button>
+      <button class="ytMute" data-act="yt.mute">Mute</button><button class="ytCin" data-act="yt.cinema">Cinema</button>`;
     yt.frame = w.body.querySelector('iframe');
     yt.frame.addEventListener('load', () => ytHello(yt.frame), {once: true});
     wm.focus(w);
@@ -329,9 +341,9 @@ export function initApps(ctx) {
   }
   function ytUI() {
     const w = wm.get('yt'); if (!w) return;
-    const p = w.body.querySelector('.ytPlay'); if (p) p.innerHTML = yt.playing ? I.pause : I.play;
-    const m = w.body.querySelector('.ytMute'); if (m) m.innerHTML = yt.muted ? I['volume-x'] : I['volume-2'];
-    w.body.querySelector('.ytCin')?.classList.toggle('sel', yt.cinema);
+    const p = w.el.querySelector('.ytPlay'); if (p) p.textContent = yt.playing ? 'Pause' : 'Play';
+    const m = w.el.querySelector('.ytMute'); if (m) m.textContent = yt.muted ? 'Sound on' : 'Mute';
+    w.el.querySelector('.ytCin')?.classList.toggle('sel', yt.cinema);
   }
   addEventListener('message', e => {
     if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || !yt.frame) return;
@@ -374,10 +386,9 @@ export function initApps(ctx) {
     yt.cinema = on;
     document.body.classList.toggle('cinema', on);
     if (w) {
-      if (on) { if (w.kind === 'tile') wm.toggleFloat(w); w.s = 1; w.d.t = 1.6; w.dirty = true; wm.focus(w); }
-      else if (w.kind === 'float') wm.toggleFloat(w);
+      if (on) { w.cine = {s: w.s, d: w.d.t}; w.s = Math.max(w.s, 1.25); w.d.t = 1.6; w.dirty = true; wm.focus(w); }
+      else if (w.cine) { w.s = w.cine.s; w.d.t = w.cine.d; w.cine = null; w.dirty = true; }
     }
-    for (const c of [bar, dock]) if (c) c.minimised = on;   // nothing in the way of the film
     ytUI();
   }
   acts['yt.cinema'] = () => setCinema(!yt.cinema);
@@ -504,19 +515,66 @@ export function initApps(ctx) {
     if (m && m.duration) m.currentTime = clamp(frac, 0, 1) * m.duration;
   };
 
-  /* ---------- clock widget ---------- */
+  /* ---------- widgets: SK Vision's cards, at its exact sizes (WIDGET scales the whole card) ---------- */
+  const WIDGET = {kind: 'widget', chrome: 'mini', dist: 1.45, scale: 1.5};
   let clockT = 0;
-  function openClock() {
-    const w = wm.open({id: 'clock', kind: 'widget', cls: 'clock', w: 470, h: 230, dist: 1.45,
-      onClose: () => clearInterval(clockT), html: '<div class="pad"><div class="t"></div><div class="d"></div></div>'});
+  function openClock(o = {}) {
+    const w = wm.open({...WIDGET, id: 'clock', cls: 'clockp', w: 300, ...o,
+      onClose: () => clearInterval(clockT), html: '<div class="clk"><b class="t">--:--</b><span class="d"></span></div>'});
     const tick = () => {
       const n = new Date();
-      w.body.querySelector('.t').textContent = n.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
-      w.body.querySelector('.d').textContent = n.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'});
+      w.body.querySelector('.t').textContent = n.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+      w.body.querySelector('.d').textContent = n.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'short'});
     };
     tick(); clearInterval(clockT); clockT = setInterval(tick, 5000);
     return w;
   }
+  function openInfo(o = {}) {
+    return wm.open({...WIDGET, id: 'info', cls: 'infop', w: 372, ...o, html: `<div class="info">
+      <h2>Hand controls</h2>
+      <p><b>Point</b> your index finger at a button and hold still to click</p>
+      <p><b>Pinch</b> thumb + index also clicks</p>
+      <p><b>Pinch + hold</b> on a screen to move it. Pinch twice to bring it in front</p>
+      <p><b>Both hands pinching</b>, pull apart to resize</p>
+      <p><b>Open palm, hold still</b> for your apps. A fist closes them</p></div>`});
+  }
+
+  /* ---------- stocks (TradingView's free embeds) ---------- */
+  const SYMS = [['Apple', 'NASDAQ:AAPL'], ['Nvidia', 'NASDAQ:NVDA'], ['Tesla', 'NASDAQ:TSLA'], ['Bitcoin', 'BITSTAMP:BTCUSD'], ['Ethereum', 'BITSTAMP:ETHUSD'],
+    ['USD/INR', 'FX_IDC:USDINR'], ['Gold', 'TVC:GOLD'], ['Crude oil', 'TVC:USOIL']];
+  const INDIA = [['NIFTY 50', 'NSE:NIFTY'], ['Bank Nifty', 'NSE:BANKNIFTY'], ['Reliance', 'NSE:RELIANCE'], ['TCS', 'NSE:TCS'], ['HDFC Bank', 'NSE:HDFCBANK']];
+  function openStocks(o = {}) {
+    const fresh = !wm.get('stocks');
+    const w = wm.open({id: 'stocks', w: 1000, h: 0, ...o, html: `
+      <div class="tbar web"><b class="stTitle" style="font-size:30px;margin-right:auto;padding-left:6px">Markets</b>
+        <button data-act="st.overview">Market overview</button></div>
+      <div class="wbox stbox" data-twin style="height:560px;border-radius:18px;overflow:hidden;position:relative"><iframe class="stf" style="width:100%;height:100%;border:0;display:block"
+        referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+      <div class="links">${SYMS.map(([n, s]) => `<button data-act="st.sym" data-s="${s}" data-n="${n}">${n}</button>`).join('')}</div>
+      <div class="links"><p class="sub">Indian stocks (NSE/BSE) can't be shown inside other apps. Tap one with your finger to open it in TradingView:</p>
+        ${INDIA.map(([n, s]) => `<button data-act="ext" data-u="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(s)}">${n} ↗</button>`).join('')}</div>`});
+    w.app = 'stocks';
+    if (fresh) { if (o.sym) stockChart(w, o.sym, o.name); else stockOverview(w); }
+    return w;
+  }
+  function stockChart(w, sym, name) {
+    w.body.querySelector('.stTitle').textContent = name || sym;
+    w.st = {sym, name};
+    w.body.querySelector('.stf').src = 'https://s.tradingview.com/widgetembed/?symbol=' + encodeURIComponent(sym) + '&interval=D&theme=dark&style=1&locale=in&hidesidetoolbar=1&symboledit=1&saveimage=0&withdateranges=1';
+  }
+  function stockOverview(w) {
+    w.body.querySelector('.stTitle').textContent = 'Markets';
+    w.st = null;
+    const cfg = {colorTheme: 'dark', dateRange: '1D', showChart: true, locale: 'en', isTransparent: false, width: '100%', height: '100%',
+      tabs: [{title: 'US', symbols: [{s: 'NASDAQ:AAPL', d: 'Apple'}, {s: 'NASDAQ:NVDA', d: 'Nvidia'}, {s: 'NASDAQ:MSFT', d: 'Microsoft'}, {s: 'NASDAQ:TSLA', d: 'Tesla'}]},
+        {title: 'Crypto', symbols: [{s: 'BITSTAMP:BTCUSD', d: 'Bitcoin'}, {s: 'BITSTAMP:ETHUSD', d: 'Ethereum'}]},
+        {title: 'Forex & gold', symbols: [{s: 'FX_IDC:USDINR', d: 'USD/INR'}, {s: 'FX:EURUSD', d: 'EUR/USD'}, {s: 'TVC:GOLD', d: 'Gold'}, {s: 'TVC:USOIL', d: 'Crude oil'}]}]};
+    w.body.querySelector('.stf').src = 'https://s.tradingview.com/embed-widget/market-overview/?locale=en#' + encodeURIComponent(JSON.stringify(cfg));
+  }
+  acts['st.sym'] = el => stockChart(winOf(el), el.dataset.s, el.dataset.n);
+  acts['st.overview'] = el => stockOverview(winOf(el));
+  // Leaves VisionBox for another site: needs a real tap (browsers only open new tabs from one).
+  acts.ext = gesture((el) => { if (!window.open(el.dataset.u, '_blank')) toast('Tap it with your finger to open it'); });
 
   /* ---------- weather ---------- */
   function getLoc() {
@@ -537,36 +595,38 @@ export function initApps(ctx) {
     const loc = await getLoc();
     if (!loc) return null;
     const [wx, place] = await Promise.all([
-      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=4&timezone=auto`).then(r => r.json()),
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto`).then(r => r.json()),
       fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${loc.lat}&longitude=${loc.lon}&localityLanguage=en`).then(r => r.json()).catch(() => ({})),
     ]);
     wxCache = {wx, place, at: Date.now()};
     return wxCache;
   }
-  async function weatherNow() {
-    try { const d = await weatherData(); if (!d) return null; const c = d.wx.current; return {t: Math.round(c.temperature_2m), ico: (WX[c.weather_code] || ['cloud'])[0]}; }
-    catch { return null; }
-  }
-  function openWeather() {
+  let wxT = 0;
+  function openWeather(o = {}) {
     const fresh = !wm.get('weather');
-    const w = wm.open({id: 'weather', kind: 'widget', cls: 'weather', w: 560, h: 290, dist: 1.45, html: '<div class="pad"><div class="sub">Loading weather…</div></div>'});
-    if (fresh) fillWeather(w);
+    const w = wm.open({...WIDGET, id: 'weather', cls: 'wxp', w: 352, ...o, onClose: () => clearInterval(wxT), html: `<div class="wx">
+      <div class="wxTop"><b class="wxT">--°</b><span class="wxI">⛅</span></div>
+      <div class="wxC">Getting weather…</div><div class="wxL"></div><div class="hrs"></div></div>`});
+    if (fresh) { fillWeather(w); clearInterval(wxT); wxT = setInterval(() => { wxCache = null; fillWeather(w); }, 15 * 60e3); }
     return w;
   }
   async function fillWeather(w) {
+    const q = s => w.body.querySelector(s);
     try {
       const data = await weatherData();
-      if (!data) { w.body.innerHTML = '<div class="pad"><h2>Weather</h2><p class="sub">Allow location to see the weather.</p></div>'; return; }
-      const {wx, place} = data;
-      const c = wx.current, d = wx.daily, [ico, txt] = WX[c.weather_code] || ['cloud', ''];
-      const day = i => new Date(d.time[i] + 'T12:00').toLocaleDateString([], {weekday: 'short'});
-      w.body.innerHTML = `<div class="pad">
-        <div class="sub">${esc(place.city || place.locality || 'Your location')} · ${txt}</div>
-        <div class="now"><span class="em">${WXE[ico]}</span><span class="tmp">${Math.round(c.temperature_2m)}°</span>
-          <span class="sub">H ${Math.round(d.temperature_2m_max[0])}°<br>L ${Math.round(d.temperature_2m_min[0])}°</span></div>
-        <div class="days">${[1, 2, 3].map(i => `<span>${day(i)} ${WXE[(WX[d.weather_code[i]] || ['cloud'])[0]]} ${Math.round(d.temperature_2m_max[i])}°</span>`).join('')}</div>
-      </div>`;
-    } catch { w.body.innerHTML = '<div class="pad"><h2>Weather</h2><p class="sub">Couldn\'t load the weather. Check your internet.</p></div>'; }
+      if (!data) { q('.wxC').textContent = 'Allow location to see the weather'; return; }
+      const {wx, place} = data, c = wx.current, d = wx.daily;
+      const ico = code => WXE[(WX[code] || ['cloud'])[0]], txt = (WX[c.weather_code] || ['', 'Cloudy'])[1];
+      q('.wxT').textContent = Math.round(c.temperature_2m) + '°';
+      q('.wxI').textContent = ico(c.weather_code);
+      q('.wxC').textContent = `${txt} · H ${Math.round(d.temperature_2m_max[0])}° L ${Math.round(d.temperature_2m_min[0])}°`;
+      q('.wxL').textContent = `${place.city || place.locality || 'Your location'} · Humidity ${c.relative_humidity_2m}% · Wind ${Math.round(c.wind_speed_10m)} km/h`;
+      const i0 = Math.max(0, wx.hourly.time.findIndex(t => t >= c.time.slice(0, 13)));
+      q('.hrs').innerHTML = [1, 2, 3, 4, 5].map(k => {
+        const i = i0 + k, t = wx.hourly.time[i]; if (!t) return '';
+        return `<div>${t.slice(11, 13)}h<i>${ico(wx.hourly.weather_code[i])}</i>${Math.round(wx.hourly.temperature_2m[i])}°</div>`;
+      }).join('');
+    } catch { q('.wxC').textContent = 'Weather unavailable right now'; }
   }
 
   /* ---------- keyboard ---------- */
@@ -621,7 +681,6 @@ export function initApps(ctx) {
       <div data-scroll><div class="slist">
       <h3>View</h3>
       ${seg('vr', 'Mode', [[true, 'VR box'], [false, 'In hand']])}
-      ${seg('theme', 'Style', [['vision', 'Vision'], ['hypr', 'Hyprland']])}
       ${num('world', 'World size (VR box)', Math.round(S.world * 100) + '%')}
       ${num('ipd', 'Eye distance', Math.round(S.ipd * 1000) / 10 + '%')}
       ${num('fov', 'Camera angle', S.fov + '°')}
@@ -631,19 +690,23 @@ export function initApps(ctx) {
       <h3>Hands</h3>
       ${tog('hands', 'Hand tracking')}
       ${seg('aim', 'Point with', [['ray', 'Fingertip'], ['look', 'Look + pinch']])}
-      ${seg('handLook', 'Your hand over windows', [['ghost', 'See-through'], ['solid', 'Solid'], ['off', 'Hidden']])}
+      ${tog('skel', 'Show hands')}
+      ${tog('swapLR', 'Swap left / right hand labels')}
       ${tog('dwellGaze', 'No hand: look at a button to click')}
       <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>
       <h3>Windows</h3>
-      <div class="row"><button data-act="recenter">${I['locate-fixed']}Bring windows here</button><button data-act="set.reset">${I.x}Close all</button><button data-act="exit">${I.power}Exit</button></div>
-      <div class="row"><button data-act="app" data-app="tour">${I['graduation-cap']}Tutorial</button></div>
+      <div class="row"><button data-act="recenter">Bring all here</button><button data-act="layout.reset">Reset layout</button><button data-act="set.reset">Close all</button><button data-act="exit">Exit</button></div>
+      <div class="row"><button data-act="app" data-app="tour">Tutorial</button></div>
       </div></div></div>`;
   }
-  acts['set.tog'] = el => { const k = el.dataset.k; S[k] = !S[k]; saveS(); ctx.apply(k); renderSettings(); };
+  acts['set.tog'] = el => {
+    const k = el.dataset.k; S[k] = !S[k]; saveS(); ctx.apply(k); renderSettings(); renderMenu();
+    if (k === 'swapLR') toast('Swapped. Your hands are now labelled the other way');
+  };
   acts['set.pick'] = el => {
     const k = el.dataset.k, v = el.dataset.v;
     S[k] = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v;
-    saveS(); ctx.apply(k); renderSettings();
+    saveS(); ctx.apply(k); renderSettings(); renderMenu();
   };
   acts['set.num'] = el => {
     const k = el.dataset.k, d = +el.dataset.d;
@@ -652,15 +715,74 @@ export function initApps(ctx) {
     if (k === 'world') S.world = clamp(Math.round((S.world + d * 0.05) * 100) / 100, 0.35, 1);
     saveS(); ctx.apply(k); renderSettings();
   };
-  acts['set.reset'] = () => { for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w); };
-  acts.recenter = () => { wm.recenter(); toast('Windows moved in front of you', 1400); };
+  acts['set.reset'] = () => { for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w); renderMenu(); };
+  acts.recenter = () => { wm.recenter(); toast('Moved everything in front of you', 1400); };
+  acts['layout.reset'] = () => {
+    store.set('layout', null);
+    for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w);
+    home.yaw = wm.yaw; defaultLayout(); renderMenu();
+    toast('Layout reset');
+  };
+
+  /* ---------- remember the layout (like SK Vision): which screens are open and where, saved on this phone ---------- */
+  const home = {yaw: 0};   // "straight ahead" when the app started; positions are kept relative to it
+  const KEYS = {yt: 'youtube', web: 'browser', maps: 'maps', stocks: 'stocks', photos: 'photos', music: 'music', settings: 'settings',
+    clock: 'clock', weather: 'weather', info: 'info'};
+  const keyOf = w => KEYS[w.id] || (w.id?.startsWith('app:') ? w.id.slice(4) : null);
+  function saveLayout() {
+    if (!wm.wins.size) return;
+    const L = [];
+    for (const w of wm.wins.values()) {
+      const k = keyOf(w); if (!k || w.closing || w.kind === 'ui') continue;
+      const e = {k, y: +angDiff(w.y.t, home.yaw).toFixed(3), p: +w.p.t.toFixed(3)};
+      if (w.sticky) { e.f = 1; e.oy = +w.oy.toFixed(3); e.op = +w.op.toFixed(3); }
+      if (w.kind === 'widget' && w.s !== WIDGET.scale) e.s = +w.s.toFixed(3);
+      if (w.id === 'yt' && yt.id) e.v = yt.id;
+      if (w.id === 'web') e.u = w.hist?.[w.hist.length - 1];
+      if (w.id === 'stocks' && w.st) e.sym = w.st;
+      L.push(e);
+    }
+    store.set('layout', L);
+  }
+  addEventListener('pagehide', saveLayout);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveLayout(); });
+  setInterval(saveLayout, 3000);
+
+  function placeAt(w, e) {
+    if (!w) return;
+    if (e.f && !w.sticky) wm.toggleFollow(w);
+    if (w.sticky) { w.oy = e.oy ?? 0; w.op = e.op ?? 0; w.fy = wm.yaw + w.oy; w.fp = wm.pitch + w.op; }
+    else { w.fy = home.yaw + e.y; w.fp = e.p; }
+    if (e.s) { w.s = e.s; w.dirty = true; }
+    w.y.snap(w.fy); w.p.snap(w.fp);
+  }
+  function restoreLayout() {
+    const L = store.get('layout');
+    if (!Array.isArray(L) || !L.length) return false;
+    for (const e of L) {
+      let w = null;
+      if (e.k === 'youtube') { if (e.v) { playYT(e.v); w = wm.get('yt'); } else w = openYT(); }
+      else if (e.k === 'browser') w = openWeb(e.u || store.get('lastUrl', 'https://en.m.wikipedia.org/wiki/Main_Page'), {id: 'web'});
+      else if (e.k === 'stocks') w = openStocks(e.sym ? {sym: e.sym.sym, name: e.sym.name} : {});
+      else w = openApp(e.k);
+      placeAt(w, e);
+    }
+    return true;
+  }
+  // First time: SK Vision's arrangement. YouTube in front, hand controls and the clock to the left, weather to the right.
+  function defaultLayout() {
+    openYT();
+    openInfo({yaw: 0.66, pitch: 0.16});
+    openClock({yaw: 0.66, pitch: -0.2});
+    openWeather({yaw: -0.64, pitch: -0.02});
+    wm.focus(wm.get('yt'));
+  }
 
   /* ---------- shared links (Android share sheet → VisionBox) ---------- */
   function openShared(p) {
     const raw = p.get('url') || p.get('text') || p.get('title');
     const url = firstUrl(raw) || firstUrl(p.get('text'));
     if (!url) return false;
-    wm.close(wm.get('home'));
     const id = ytId(url);
     if (id) { playYT(id); return true; }
     const sp = url.match(/open\.spotify\.com\/(track|album|playlist|episode|show|artist)\/(\w+)/);
@@ -669,23 +791,17 @@ export function initApps(ctx) {
     return true;
   }
 
+  // Returns true when a saved layout came back.
   function openDefaults() {
-    openBar();
-    openDock();
-    placeChrome(S.vr);
-    openHome();
-    renderChrome();
+    home.yaw = wm.yaw;
+    const back = restoreLayout();
+    if (!back) defaultLayout();
+    renderMenu();
+    return back;
   }
 
-  // Hand-held, the view is shorter: bring the bar and dock closer to the middle.
-  function placeChrome(vr) {
-    const p = vr ? 0.43 : 0.3;   // clear of the (big) app windows: the bar above them, the dock below
-    if (bar) { bar.op = p; bar.chasing = true; }
-    if (dock) { dock.op = -p; dock.chasing = true; }
-  }
+  const tourOpen = initTour(ctx, acts);
+  function openTour() { const w = tourOpen(); w.app = 'tour'; return w; }
 
-  const tourOpen = initTour(ctx, acts, openHome);
-  function openTour() { const w = tourOpen(); w.app = 'tour'; renderChrome(); return w; }
-
-  return {acts, openDefaults, openShared, openApp, toggleHome, openKeyboard, playYT, setWs, placeChrome, openTour};
+  return {acts, openDefaults, openShared, openApp, openKeyboard, playYT, openTour, ringHTML, renderMenu, saveLayout};
 }

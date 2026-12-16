@@ -1,8 +1,9 @@
 # VisionBox
 
 Mixed reality for an Android phone and a cheap VR box (the kind with two lenses).
-You see the real room through the phone's camera. App windows float in it, tiled around you like a
-Hyprland desktop, and you control them by looking and pinching, like Apple Vision Pro.
+You see the real room through the phone's camera. Glass app screens float in it and you control them with your
+hands. The look and controls follow [SK Vision](https://github.com/Sudhakaran7/SK-Vision): dark glass screens with
+a cyan glow, a see-through hand with a white skeleton, a ring cursor, and your apps in a ring around your open palm.
 
 **Open it on your phone:** https://kashyap-devansh.github.io/vision-box/
 
@@ -17,8 +18,24 @@ Hyprland desktop, and you control them by looking and pinching, like Apple Visio
 1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Fingertip cursor** (default) or **Look + pinch**.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
-4. The first time, a **tutorial** walks you through everything and checks each step works. It's in your apps
-   (and on the start screen) any time.
+4. The first time you get SK Vision's layout: **YouTube** in front, **Hand controls** and the **clock** on your
+   left, **weather** on your right. After that, VisionBox **remembers your layout** (which screens are open and
+   where) and puts it back: "Welcome back. Layout restored."
+5. **Start with tutorial** on the start screen walks you through everything and checks each step works.
+
+### Hand controls
+
+- **Point** your index finger at a button and **hold still** to click (a cyan ring fills up first).
+- **Pinch** thumb + index also clicks.
+- **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
+- **Both hands pinching**, pull apart to resize.
+- **Open palm, hold still** (either hand): your apps pop out in a **ring around your hand**. Point at one and hold,
+  or pinch it. A **fist** closes the ring (and the menu).
+- **Menu** (bottom right): every app, typing a website or a YouTube link, bring all screens here, show/hide the
+  hand controls, clock and weather, show/hide hands, swap left/right, reset layout, sound test, VR box / in hand,
+  settings, tutorial.
+- **📸** (bottom left) takes a snapshot of the room with your screens, drawings and hand. **🔊** turns YouTube's sound on.
+- The **chip** at the top left shows whether your hands are seen (L / R), the tracking rate, and whether motion is on.
 
 ### Fingertip cursor (default)
 
@@ -27,34 +44,35 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 - **Point** (index finger out, other fingers curled): the cursor is on the tip of your index finger.
 - **Otherwise** it sits between your thumb and index tips, right where a pinch closes.
 - **Click** by pinching, or by **pointing and holding still** on a button (a ring fills up, then it clicks).
-- It fills in as your fingers come together, shrinks to a solid dot when you pinch, and grows when it's on
-  something you can press. It's drawn on top of your hand and always stays on screen.
+- It looks like SK Vision's: a white ring that turns cyan on something you can press, gets smaller when you
+  point and becomes a solid cyan dot when you pinch, with a line from your wrist when you're not pointing.
 - No calibration needed. **Laptop webcam or selfie camera:** the picture is a mirror, so the cursor moves the way
   you see your hand move.
 - Idea taken from [SK Vision](https://github.com/Sudhakaran7/SK-Vision): a direct fingertip cursor with light,
   quick smoothing feels much more natural with a phone camera than a cursor that moves further than your hand.
 
-### Windows
+### Screens
 
-- New windows **tile** in a row around you and open where you're pointing. The others slide aside.
-- **Grab a window anywhere** (from SK Vision): pinch on it and hold still for a moment, or pinch and move.
-  On a web page, pinch and move up/down still scrolls it; hold still or move sideways to grab the window.
-- **Pinch twice** on a window to bring it right in front of you; pinch twice again to send it back.
-- The window you point at gets a soft blue outline, and a bright one while you hold or resize it.
-- Each app **remembers its size, distance and Following/Stays mode** for next time.
-- **Drag a window off the row** and it floats. **Drop it back on the row** and it tiles there.
-- Under each window: **×** close, **− / +** narrower / wider, **bar** to move, **float / tile**, and a
-  **Stays here / Following you** button:
-  - **Stays here**: move the window anywhere and it stays in that spot in the room.
+- Each screen is a **dark glass panel**: the app, a **grab bar** under it, and a row of pill buttons:
+  **Closer**, **Further**, **Stays here / Following you**, **Close**. Round **− / +** buttons above the top right
+  corner make it smaller or bigger.
+  - **Stays here**: move the screen anywhere and it stays in that spot in the room.
   - **Following you**: it moves with your head and keeps its place in your view.
-- **Closer / Further** (under each window): move that window nearer or further away.
-- **Resize with two hands**, like Vision Pro: point the cursor at a window, **pinch with both hands**, and pull them
-  apart to make it bigger or push them together to make it smaller (40% to 260%). Let go to keep the size. Both
-  of your hands are shown over the windows.
-- **Top bar** (look up): workspaces **1–4**, time, weather, battery, and a hand icon that turns green when your hand is seen.
-- **Dock** (look down): apps, your open windows, and **bring windows here**.
-- **Styles** (Settings): **Vision** (glass, round, the default) or **Hyprland** (dark tiles, gradient border on the active window).
-- **Cinema** in YouTube: the video fills your view and the room goes dark.
+- New screens open **in front of you**, where you're looking.
+- **Grab a screen anywhere**: pinch on it and hold still for a moment, or pinch and move. On a web page, pinch and
+  move up/down still scrolls it; hold still or move sideways to grab the screen.
+- The screen you point at gets a **soft cyan outline**, and a bright one while you hold or resize it.
+- Each app remembers its size, distance and Following/Stays mode.
+- **Resize with two hands**: point at a screen, pinch with both hands, and pull them apart or push them together
+  (40% to 260%).
+- **Widgets** like SK Vision's: **Hand controls**, a **clock** and **weather** with the next five hours.
+- **YouTube's buttons** sit in its pill row: Videos, −10s, Play/Pause, +10s, Sound on, Cinema. **Cinema** makes the
+  video bigger and darkens the room.
+- **Air draw** (in your apps): pinch and move to draw glowing lines in the air (hand closer = nearer), or pinch on
+  a screen to draw on it (the drawing moves with the screen). The bar at the top: colours, Free / Line, Undo,
+  Clear, Done.
+- **Stocks**: TradingView charts (market overview, Apple, Nvidia, Tesla, Bitcoin, Ethereum, USD/INR, gold, oil).
+  Indian stocks can't be shown inside other apps, so they open in TradingView with a tap.
 
 **YouTube:** looks and works like YouTube: a **search bar** (opens the keyboard), topic buttons (Music, Gaming,
 News, Cricket, Comedy), a **home feed** of trending videos with thumbnails, titles, channels, views and length,
@@ -70,8 +88,8 @@ official embedded player. If every Piped server is down, the screen says so, and
 ## Apps inside
 
 YouTube, Spotify, Browser, Photos & Videos (from your phone), Music (from your phone), Wikipedia, Maps,
-Weather, Clock, Cricinfo, Amazon, Flipkart, NDTV News, IMDb, Free Movies (Internet Archive), Desmos,
-Excalidraw, Photopea, Settings. Each one has its real logo.
+Weather, Clock, Stocks, Keyboard, Air draw, Cricinfo, Amazon, Flipkart, NDTV News, IMDb, Free Movies (Internet
+Archive), Desmos, Excalidraw, Photopea, Settings, Tutorial. Each one has its real logo.
 
 Websites can only appear inside VisionBox if they allow it. Instagram, WhatsApp, Netflix, Hotstar,
 Google search, Reddit and X block it, so they can't be added. Normal Android apps can't run inside a web app.
@@ -81,7 +99,7 @@ Google search, Reddit and X block it, so they can't be added. Normal Android app
 Tested in Chromium on a computer with a fake camera:
 
 - Both eyes show the same picture, including YouTube and websites
-- Opening apps, tiling, floating and re-tiling windows, workspaces, the dock
+- Opening apps, moving, resizing and closing windows
 - The whole tutorial, start to finish, with a simulated hand aiming the hand ray at the real buttons: pinch, three targets, scrolling, moving a window, opening apps (simulated because the fake camera has no real hand)
 - Hand tracking runs in a background thread: with it running, the 3D view stayed at a steady 60 fps
 - Hand-held mode in portrait and landscape
@@ -96,15 +114,17 @@ Tested in Chromium on a computer with a fake camera:
 | Windows slide when you turn your head | Settings → **Camera angle** |
 | Pinch doesn't click | Run the tutorial: it tells you whether the camera sees your hand and whether pinches register. Good light helps most. Settings → **Status** shows the tracking rate |
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
-| Your hand hides the windows | Settings → **Your hand over windows**: *See-through* (default) or *Hidden* |
+| The hand drawing is in the way | Menu → **Hide hands** |
+| The L / R badge is on the wrong hand | Menu → **Swap left/right** |
+| You want the first layout back | Menu → **Reset layout** |
 | The app feels slow | 720p camera and no frosted glass are now the default. Close windows you're not using: each website is loaded twice in a VR box (once per eye) |
 | The cursor jumps around | More light, keep your whole hand in view, and hold the phone steady |
 | An app shows a blank or "Access denied" page | That site refuses to be shown inside other apps. Nothing VisionBox can change |
 
 ## Known limits
 
-- **YouTube in the right eye:** the mirror trick can't copy YouTube or websites, so the right eye gets its own copy. That YouTube copy is muted and re-synced to the left one every 1.5 seconds, but it can still be slightly out of time. Two players also use more battery and data. The copies are drawn above the right eye, so holes are cut in them wherever a nearer window (or the dock,
-launcher, keyboard, window buttons) sits in front, worked out in 3D (`holes` in `js/twins.js`). Before this, things
+- **YouTube in the right eye:** the mirror trick can't copy YouTube or websites, so the right eye gets its own copy. That YouTube copy is muted and re-synced to the left one every 1.5 seconds, but it can still be slightly out of time. Two players also use more battery and data. The copies are drawn above the right eye, so holes are cut in them wherever a nearer screen, its − / + buttons, or the on-screen controls (app ring, menu,
+buttons) sit in front, worked out in 3D (`holes` in `js/twins.js`). Before this, things
 in front of a web page showed in the left eye only, and the eyes disagreed, which looks like flicker in VR.
 - **No lens correction:** the curve of the VR box lenses isn't corrected, so the edges of the view may look a bit bent.
 - **Flat view:** one phone camera means no real depth. Use it sitting down, not walking around.
@@ -115,7 +135,8 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 
 - **Two eyes from one page:** the left eye is the real page. A CSS double reflection (`-webkit-box-reflect`) copies it to the right eye for free.
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
-- **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` is the tiling window manager: a row of tiles per workspace, floating windows, and spring animations for every move, resize and fade.
+- **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` places each screen on a sphere around your head, with spring animations for every move, resize and fade.
+- **On-screen controls** (chip, menu, app ring, pen bar, 📸 🔊) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
 - **Fingertip cursor** (`castRay` in `js/main.js`): index tip when pointing (index out, others curled, checked
   two frames in a row), otherwise the thumb–index midpoint. Smoothed 55% of the way each hand frame (40% while
@@ -134,9 +155,11 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 - **Two hands:** MediaPipe tracks up to two. The cursor hand stays the same hand from frame to frame (the one
   nearest where it was). When both pinch, the distance between the two pinch points scales the window
   (`twoHands` in `js/main.js`, `scaleTo` in `js/wm.js`).
-- **Cursor drawing:** a small SVG moved with a CSS `translate3d`, so the compositor moves it without a repaint.
+- **Hands, cursor and drawings** are drawn on one canvas on top of everything, every frame, once per eye (`drawHud` in `js/main.js`). Air drawings are 3D points (on a screen, in that screen's own coordinates) projected every frame.
+- **Palm ring:** an open palm (all four fingers out, thumb away from the index) that stays within a third of a palm's size for 0.45 s shows the ring; it follows your palm while it's open and stays 2.5 s after, so you can point at it (`palmRing`).
+- **Layout:** saved every 3 seconds and when you leave, relative to where you faced when the app started (`saveLayout` in `js/apps.js`).
 - **Tutorial:** `js/tour.js`.
-- **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. Your real hand is cut out of the camera image and drawn over the windows. No skeleton lines.
+- **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. The L / R badge comes from MediaPipe's handedness (right as-is on the back camera, swapped for a selfie camera).
 - **App:** a PWA with offline cache (`sw.js`) and Android share target (`manifest.webmanifest`).
 
 ### Why not Python?
@@ -168,4 +191,4 @@ python3 -m http.server 8000      # then open http://localhost:8000/
 ```
 
 The camera needs `localhost` or `https`. Add `?test=1&nohands` to skip the start screen on a desktop
-(arrow keys or right-drag to look around, keys 1–4 switch workspaces, A opens apps).
+(arrow keys or right-drag to look around, A or Esc opens the menu).

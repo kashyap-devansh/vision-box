@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import {CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
 import {h, clamp, store} from './util.js';
-import {I} from './icons.js';
 
 /* A tiling window manager in the room, in the spirit of Hyprland.
    Every window sits on a sphere around your head (yaw, pitch, distance).
@@ -58,29 +57,28 @@ export class WM {
   /* o: {id, kind, w, h, html, cls, chrome, yaw, pitch, dist, scale, lazy, onClose} */
   open(o) {
     if (o.id && this.wins.has(o.id)) { const w = this.wins.get(o.id); this.focus(w); return w; }
-    const kind = o.kind || 'tile';
+    // Like SK Vision, windows float where you look (no tiling row). 'tile' still works if asked for.
+    const kind = o.kind || 'float';
     const id = o.id || 'w' + (++this.seq);
-    const chrome = o.chrome === false ? '' : `<div class="chrome">
-        <button class="cbtn" data-act="win.close" aria-label="Close">${I.x}</button>
-        <button class="cbtn" data-act="win.smaller" aria-label="Smaller">${I.minus}</button>
-        <div class="grab" data-grab aria-label="Move"></div>
-        <button class="cbtn" data-act="win.bigger" aria-label="Bigger">${I.plus}</button>
-        <button class="cbtn pill" data-act="win.closer" aria-label="Closer">${I['arrow-down-to-dot']}<span>Closer</span></button>
-        <button class="cbtn pill" data-act="win.further" aria-label="Further">${I['arrow-up-from-dot']}<span>Further</span></button>
-        <button class="cbtn mode" data-act="win.float" aria-label="Float or tile"></button>
-        <button class="cbtn follow pill" data-act="win.follow" aria-label="Stay here or follow me"></button>
-      </div>`;
+    // SK Vision's window: a dark glass frame holding the screen, a grab pill under it and a row of pill buttons,
+    // with round − / + buttons above the top right corner. Small widgets get only the − / +.
+    const pctl = `<div class="pctl"><button data-act="win.smaller" aria-label="Smaller">−</button><button data-act="win.bigger" aria-label="Bigger">+</button></div>`;
+    const mini = o.chrome === 'mini', framed = o.chrome !== false;
+    const foot = framed && !mini ? `<div class="grab" data-grab aria-label="Move"></div>
+      <div class="wbar"><span class="abar"></span><button data-act="win.closer">Closer</button><button data-act="win.further">Further</button>
+        <button class="follow" data-act="win.follow"></button><button data-act="win.close">Close</button></div>` : '';
     let pw = o.w, ph = o.h, wi = 2;
     // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).
     const pr = (kind === 'tile' || kind === 'float') && o.id ? store.get('winPrefs', {})[o.id] : null;
     if (kind === 'tile') { wi = pr?.wi ?? nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
-    const el = h(`<div class="win k-${kind} ${o.cls || ''}"><div class="panel" style="width:${pw}px;height:${ph}px">${o.html || ''}</div>${chrome}</div>`);
+    const el = h(`<div class="win k-${kind} ${framed ? 'framed' : ''} ${mini ? 'compact' : ''} ${o.cls || ''}">${framed ? pctl : ''}<div class="panel" style="width:${pw}px;${ph ? `height:${ph}px` : ''}">${o.html || ''}</div>${foot}</div>`);
     const obj = new CSS3DObject(el);
     const dist = o.dist || D;
-    const w = {id, el, body: el.firstElementChild, obj, kind, wi, pw, ph, s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
+    const w = {id, el, body: el.querySelector('.panel'), abar: el.querySelector('.abar'), obj, kind, wi, pw, ph, s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
       sticky: !!o.follow || kind === 'ui', lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
       y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.86), o: new Spring(0)};
     el.__win = w;
+    this.raise(w);
     this.scene.add(obj);
     this.wins.set(id, w);
 
@@ -120,6 +118,7 @@ export class WM {
       return false;
     }
     w.prev = {tile: w.kind === 'tile', fy: w.y.t, fp: w.p.t, dk: w.dk || 1};
+    this.raise(w);
     if (w.kind === 'tile') { this.removeTile(w); w.kind = 'float'; }
     w.sticky = false;
     w.fy = this.yaw; w.fp = clamp(this.pitch, -0.4, 0.4);
@@ -257,7 +256,7 @@ export class WM {
      sorting by distance is enough. */
   sortZ() {
     const dd = w => w.d.v * (w.dkv || 1) * (isMain(w) ? MAIN_FAR : 1);
-    const all = [...this.wins.values(), ...this.dying].sort((a, b) => dd(b) - dd(a) || (a === this.active) - (b === this.active));
+    const all = [...this.wins.values(), ...this.dying].sort((a, b) => dd(b) - dd(a) || (a.z || 0) - (b.z || 0));
     all.forEach((w, i) => { const z = String(i + 1); if (w.el.style.zIndex !== z) w.el.style.zIndex = z; });
     this.zDirty = false;
   }
@@ -274,8 +273,12 @@ export class WM {
     if (w.el.style.opacity !== os) w.el.style.opacity = os;
   }
 
+  // On top of windows at the same distance: the one you opened, grabbed or brought forward last.
+  raise(w) { w.z = this.zseq = (this.zseq || 0) + 1; this.zDirty = true; }
+
   /* ---------- user actions ---------- */
   beginDrag(w, p, ray) {
+    this.raise(w);
     const r0 = ray(p.x, p.y);
     const dy = angDiff(w.y.v, r0.yaw), dp = w.p.v - r0.pitch;
     const wasTile = w.kind === 'tile';
@@ -284,29 +287,24 @@ export class WM {
     w.dragging = true;
     w.el.classList.add('dragging');
     const d0 = w.d.t; w.d.t = d0 - 0.1;   // lift it toward you while you hold it
-    let yaw = w.fy, pitch = w.fp;
     return {
       move: p => {
         const r = ray(p.x, p.y);
-        yaw = r.yaw + dy; pitch = clamp(r.pitch + dp, -1.3, 1.3);
+        const yaw = r.yaw + dy, pitch = clamp(r.pitch + dp, -1.3, 1.3);
         if (w.sticky) { w.oy = angDiff(yaw, this.yaw); w.op = pitch - this.pitch; }
         w.fy = yaw; w.fp = pitch;
-        w.el.classList.toggle('snap', this.canTile(w, pitch));
       },
       end: () => {
         w.dragging = false;
-        w.el.classList.remove('dragging', 'snap');
+        w.el.classList.remove('dragging');
         w.d.t = d0;
-        // Dropped on the row: tile it there. Anywhere else: it floats.
-        if (this.canTile(w, pitch)) { w.sticky = false; this.insertTile(w, yaw); }
-        else if (w.kind === 'float' && wasTile) { w.wi = nearestWidth(w.pw); }
+        if (w.kind === 'float' && wasTile) { w.wi = nearestWidth(w.pw); }
         this.updButtons(w);
         this.onChange?.();
         return w.kind;
       },
     };
   }
-  canTile(w, pitch) { return (w.kind === 'float' || w.kind === 'tile') && Math.abs(pitch - this.ws[this.cur].pitch) < 0.2; }
 
   toggleFloat(w) {
     if (w.kind === 'tile') {
@@ -341,9 +339,8 @@ export class WM {
   following(w) { return w.kind === 'tile' ? this.ws[w.ws].follow : !!w.sticky; }
 
   updButtons(w) {
-    const m = w.el.querySelector('.cbtn.mode'), f = w.el.querySelector('.cbtn.follow');
-    if (m) m.innerHTML = w.kind === 'tile' ? I['picture-in-picture-2'] : I['square-split-horizontal'];
-    if (f) { const on = this.following(w); f.innerHTML = on ? `${I.footprints}<span>Following you</span>` : `${I.pin}<span>Stays here</span>`; f.classList.toggle('sel', on); }
+    const f = w.el.querySelector('.follow');
+    if (f) { const on = this.following(w); f.textContent = on ? 'Following you' : 'Stays here'; f.classList.toggle('sel', on); }
     w.el.classList.toggle('k-tile', w.kind === 'tile');
     w.el.classList.toggle('k-float', w.kind === 'float');
   }
@@ -391,6 +388,7 @@ export class WM {
   /* Show a window: switch to its workspace and slide the strip so it is in front of you. */
   focus(w) {
     if (!w || w.closing) return;
+    this.raise(w);
     if (w.ws >= 0 && w.ws !== this.cur) this.setWs(w.ws);
     if (w.kind === 'tile') this.layout(this.ws[w.ws], w, this.yaw);
     else if (!w.sticky) { w.fy = this.yaw; w.fp = clamp(this.pitch, -0.4, 0.4); }
@@ -418,14 +416,18 @@ export class WM {
     this.onChange?.();
   }
 
-  /* Turn the whole layout so the window you look at (or the strip's middle) is in front of you. */
+  /* Bring all here (SK Vision): turn the whole layout so YouTube (or the window you used last) is in front of you,
+     keeping how the windows sit around each other. Windows that follow you are already with you. */
   recenter() {
-    const ws = this.ws[this.cur];
-    const ref = this.active?.kind === 'tile' && this.active.ws === this.cur ? this.active : this.nearestTile(ws, ws.anchor);
-    const before = ws.anchor;
-    if (ref) this.layout(ws, ref, this.yaw); else ws.anchor = this.yaw;
-    const d = ws.order.length ? angDiff(ws.anchor, before) : angDiff(this.yaw, before);
-    for (const w of this.wins.values()) if ((w.kind === 'float' || w.kind === 'widget') && !w.sticky) w.fy += d;
+    const list = [...this.wins.values()].filter(w => w.kind !== 'ui' && !w.sticky && !w.closing);
+    if (!list.length) return;
+    const ref = this.get('yt') && list.includes(this.get('yt')) ? this.get('yt') : list.includes(this.active) ? this.active : list[0];
+    const d = angDiff(this.yaw, ref.y.t), dp = clamp(this.pitch, -0.4, 0.4) - ref.p.t;
+    for (const w of list) {
+      if (w.kind === 'tile') continue;
+      w.fy += d; w.fp = clamp(w.fp + dp, -1.2, 1.2);
+    }
+    for (const ws of this.ws) if (ws.order.length) ws.anchor += d;
   }
 
   close(w) {

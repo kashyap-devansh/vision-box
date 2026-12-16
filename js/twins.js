@@ -15,7 +15,7 @@ export class Twins {
     this.onFrame = null;  // (twinIframe, originalBox) when a twin page is created
   }
 
-  setSize(w, h) { this.renderer.setSize(w, h); }
+  setSize(w, h) { this.renderer.setSize(w, h); this.W = w; this.H = h; }
 
   setOn(on) {
     this.on = on;
@@ -58,9 +58,11 @@ export class Twins {
       }
       let x = 0, y = 0;
       for (let e = box; e && e !== w.el; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
-      const r = getComputedStyle(box.closest('.panel'));
-      const top = box.offsetTop === 0 ? r.borderTopLeftRadius : '0';
-      it.box.style.cssText = `left:${x}px;top:${y}px;width:${box.offsetWidth}px;height:${box.offsetHeight}px;border-radius:${top} ${top} 0 0`;
+      // same rounded corners as the original (its own, or the panel's at the top)
+      const own = getComputedStyle(box).borderTopLeftRadius;
+      const top = box.offsetTop === 0 ? getComputedStyle(box.closest('.panel')).borderTopLeftRadius : '0';
+      const rad = parseFloat(own) ? own : `${top} ${top} 0 0`;
+      it.box.style.cssText = `left:${x}px;top:${y}px;width:${box.offsetWidth}px;height:${box.offsetHeight}px;border-radius:${rad}`;
       it.f.style.width = f.offsetWidth + 'px';
       it.f.style.height = f.offsetHeight + 'px';
       it.orig = f;
@@ -94,10 +96,15 @@ export class Twins {
      The copies are drawn above the right eye, so anything that sits in FRONT of a page (another window, the dock,
      the launcher, window buttons) would be covered in the right eye only, and the two eyes would disagree (that
      looks like flicker in VR). So each copy gets holes cut where nearer windows overlap it, worked out in 3D:
-     every corner of the nearer window is projected from the eye onto the page's plane. */
-  render(camera, all = []) {
+     every corner of the nearer window is projected from the eye onto the page's plane. The on-screen controls
+     (`scr`: outlines in eye pixels, [[x, y], ...]: each ring button, the menu, buttons) are always in front, so they
+     get holes too, shaped like them (a square hole around a round button would show the right eye's black
+     placeholder in the corners, where the left eye shows the page). */
+  render(camera, all = [], scr = []) {
+    this.scr = scr;
     if (!this.on || !this.map.size) return;
     camera.updateMatrixWorld();
+    this.camera = camera;
     const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
     for (const [w, t] of this.map) {
       t.obj.position.copy(w.obj.position);
@@ -120,9 +127,10 @@ export class Twins {
   box(w) {
     const now = performance.now(), c = w.__box;
     if (c && now - c.t < 500) return c;
-    const parts = [w.body, w.el.querySelector(':scope > .chrome')].filter(e => e && e.offsetWidth)
-      .map(e => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]);   // panel, button row
-    return (w.__box = {t: now, W: w.el.offsetWidth, H: w.el.offsetHeight, parts});
+    const W = w.el.offsetWidth, H = w.el.offsetHeight, pc = w.el.querySelector(':scope > .pctl');
+    const parts = [[0, 0, W, H]];   // the whole glass frame
+    if (pc?.offsetWidth) parts.push([pc.offsetLeft, pc.offsetTop, pc.offsetLeft + pc.offsetWidth, pc.offsetTop + pc.offsetHeight]);   // − / + above it
+    return (w.__box = {t: now, W, H, parts});
   }
 
   holes(w, all, eye) {
@@ -148,11 +156,28 @@ export class Twins {
           v.copy(eye).addScaledVector(d, k).applyMatrix4(inv);                     // on the page, in its pixels
           pts.push([v.x + W / 2, H / 2 - v.y]);
         }
-        if (pts.length !== 4) continue;
-        if (pts.every(p => p[0] < 0) || pts.every(p => p[0] > W) || pts.every(p => p[1] < 0) || pts.every(p => p[1] > H)) continue;
-        path += 'M' + pts.map(p => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join('L') + 'Z';
+        path += this.quad(pts, W, H);
       }
     }
+    // On-screen controls: cast a ray from the eye through each corner and see where it meets the page.
+    const cam = this.camera;
+    for (const poly of this.scr || []) {
+      const pts = [];
+      for (const [sx, sy] of poly) {
+        d.set(sx / this.W * 2 - 1, 1 - sy / this.H * 2, 0.5).unproject(cam).sub(eye);
+        const den = d.dot(n); if (Math.abs(den) < 1e-9) { pts.length = 0; break; }
+        const k = o.clone().sub(eye).dot(n) / den; if (k <= 0) { pts.length = 0; break; }
+        v.copy(eye).addScaledVector(d, k).applyMatrix4(inv);
+        pts.push([v.x + W / 2, H / 2 - v.y]);
+      }
+      path += this.quad(pts, W, H);
+    }
     return path ? `path(evenodd, "M-9999 -9999H${W + 9999}V${H + 9999}H-9999Z${path}")` : '';
+  }
+
+  quad(pts, W, H) {
+    if (pts.length < 3) return '';
+    if (pts.every(p => p[0] < 0) || pts.every(p => p[0] > W) || pts.every(p => p[1] < 0) || pts.every(p => p[1] > H)) return '';
+    return 'M' + pts.map(p => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join('L') + 'Z';
   }
 }
