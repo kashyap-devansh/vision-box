@@ -753,7 +753,12 @@ export function initApps(ctx) {
     w.y.snap(w.fy); w.p.snap(w.fp);
   }
   function restoreLayout() {
-    const L = store.get('layout');
+    let L = store.get('layout');
+    // Once: take away the extra windows earlier versions opened on their own (hand controls, clock, weather).
+    if (!store.get('noAutoWidgets', false)) {
+      store.set('noAutoWidgets', true);   // (also on a first start, so windows you open yourself are never taken away)
+      if (Array.isArray(L)) { L = L.filter(e => !['info', 'clock', 'weather'].includes(e.k)); store.set('layout', L); }
+    }
     if (!Array.isArray(L) || !L.length) return false;
     for (const e of L) {
       let w = null;
@@ -765,13 +770,9 @@ export function initApps(ctx) {
     }
     return true;
   }
-  // First time: SK Vision's arrangement. YouTube in front, hand controls and the clock to the left, weather to the right.
+  // First time: just YouTube in front of you. Clock, weather and the hand-controls card are in the apps grid.
   function defaultLayout() {
     openYT();
-    // Beside the main screen, not over it: turn your head a little to see them.
-    openInfo({yaw: 0.8, pitch: 0.14});
-    openClock({yaw: 0.8, pitch: -0.2});
-    openWeather({yaw: -0.8, pitch: -0.02});
     wm.focus(wm.get('yt'));
   }
 

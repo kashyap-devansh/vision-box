@@ -18,8 +18,8 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Fingertip cursor** (default) or **Look + pinch**.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
-4. The first time you get SK Vision's layout: **YouTube** in front, **Hand controls** and the **clock** on your
-   left, **weather** on your right. After that, VisionBox **remembers your layout** (which screens are open and
+4. The first time you get just **YouTube** in front of you (clock, weather and the hand-controls card are in the
+   apps grid if you want them). After that, VisionBox **remembers your layout** (which screens are open and
    where) and puts it back: "Welcome back. Layout restored."
 5. **Start with tutorial** on the start screen walks you through everything and checks each step works.
 
@@ -76,7 +76,7 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
   them apart or push them together (40% to 260%). Off by default because tracking two hands is slower: while only
   one hand is in view, the model keeps searching every frame for the second.
 - **Widgets** like SK Vision's: **Hand controls**, a **clock** and **weather** with the next five hours.
-- **YouTube's buttons** sit in its pill row: Videos, −10s, Play/Pause, +10s, Sound on, Cinema. **Cinema** makes the
+- **YouTube's buttons** sit in a row under the video: Videos, −10s, Play/Pause, +10s, Sound, Cinema. **Cinema** makes the
   video bigger and darkens the room.
 - **Air draw** (in your apps): pinch and move to draw glowing lines in the air (hand closer = nearer), or pinch on
   a screen to draw on it (the drawing moves with the screen). The bar at the top: colours, Free / Line, Undo,
@@ -94,6 +94,12 @@ SAMEORIGIN`), and SK Vision has the same limit (it only plays links). So VisionB
 the video lists come from [Piped](https://github.com/TeamPiped/Piped), an open YouTube front end with a public
 API (no key needed; several public servers are tried in turn, `js/ytfeed.js`), and videos play in YouTube's
 official embedded player. If every Piped server is down, the screen says so, and links still work.
+
+**Ads:** they come from YouTube's player, and its **Skip ad** button is inside YouTube's own page, which the hand
+cursor can't press (browsers don't let one page click inside another). Holding the phone, **tap Skip with your
+finger** on the screen. In a VR box you have to wait for it. Ad-free playback through Piped or Invidious was tried
+(Dec 2026): YouTube now blocks those servers with a "confirm you're not a bot" check, so it isn't possible. If you
+have YouTube Premium and are signed in to YouTube in Chrome, the player usually shows no ads.
 
 ## Apps inside
 
