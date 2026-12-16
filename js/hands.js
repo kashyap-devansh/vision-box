@@ -5,7 +5,7 @@
 
 const BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
-const IN_W = +(new URLSearchParams(location.search).get('inw')) || 640;   // sharp enough for an accurate fingertip, still cheap to copy
+const IN_W = +(new URLSearchParams(location.search).get('inw')) || 480;   // the model looks at 224 px crops anyway; smaller frames copy and upload faster
 
 export class Hands {
   constructor(video, onResult) {
@@ -17,6 +17,14 @@ export class Hands {
     this.fps = 0;
     this.mode = '';
     this.delegate = '';
+    this.numHands = 1;
+  }
+
+  setNumHands(n) {
+    if (n === this.numHands) return;
+    this.numHands = n;
+    if (this.wk) this.wk.postMessage({type: 'opts', numHands: n});
+    else this.lm?.setOptions({numHands: n}).catch?.(() => {});
   }
 
   async load() {
@@ -39,14 +47,14 @@ export class Hands {
         if (d.type === 'error') { clearTimeout(to); wk.terminate(); rej(new Error(d.msg)); }
       };
       wk.onerror = e => { clearTimeout(to); wk.terminate(); rej(e); };
-      wk.postMessage({type: 'init', base: BASE});
+      wk.postMessage({type: 'init', base: BASE, numHands: this.numHands});
     });
   }
 
   async loadMain() {
     const {HandLandmarker} = await import(CDN);
     const files = {wasmLoaderPath: BASE + 'vision_wasm_internal.js', wasmBinaryPath: BASE + 'vision_wasm_internal.wasm'};
-    const opts = delegate => ({baseOptions: {modelAssetPath: BASE + 'hand_landmarker.task', delegate}, runningMode: 'VIDEO', numHands: 2,
+    const opts = delegate => ({baseOptions: {modelAssetPath: BASE + 'hand_landmarker.task', delegate}, runningMode: 'VIDEO', numHands: this.numHands,
       minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5});
     try { this.lm = await HandLandmarker.createFromOptions(files, opts('GPU')); this.delegate = 'GPU'; }
     catch { this.lm = await HandLandmarker.createFromOptions(files, opts('CPU')); this.delegate = 'CPU'; }

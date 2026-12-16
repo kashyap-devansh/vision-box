@@ -50,9 +50,9 @@ body.vr .reticle.on{display:block}
 .reticle.hand i{border-color:var(--acc)}
 .reticle.pinch i{transform:scale(.6);background:var(--acc)}
 /* touch pointer in a VR box (tap = click where you point) */
-.cursor{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;display:none}
+.cursor{position:absolute;left:-15px;top:-15px;width:30px;height:30px;will-change:transform;display:none}
 .cursor.on{display:block}
-.cursor i{position:absolute;left:-15px;top:-15px;width:30px;height:30px;border-radius:50%;border:3px solid #fff;
+.cursor i{position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;border:3px solid #fff;
   background:conic-gradient(var(--acc) calc(var(--p,0)*360deg),transparent 0);transition:transform .12s var(--ease)}
 .cursor.pinch i{transform:scale(.6);background:var(--acc);border-color:var(--acc)}
 
@@ -385,3 +385,11 @@ body.handheld .ytcatch{display:none}
 }
 body.modal .win:not(.modal):not(.k-ui){pointer-events:none}
 .win.dimmed iframe{visibility:hidden}
+/* fingertip cursor (a small element, moved by the GPU) */
+.cursor.fing i{left:4px;top:4px;width:22px;height:22px;border-width:2.5px;background:conic-gradient(var(--acc) calc(var(--p,0)*360deg),rgba(255,255,255,.15) 0);transition:transform .1s}
+.cursor.fing.hot i{border-color:var(--acc)}
+.cursor.fing.pinch i{transform:scale(.7);background:var(--acc);border-color:var(--acc)}
+/* windows are flat layers placed by js/flat.js */
+.flat{position:absolute;inset:0;overflow:hidden}
+.flat>*{position:absolute!important;left:0;top:0;will-change:transform}
+.clk b{white-space:nowrap}

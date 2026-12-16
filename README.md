@@ -3,7 +3,7 @@
 Mixed reality for an Android phone and a cheap VR box (the kind with two lenses).
 You see the real room through the phone's camera. Glass app screens float in it and you control them with your
 hands. The look and controls follow [SK Vision](https://github.com/Sudhakaran7/SK-Vision): dark glass screens with
-a cyan glow, a see-through hand with a white skeleton, a cursor on your fingertip, and an app grid that opens when you show your open palm.
+a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an app grid that opens when you show your open palm.
 
 **Open it on your phone:** https://kashyap-devansh.github.io/vision-box/
 
@@ -28,14 +28,15 @@ a cyan glow, a see-through hand with a white skeleton, a cursor on your fingerti
 - **Point** your index finger at a button and **hold still** to click (a cyan ring fills up first).
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
-- **Both hands pinching**, pull apart to resize.
+- **− / +** above a screen to resize it (or both hands, if you turn on **Two hands** in Settings).
 - **Open palm, hold still** (either hand), or the **Apps** button (bottom right): your **apps grid** opens in front
   of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
 - **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
   hand controls, clock and weather, show/hide hands, swap left/right, reset layout, sound test, VR box / in hand,
   settings, tutorial.
 - **📸** (bottom left) takes a snapshot of the room with your screens, drawings and hand. **🔊** turns YouTube's sound on.
-- The **chip** at the top left shows whether your hands are seen (L / R), the tracking rate, and whether motion is on.
+- The **chip** at the top left shows the screen's frames per second, whether your hand is seen (L / R) with hand
+  readings per second, and whether motion is on. Hand readings can't go past the camera's 30 a second.
 
 ### Fingertip cursor (default)
 
@@ -63,8 +64,9 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
   move up/down still scrolls it; hold still or move sideways to grab the screen.
 - The screen you point at gets a **soft cyan outline**, and a bright one while you hold or resize it.
 - Each app remembers its size, distance and Following/Stays mode.
-- **Resize with two hands**: point at a screen, pinch with both hands, and pull them apart or push them together
-  (40% to 260%).
+- **Resize with two hands** (turn on Settings → **Two hands**): point at a screen, pinch with both hands, and pull
+  them apart or push them together (40% to 260%). Off by default because tracking two hands is slower: while only
+  one hand is in view, the model keeps searching every frame for the second.
 - **Widgets** like SK Vision's: **Hand controls**, a **clock** and **weather** with the next five hours.
 - **YouTube's buttons** sit in its pill row: Videos, −10s, Play/Pause, +10s, Sound on, Cinema. **Cinema** makes the
   video bigger and darkens the room.
@@ -114,7 +116,7 @@ Tested in Chromium on a computer with a fake camera:
 | Windows slide when you turn your head | Settings → **Camera angle** |
 | Pinch doesn't click | Run the tutorial: it tells you whether the camera sees your hand and whether pinches register. Good light helps most. Settings → **Status** shows the tracking rate |
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
-| The hand drawing is in the way | Apps → ⋮ → **Hide hands** |
+| You want lines drawn over your hand | Apps → ⋮ → **Show hand lines** |
 | The L / R badge is on the wrong hand | Apps → ⋮ → **Swap left/right** |
 | You want the first layout back | Apps → ⋮ → **Reset layout** |
 | The app feels slow | 720p camera and no frosted glass are now the default. Close windows you're not using: each website is loaded twice in a VR box (once per eye) |
@@ -135,7 +137,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 
 - **Two eyes from one page:** the left eye is the real page. A CSS double reflection (`-webkit-box-reflect`) copies it to the right eye for free.
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
-- **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` places each screen on a sphere around your head, with spring animations for every move, resize and fade.
+- **Windows:** `js/wm.js` places each screen on a sphere around your head (three.js objects), with spring animations for every move, resize and fade. `js/flat.js` draws them.
 - **On-screen controls** (chip, menu, Apps button, pen bar, 📸 🔊) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
 - **Fingertip cursor** (`castRay` in `js/main.js`): the index fingertip, or the thumb tip while pinching. Light
@@ -143,10 +145,14 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   versions used a 3D pointing ray and then a 2x-gain "Quest" cursor; both felt detached from the hand.
 - **No prediction:** earlier versions led the cursor ahead of a fast-moving hand to hide camera delay; it made
   the cursor sit off your finger, so it's gone.
-- **Sharp, steady windows:** the room is worked out in metres, but the windows are drawn scaled up to pixel
-  units like SK Vision (`cssRender` in `js/main.js`). Drawn in metres, they were tiny objects a few "pixels" from
-  the eye, which phones draw blurry and keep re-drawing as you move (flicker). The motion sensor's tiny jitter
-  (under ~0.25°) is ignored, so a still phone gives a still picture.
+- **No flicker: windows are flat layers** (`js/flat.js`, replacing three.js's `CSS3DRenderer`). With CSS3D, every
+  window is a plane in one browser 3D scene: the phone depth-sorts them every frame, re-draws them as you turn and
+  keeps huge layers in GPU memory, which flickered and left little GPU for hand tracking. Now each window is a plain
+  2D layer: moved to where its centre projects, sized by distance, turned and squashed by how it faces you (one CSS
+  `matrix()`). Turning your head only moves layers; z-index decides what's in front. The motion sensor's tiny
+  jitter (under ~0.25°) is ignored, so a still phone gives a still picture.
+- **Cursor and canvas:** the fingertip cursor is a small element the GPU moves. The full-screen canvas is only
+  drawn when there's something on it (air drawings, the palm-hold arc, hand lines if turned on).
 - **Why hand tracking stays in a Web Worker** (SK Vision runs it on the main thread): measured on a laptop with
   a real hand video, the main thread made the screen drop to 17 fps because VisionBox draws two eyes; the
   worker keeps a steady 60 fps for ~13 ms more delay. `?handsmain` in the URL switches to the main thread to compare.

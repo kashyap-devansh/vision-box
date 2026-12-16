@@ -104,7 +104,7 @@ export function initApps(ctx) {
         <button data-act="menu.widget" data-w="info">${on('info') ? 'Hide' : 'Show'} hand controls</button>
         <button data-act="menu.widget" data-w="clock">${on('clock') ? 'Hide' : 'Show'} clock</button>
         <button data-act="menu.widget" data-w="weather">${on('weather') ? 'Hide' : 'Show'} weather</button>
-        <button data-act="set.tog" data-k="skel">${S.skel ? 'Hide hands' : 'Show hands'}</button>
+        <button data-act="set.tog" data-k="handLines">${S.handLines ? 'Hide hand lines' : 'Show hand lines'}</button>
         <button data-act="set.tog" data-k="swapLR">Swap left/right</button>
         <button data-act="layout.reset">Reset layout</button><button data-act="set.reset">Close all</button><button data-act="beep">Sound test</button></div>
       <h3>View</h3>
@@ -523,7 +523,7 @@ export function initApps(ctx) {
       <p><b>Point</b> your index finger at a button and hold still to click</p>
       <p><b>Pinch</b> thumb + index also clicks</p>
       <p><b>Pinch + hold</b> on a screen to move it. Pinch twice to bring it in front</p>
-      <p><b>Both hands pinching</b>, pull apart to resize</p>
+      <p><b>− / +</b> above a screen to resize it</p>
       <p><b>Open palm, hold still</b> for your apps. A fist closes them</p></div>`});
   }
 
@@ -678,7 +678,8 @@ export function initApps(ctx) {
       <h3>Hands</h3>
       ${tog('hands', 'Hand tracking')}
       ${seg('aim', 'Point with', [['ray', 'Fingertip'], ['look', 'Look + pinch']])}
-      ${tog('skel', 'Show hands')}
+      ${tog('handLines', 'Show hand lines')}
+      ${tog('twoHands', 'Two hands (resize with both; slower tracking)')}
       ${tog('swapLR', 'Swap left / right hand labels')}
       ${tog('dwellGaze', 'No hand: look at a button to click')}
       <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>

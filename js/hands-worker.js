@@ -12,7 +12,7 @@ onmessage = async e => {
       const files = {wasmLoaderPath: d.base + 'vision_wasm_internal.js', wasmBinaryPath: d.base + 'vision_wasm_internal.wasm'};
       const opts = delegate => ({
         baseOptions: {modelAssetPath: d.base + 'hand_landmarker.task', delegate},
-        runningMode: 'VIDEO', numHands: 2,
+        runningMode: 'VIDEO', numHands: d.numHands || 1,
         minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
       });
       let delegate = 'GPU';
@@ -24,6 +24,9 @@ onmessage = async e => {
     }
     return;
   }
+  // One hand or two. With two, the palm detector runs on every frame while only one hand is in view (it keeps
+  // looking for the second), which roughly halves the rate; so two is only used when asked for.
+  if (d.type === 'opts') { try { await lm.setOptions({numHands: d.numHands}); } catch (err) {} return; }
   if (d.type === 'frame') {
     const t0 = performance.now();
     let r = null;

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import {CSS3DRenderer} from 'three/addons/renderers/CSS3DRenderer.js';
+import {FlatRenderer, localToScreen, screenToLocal} from './flat.js';
 import {$, toast, store, clamp, OneEuro} from './util.js';
 import {Head} from './head.js';
 import {Hands} from './hands.js';
-import {WM, PX} from './wm.js';
+import {WM} from './wm.js';
 import {initApps} from './apps.js';
 import {Twins} from './twins.js';
 
@@ -11,9 +11,9 @@ import {Twins} from './twins.js';
              'look' = the dot in the middle of your view points (turn your head). Pinch anywhere to click.
    world:    how big the room looks in a VR box. 1 = cropped to fill each eye (looks about 2× too big
              through the lenses). Lower shows more of the camera picture, so things look their real size.
-   skel:     draw your hands (SK Vision's see-through hand with a white skeleton).
+   handLines: draw lines over your hands (SK Vision's skeleton). Off: you see just your hand and the cursor.
    swapLR:   swap the L / R labels on your hands. */
-const DEF = {vr: true, ipd: 0.46, fov: 66, world: 0.6, hands: true, aim: 'ray', skel: true, swapLR: false, dwellGaze: true,
+const DEF = {vr: true, ipd: 0.46, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
   glass: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
@@ -32,12 +32,12 @@ const uiEl = $('#ui'), menuEl = $('#menu'), drawBar = $('#drawBar');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50);
 scene.add(camera);
-const renderer = new CSS3DRenderer();
+const renderer = new FlatRenderer();
 space.appendChild(renderer.domElement);
 const head = new Head();
 const wm = new WM(scene, camera);
 
-const twins = new Twins(twinsEl); twins.unit = 1 / PX; twins.noHoles = /[?&]noholes\b/.test(location.search);
+const twins = new Twins(twinsEl); twins.noHoles = /[?&]noholes\b/.test(location.search);
 const closeWin = wm.close.bind(wm);
 wm.close = w => { if (w) twins.remove(w); closeWin(w); };
 
@@ -262,6 +262,7 @@ function onHand2(h, t) {
   hand2.vis = true; hand2.t = performance.now();
 }
 const hands = new Hands(video, onHands);
+hands.numHands = S.twoHands ? 2 : 1;
 
 /* ---------- the layer on top of everything, drawn every frame in both eyes ----------
    SK Vision's look: your hands as a see-through palm with a white skeleton (and an L / R badge), a ring cursor with a
@@ -273,7 +274,10 @@ function drawHud(now) {
   const handOn = S.hands && hand.vis && now - hand.t < 500 && hand.P;
   const two2 = S.hands && hand2.vis && hand2.P && now - hand2.t < 300;
   const lines = strokes.length ? projectStrokes() : null;
-  const want = handOn || two2 || lines?.length;
+  // Only what needs a canvas: air drawings, hand lines (if turned on) and the open-palm progress arc. The cursor is
+  // a small element the GPU just moves, so a full-screen canvas isn't re-drawn and re-uploaded every frame for it.
+  const palmArc = handOn && hud.palmP > 0.05 && hud.palm && !ring.on;
+  const want = lines?.length || (S.handLines && (handOn || two2)) || palmArc;
   if (!want && !hudDrawn) return;
   const c = hctx;
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -286,11 +290,11 @@ function drawHud(now) {
     c.beginPath(); c.rect(0, 0, EW, EH); c.clip();
     c.lineCap = c.lineJoin = 'round';
     if (lines) drawStrokes(c, lines);
-    if (S.skel) {
+    if (S.handLines) {
       if (two2) drawHand(c, hand2.P, sideOf(hand2.lab));
       if (handOn) drawHand(c, hand.P, sideOf(hand.lab));
     }
-    if (handOn && ptr.src === 'ray') drawCursor(c);
+    if (palmArc) drawPalmArc(c);
     c.restore();
   }
 }
@@ -310,18 +314,7 @@ function drawHand(c, P, side) {
     c.fillStyle = '#001018'; c.font = '700 12px Inter,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(side, x, y + 1);
   }
 }
-function drawCursor(c) {
-  const P = hand.P, pointing = hand.ray.pointing, pinching = hand.pinch, x = ptr.x, y = ptr.y;
-  const hot = hud.hot || pinching, col = mode === 'draw' ? pen.c : hot ? ACC : '#fff';
-  // A ring on your fingertip; a filled dot on your thumb tip while you pinch.
-  c.beginPath(); c.arc(x, y, pinching ? 8 : 11, 0, 7);
-  c.lineWidth = 2.5; c.strokeStyle = col; c.stroke();
-  if (pinching) { c.fillStyle = mode === 'draw' ? pen.c : ACC; c.fill(); }
-  else if (pointing || hot) { c.fillStyle = hot ? 'rgba(94,224,255,.35)' : 'rgba(255,255,255,.25)'; c.fill(); }
-  if (hud.dwell > 0.03) {   // point and hold: the ring fills, then it clicks
-    c.beginPath(); c.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hud.dwell));
-    c.strokeStyle = ACC; c.lineWidth = 5; c.stroke();
-  }
+function drawPalmArc(c) {
   if (hud.palmP > 0.05 && !ring.on && hud.palm) {   // open palm held still: the apps are coming
     const s = d2(hud.palm[0], hud.palm[9]) || 1, q = hud.palm[9];
     c.beginPath(); c.arc(q.x, q.y, s * 0.7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hud.palmP));
@@ -336,16 +329,20 @@ const pen = {c: ACC, line: false};
 let stroke = null;
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
 function rayDir(x, y) { return new THREE.Vector3(x / EW * 2 - 1, 1 - y / EH * 2, 0.5).unproject(camera).normalize(); }
-function onWin(w, x, y) {   // where the line through the screen point (x, y) meets the window, in its own pixels
-  const d = rayDir(x, y), n = tv.set(0, 0, 1).applyQuaternion(w.obj.quaternion), den = n.dot(d);
-  if (Math.abs(den) < 1e-4) return null;
-  const hit = d.multiplyScalar(n.dot(w.obj.position) / den), loc = w.obj.worldToLocal(hit); loc.z = 3; return loc;
+function onWin(w, x, y) {   // the screen point (x, y) on the window, in its own pixels
+  const l = screenToLocal(w.obj, x, y);
+  return l ? new THREE.Vector3(l[0], l[1], 0) : null;
 }
 function penPoint(x, y) {   // in the air: a bigger (closer) hand draws nearer
   const size = hand.P ? d2(hand.P[0], hand.P[9]) : 100;
   return rayDir(x, y).multiplyScalar(clamp(170 / Math.max(size, 40), 0.6, 2.6));
 }
-const strokeWorld = (s, v) => s.w ? s.w.obj.localToWorld(tv2.copy(v)) : v;
+// A stroke point on screen: on a window through the window's on-screen mapping, in the air by the camera.
+function strokeScr(s, v) {
+  if (s.w) return localToScreen(s.w.obj, v.x, v.y);
+  tv.copy(v).project(camera);
+  return tv.z > 1 ? null : [(tv.x + 1) / 2 * EW, (1 - tv.y) / 2 * EH];
+}
 function startStroke() {
   const w = hotWin?.__win;
   const loc = w && w.kind !== 'ui' && onWin(w, ptr.x, ptr.y);
@@ -357,23 +354,16 @@ function growStroke() {
   const np = stroke.w ? onWin(stroke.w, ptr.x, ptr.y) : penPoint(ptr.x, ptr.y);
   if (!np) return;
   if (stroke.line) { stroke.pts[1] = np; return; }
-  tv.copy(strokeWorld(stroke, stroke.pts[stroke.pts.length - 1])).project(camera);
-  const lx = (tv.x + 1) / 2 * EW, ly = (1 - tv.y) / 2 * EH;
-  if (Math.hypot(lx - ptr.x, ly - ptr.y) > 3) stroke.pts.push(np);
+  const lp = strokeScr(stroke, stroke.pts[stroke.pts.length - 1]);
+  if (!lp || Math.hypot(lp[0] - ptr.x, lp[1] - ptr.y) > 3) stroke.pts.push(np);
 }
 function projectStrokes() {
   const f = focal(), out = [];
   for (const s of strokes) {
     if (s.pts.length < 2) continue;
     if (s.w && (!wm.wins.has(s.w.id) || !s.w.obj.visible)) continue;
-    const pts = [];
-    let depth = 0;
-    for (const v of s.pts) {
-      const wv = strokeWorld(s, v);
-      if (!depth) depth = wv.length();
-      tv.copy(wv).project(camera);
-      pts.push(tv.z > 1 ? null : [(tv.x + 1) / 2 * EW, (1 - tv.y) / 2 * EH]);
-    }
+    const pts = s.pts.map(v => strokeScr(s, v));
+    const depth = s.w ? s.w.obj.position.length() : s.pts[0].length();
     out.push({c: s.c, pts, lw: (s.w ? 0.009 : 0.013) * f / Math.max(0.2, depth)});
   }
   return out;
@@ -471,8 +461,9 @@ setInterval(() => {
   const seen = hand.vis && performance.now() - hand.t < 500;
   const sides = [seen && sideOf(hand.lab), hand2.vis && hand2.P && sideOf(hand2.lab)].filter(Boolean).sort().join('+');
   const hs = !S.hands ? 'Hands off' : handsError ? 'Hands: error' : !hands.ready ? 'Loading hands…'
-    : (seen ? 'Hands: ' + (sides || '1') : 'Show your hand') + ` · ${Math.round(hands.fps)} fps`;
-  chipT.textContent = hs + (head.src === 'sensor' || head.src === 'orientation' ? ' · Motion on' : ' · Motion off');
+    : (seen ? 'Hands: ' + (sides || '1') : 'Show your hand') + ` ${Math.round(hands.fps)}/s`;
+  // screen frames per second, then how many hand readings per second the camera and model deliver
+  chipT.textContent = `${Math.round(drawFps)} fps · ` + hs + (head.src === 'sensor' || head.src === 'orientation' ? ' · Motion on' : ' · Motion off');
   dotEl.classList.toggle('ok', seen);
 }, 1000);
 
@@ -491,8 +482,8 @@ acts.snap = () => {
   const wins = [...wm.wins.values()].filter(w => w.obj.visible).sort((a, b) => (+a.el.style.zIndex || 0) - (+b.el.style.zIndex || 0));
   for (const w of wins) {
     const hw = w.el.offsetWidth / 2, hh = w.el.offsetHeight / 2;
-    const q = [[-hw, hh], [hw, hh], [hw, -hh], [-hw, -hh]].map(([a, b]) => { tv.set(a, b, 0); w.obj.localToWorld(tv).project(camera); return [(tv.x + 1) / 2 * EW, (1 - tv.y) / 2 * EH, tv.z]; });
-    if (q.some(p => p[2] > 1 || !Number.isFinite(p[0]))) continue;
+    const q = [[-hw, hh], [hw, hh], [hw, -hh], [-hw, -hh]].map(([a, b]) => localToScreen(w.obj, a, b));
+    if (q.some(p => !p || !Number.isFinite(p[0]))) continue;
     x.beginPath(); q.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
     x.fillStyle = 'rgba(18,20,28,.82)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 1.5; x.stroke();
     const cx = q.reduce((a, p) => a + p[0], 0) / 4, cy = q.reduce((a, p) => a + p[1], 0) / 4, pw = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
@@ -503,7 +494,7 @@ acts.snap = () => {
   }
   x.lineCap = x.lineJoin = 'round';
   if (strokes.length) drawStrokes(x, projectStrokes());
-  if (S.skel && hand.P && hand.vis) drawHand(x, hand.P, sideOf(hand.lab));
+  if (S.handLines && hand.P && hand.vis) drawHand(x, hand.P, sideOf(hand.lab));
   x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(EW - 128, EH - 40, 116, 28);
   x.fillStyle = ACC; x.font = '700 15px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('VisionBox', EW - 70, EH - 25);
   shotUrl = cv.toDataURL('image/jpeg', 0.9);
@@ -742,8 +733,11 @@ function updatePointer(now, dt) {
     ptr.src = handOn ? 'look' : 'gaze';
   } else ptr.src = null;
 
-  const showCur = ptr.src === 'touch' && S.vr || ptr.src === 'look' && hand.moved && hand.pinch;
-  const cls = `${showCur ? 'on' : ''} ${hand.pinch && handOn ? 'pinch' : ''}`;
+  // The fingertip cursor: a ring on your index tip (on your thumb tip while pinching) that fills while you point
+  // and hold, cyan over something you can press.
+  const fing = ptr.src === 'ray' && handOn;
+  const showCur = fing || ptr.src === 'touch' && S.vr || ptr.src === 'look' && hand.moved && hand.pinch;
+  const cls = `${showCur ? 'on' : ''} ${fing ? 'fing' : ''} ${fing && hud.hot ? 'hot' : ''} ${hand.pinch && handOn ? 'pinch' : ''}`;
   const rcls = `${ptr.src === 'gaze' || ptr.src === 'look' ? 'on' : ''} ${ptr.src === 'look' ? 'hand' : ''} ${ptr.src === 'look' && hand.pinch ? 'pinch' : ''}`;
   if (cls + rcls !== lastCls) {
     lastCls = cls + rcls;
@@ -899,6 +893,7 @@ function apply(k) {
   if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim') layout();
   if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
+  if (k === 'twoHands') hands.setNumHands(S.twoHands ? 2 : 1);
   if (k === 'res') startCam();
   if (k === 'glass') perf.n = 0;
 }
@@ -916,21 +911,15 @@ function watchPerf(dt) {
   if (perf.slow >= 2) { S.glass = false; saveS(); layout(); toast('Frosted glass turned off to keep things smooth', 3000); }
 }
 
-/* The room is in metres, but the browser draws these HTML windows best at their real pixel size: tiny objects a
-   couple of "pixels" from the eye (what metres turn into) make phones draw them blurry and re-draw them as you
-   move, which flickers. So, like SK Vision, draw the scene scaled up to pixel units (same picture, the camera
-   sits at the centre), then put it back for everything else that works in metres. */
-function cssRender() {
-  scene.scale.setScalar(1 / PX);
-  renderer.render(scene, camera);
-  scene.scale.setScalar(1);
-  scene.updateMatrixWorld(true);
-}
+/* Windows are drawn as flat layers (js/flat.js): no 3D scene for the phone to sort and re-draw. */
+function cssRender() { renderer.render(scene, camera); }
 
 let last = performance.now(), started = false;
+let drawFps = 60;   // how often the screen is drawn
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (dt > 0) drawFps = drawFps * 0.95 + Math.min(120, 1 / Math.max(dt, 1 / 240)) * 0.05;
   if (document.visibilityState === 'visible') watchPerf(dt);
   head.update(dt);
   // Like SK Vision: ignore the motion sensor's tiny jitter (under ~0.25°) and ease onto the rest. Every camera change

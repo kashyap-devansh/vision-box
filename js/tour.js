@@ -78,7 +78,7 @@ export function initTour(ctx, acts) {
         break;
       case 'pinch':
         title = 'Pinch to click';
-        body = 'Tap your thumb and index finger together, then open them. The two dots on your fingertips join when it works. Do it twice.';
+        body = 'Tap your thumb and index finger together, then open them. The ring on your fingertip turns into a solid dot when it works. Do it twice.';
         extra = `<p class="status"></p>`;
         left = skip;
         break;
@@ -113,7 +113,7 @@ export function initTour(ctx, acts) {
           <li>${I.pointer}<span><b>Point</b> and hold still, or <b>pinch</b>, to click</span></li>
           <li>${I['hand-grab']}<span><b>Pinch + hold</b> on a screen to move it, <b>pinch twice</b> to bring it in front</span></li>
           <li>${I.hand}<span><b>Open palm</b> for your apps, a <b>fist</b> closes them</span></li>
-          <li>${I.settings}<span><b>Menu</b> (bottom right) for settings, size and this tutorial</span></li></ul>`;
+          <li>${I.settings}<span><b>Apps</b> (bottom right), then <b>⋮</b> for settings and this tutorial</span></li></ul>`;
         btns = `<button class="primary" data-act="tour.close">Finish</button>`;
         break;
     }

@@ -1,5 +1,6 @@
-import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
+import {CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
 import * as THREE from 'three';
+import {FlatRenderer} from './flat.js';
 
 /* The right eye is a mirror copy of the left, but browsers can't mirror pages from other sites
    (YouTube, websites). For those, this draws a second copy of each embedded page in the right eye,
@@ -8,7 +9,7 @@ export class Twins {
   constructor(container) {
     this.container = container;
     this.scene = new THREE.Scene();
-    this.renderer = new CSS3DRenderer();
+    this.renderer = new FlatRenderer();
     container.appendChild(this.renderer.domElement);
     this.map = new Map(); // window -> {root, obj, items: Map(box -> {box, f})}
     this.on = true;
@@ -93,19 +94,15 @@ export class Twins {
   get count() { return this.map.size; }
 
   /* Every frame: follow the original window and its scroll position.
-     The copies are drawn above the right eye, so anything that sits in FRONT of a page (another window, the dock,
-     the launcher, window buttons) would be covered in the right eye only, and the two eyes would disagree (that
-     looks like flicker in VR). So each copy gets holes cut where nearer windows overlap it, worked out in 3D:
-     every corner of the nearer window is projected from the eye onto the page's plane. The on-screen controls
-     (`scr`: outlines in eye pixels, [[x, y], ...]: each ring button, the menu, buttons) are always in front, so they
-     get holes too, shaped like them (a square hole around a round button would show the right eye's black
-     placeholder in the corners, where the left eye shows the page). */
+     The copies are drawn above the right eye, so anything that sits in FRONT of a page (another window, buttons,
+     the apps grid) would be covered in the right eye only, and the two eyes would disagree (that looks like
+     flicker in VR). So each copy gets holes cut where nearer things overlap it. Windows are flat layers on
+     screen (js/flat.js), so this is plain 2D: a nearer window's corners go to the screen, then into this
+     window's own pixels. The on-screen controls (`scr`: outlines in eye pixels, [[x, y], ...]) are always in
+     front, so they get holes too, shaped like them. */
   render(camera, all = [], scr = []) {
     this.scr = scr;
     if (!this.on || !this.map.size) return;
-    camera.updateMatrixWorld();
-    this.camera = camera;
-    const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
     for (const [w, t] of this.map) {
       t.obj.position.copy(w.obj.position);
       t.obj.quaternion.copy(w.obj.quaternion);
@@ -119,10 +116,9 @@ export class Twins {
         const tr = it.orig?.style.transform || '';
         if (it.f.style.transform !== tr) it.f.style.transform = tr;
       }
-      const clip = t.obj.visible && !this.noHoles ? this.holes(w, all, eye) : "";
+      const clip = t.obj.visible && !this.noHoles ? this.holes(w, all) : '';
       if (t.clip !== clip) { t.clip = clip; t.root.style.clipPath = clip; }
     }
-    this.scene.scale.setScalar(this.unit || 1);   // pixel scale, see main.js cssRender
     this.renderer.render(this.scene, camera);
   }
 
@@ -136,45 +132,28 @@ export class Twins {
     return (w.__box = {t: now, W, H, parts});
   }
 
-  holes(w, all, eye) {
+  holes(w, all) {
+    const A = w.obj.userData.aff;
+    if (!A?.on) return '';
     const z = +w.el.style.zIndex || 0, {W, H} = this.box(w);
-    w.obj.updateMatrixWorld();
-    const inv = this._inv ||= new THREE.Matrix4(), n = this._n ||= new THREE.Vector3(), o = this._o ||= new THREE.Vector3();
-    inv.copy(w.obj.matrixWorld).invert();
-    n.set(0, 0, 1).transformDirection(w.obj.matrixWorld);
-    o.setFromMatrixPosition(w.obj.matrixWorld);
-    const v = this._v ||= new THREE.Vector3(), d = this._d ||= new THREE.Vector3();
+    const det = A.a * A.d - A.b * A.c;
+    if (Math.abs(det) < 1e-12) return '';
+    // screen point -> this window's CSS pixels (from its top left)
+    const toLocal = (x, y) => { const dx = x - A.sx, dy = y - A.sy; return [(A.d * dx - A.c * dy) / det + W / 2, (-A.b * dx + A.a * dy) / det + H / 2]; };
     let path = '';
     for (const q of all) {
-      if (q === w || !q.obj.visible || (+q.el.style.zIndex || 0) <= z || (q.o && q.o.v < 0.05)) continue;
-      q.obj.updateMatrixWorld();
+      const Q = q.obj.userData.aff;
+      if (q === w || !Q?.on || !q.obj.visible || (+q.el.style.zIndex || 0) <= z || (q.o && q.o.v < 0.05)) continue;
       const {W: qW, H: qH, parts} = this.box(q);
       for (const [x0, y0, x1, y1] of parts) {
-        const pts = [];
-        for (const [px, py] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
-          v.set(px - qW / 2, qH / 2 - py, 0).applyMatrix4(q.obj.matrixWorld);     // corner in the room
-          d.copy(v).sub(eye);
-          const den = d.dot(n); if (Math.abs(den) < 1e-9) { pts.length = 0; break; }
-          const k = o.clone().sub(eye).dot(n) / den; if (k <= 0) { pts.length = 0; break; }
-          v.copy(eye).addScaledVector(d, k).applyMatrix4(inv);                     // on the page, in its pixels
-          pts.push([v.x + W / 2, H / 2 - v.y]);
-        }
+        const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([px, py]) => {
+          const u = px - qW / 2, v = py - qH / 2;
+          return toLocal(Q.sx + Q.a * u + Q.c * v, Q.sy + Q.b * u + Q.d * v);
+        });
         path += this.quad(pts, W, H);
       }
     }
-    // On-screen controls: cast a ray from the eye through each corner and see where it meets the page.
-    const cam = this.camera;
-    for (const poly of this.scr || []) {
-      const pts = [];
-      for (const [sx, sy] of poly) {
-        d.set(sx / this.W * 2 - 1, 1 - sy / this.H * 2, 0.5).unproject(cam).sub(eye);
-        const den = d.dot(n); if (Math.abs(den) < 1e-9) { pts.length = 0; break; }
-        const k = o.clone().sub(eye).dot(n) / den; if (k <= 0) { pts.length = 0; break; }
-        v.copy(eye).addScaledVector(d, k).applyMatrix4(inv);
-        pts.push([v.x + W / 2, H / 2 - v.y]);
-      }
-      path += this.quad(pts, W, H);
-    }
+    for (const poly of this.scr || []) path += this.quad(poly.map(([sx, sy]) => toLocal(sx, sy)), W, H);
     return path ? `path(evenodd, "M-9999 -9999H${W + 9999}V${H + 9999}H-9999Z${path}")` : '';
   }
 
