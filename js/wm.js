@@ -71,11 +71,11 @@ export class WM {
     // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).
     const pr = (kind === 'tile' || kind === 'float') && o.id ? store.get('winPrefs', {})[o.id] : null;
     if (kind === 'tile') { wi = pr?.wi ?? nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
-    const el = h(`<div class="win k-${kind} ${framed ? 'framed' : ''} ${mini ? 'compact' : ''} ${o.cls || ''}">${framed ? pctl : ''}<div class="panel" style="width:${pw}px;${ph ? `height:${ph}px` : ''}">${o.html || ''}</div>${foot}</div>`);
+    const el = h(`<div class="win k-${kind} ${framed ? 'framed' : ''} ${mini ? 'compact' : ''} ${o.modal ? 'modal' : ''} ${o.cls || ''}">${framed ? pctl : ''}<div class="panel" style="width:${pw}px;${ph ? `height:${ph}px` : ''}">${o.html || ''}</div>${foot}</div>`);
     const obj = new CSS3DObject(el);
     const dist = o.dist || D;
     const w = {id, el, body: el.querySelector('.panel'), abar: el.querySelector('.abar'), obj, kind, wi, pw, ph, s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
-      sticky: !!o.follow || kind === 'ui', lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
+      sticky: !!o.follow || kind === 'ui', modal: !!o.modal, lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
       y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.86), o: new Spring(0)};
     el.__win = w;
     this.raise(w);
@@ -185,6 +185,10 @@ export class WM {
 
   /* Work out where everything wants to be. */
   targets() {
+    // While the app grid or the tutorial is open, everything else fades back so it reads clearly.
+    let modal = false;
+    for (const w of this.wins.values()) if (w.modal && !w.closing) { modal = true; break; }
+    if (this.dim !== modal) { this.dim = modal; document.body.classList.toggle('modal', modal); }
     for (const w of this.wins.values()) {
       if (w.closing) continue;
       const hidden = w.ws >= 0 && w.ws !== this.cur;
@@ -198,7 +202,11 @@ export class WM {
       } else { ty = w.fy; tp = w.fp; }
       w.y.t = w.y.v + angDiff(ty + slide, w.y.v);
       w.p.t = tp;
-      w.o.t = hidden || w.minimised ? 0 : this.dim && w.kind !== 'ui' ? 0.07 : 1;
+      const dimmed = this.dim && !w.modal && w.kind !== 'ui';
+      w.o.t = hidden || w.minimised ? 0 : dimmed ? 0.1 : 1;
+      // Pages and videos from other sites inside a faded window are hidden outright: they don't fade evenly in both
+      // eyes of a VR box (the right eye has its own copy).
+      if (!!w.dimmed !== dimmed) { w.dimmed = dimmed; w.el.classList.toggle('dimmed', dimmed); }
       if (!hidden && !w.obj.visible) w.obj.visible = true;
     }
   }

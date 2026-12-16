@@ -31,20 +31,11 @@ const APPS = [
   {id: 'settings', name: 'Settings', sys: 'settings', bg: 'linear-gradient(160deg,#9aa0b0,#4b5060)', w: 800},
   {id: 'tour', name: 'Tutorial', sys: 'graduation-cap', bg: 'linear-gradient(160deg,#ffd76a,#ff8a3d)'},
 ];
-// The palm ring (SK Vision's launcher): these, then "More" for the menu with everything.
-const RING = ['youtube', 'browser', 'spotify', 'maps', 'keyboard', 'airdraw', 'stocks', 'weather', 'clock', 'photos', 'music',
-  'wiki', 'cricket', 'amazon', 'imdb', 'settings', 'tour'];
 
 export function appIcon(a, cls = 'ico') {
   if (a.img) return `<span class="${cls} img" style="background-image:url(icons/apps/${a.img}.png)"></span>`;
   if (a.brand) return `<span class="${cls}" style="background:${a.bg};color:${a.fg}"><svg viewBox="0 0 24 24" class="b"><path d="${BRAND[a.brand]}"/></svg></span>`;
   return `<span class="${cls}" style="background:${a.bg}">${I[a.sys]}</span>`;
-}
-// Round ring button: the app's colour (or its own icon picture) filling the circle, its logo in the middle.
-function ringBtn(a, style) {
-  const look = a.img ? `background-image:url(icons/apps/${a.img}.png);background-color:#fff` : `background:${a.bg};color:${a.fg || '#fff'}`;
-  const glyph = a.img ? '' : a.brand ? `<svg viewBox="0 0 24 24" class="b"><path d="${BRAND[a.brand]}"/></svg>` : I[a.sys];
-  return `<button class="rapp" data-act="app" data-app="${a.id}" style="${style};${look}">${glyph}<span>${esc(a.name)}</span></button>`;
 }
 
 const WX = {0: ['sun', 'Clear'], 1: ['sun', 'Mostly clear'], 2: ['cloud-sun', 'Partly cloudy'], 3: ['cloud', 'Cloudy'], 45: ['fog', 'Fog'], 48: ['fog', 'Fog'],
@@ -84,24 +75,21 @@ export function initApps(ctx) {
   acts['win.bigger'] = el => { const w = winOf(el); w && wm.grow(w, 1); };
   acts['win.smaller'] = el => { const w = winOf(el); w && wm.grow(w, -1); };
 
-  /* ---------- palm ring and menu (SK Vision's launcher) ---------- */
-  // The ring's buttons, laid out around (0,0); main.js moves the ring to your open hand.
-  function ringHTML() {
-    const list = [...RING.map(appOf), {id: 'more', name: 'More', sys: 'ellipsis', bg: 'linear-gradient(160deg,#5b6275,#2c313d)'}];
-    const R = 152;
-    return list.map((a, i) => {
-      const ang = -Math.PI / 2 + i * Math.PI * 2 / list.length;
-      return ringBtn(a, `left:${(Math.cos(ang) * R).toFixed(1)}px;top:${(Math.sin(ang) * R).toFixed(1)}px;animation-delay:${i * 18}ms`);
-    }).join('') + `<button class="rapp rclose" data-act="ring.close" style="left:0;top:0">✕<span>Close</span></button>`;
+  /* ---------- your apps: a grid of real app icons in front of you; everything else fades back ---------- */
+  function openHome() {
+    ctx.toggleMenu?.(false);
+    return wm.open({id: 'home', kind: 'ui', cls: 'home', w: 1000, dist: 1.3, lazy: 0.2, chrome: false, modal: true,
+      html: `<div class="lhead"><button class="search" data-act="home.search">${I.search}<span>Search the web or type a website</span></button>
+        <button class="cbtn" data-act="home.more" aria-label="More">${I['ellipsis-vertical'] || '⋯'}</button>
+        <button class="cbtn" data-act="home" aria-label="Close">${I.x}</button></div>
+        <div class="grid">${APPS.map(a => `<button class="app" data-act="app" data-app="${a.id}">${appIcon(a)}<span class="lbl">${esc(a.name)}</span></button>`).join('')}</div>`});
   }
-  acts.app = el => {
-    ctx.hideRing?.(); ctx.toggleMenu?.(false);
-    if (el.dataset.app === 'more') return ctx.toggleMenu?.(true);
-    openApp(el.dataset.app);
-  };
-  acts['ring.close'] = () => ctx.hideRing?.();
-  acts.menu = () => ctx.toggleMenu?.();
-  acts.home = () => ctx.toggleMenu?.();
+  const toggleHome = () => { const w = wm.get('home'); if (w) wm.close(w); else openHome(); };
+  acts.app = el => { wm.close(wm.get('home')); ctx.toggleMenu?.(false); openApp(el.dataset.app); };
+  acts.home = () => toggleHome();
+  acts.menu = () => toggleHome();
+  acts['home.more'] = () => { wm.close(wm.get('home')); ctx.toggleMenu?.(true); };
+  acts['home.search'] = () => { wm.close(wm.get('home')); openApp('keyboard'); };
   acts['menu.close'] = () => ctx.toggleMenu?.(false);
 
   // The Menu sheet: every app, then the things SK Vision's menu has.
@@ -516,7 +504,7 @@ export function initApps(ctx) {
   };
 
   /* ---------- widgets: SK Vision's cards, at its exact sizes (WIDGET scales the whole card) ---------- */
-  const WIDGET = {kind: 'widget', chrome: 'mini', dist: 1.45, scale: 1.5};
+  const WIDGET = {kind: 'widget', chrome: 'mini', dist: 1.45, scale: 1.2};
   let clockT = 0;
   function openClock(o = {}) {
     const w = wm.open({...WIDGET, id: 'clock', cls: 'clockp', w: 300, ...o,
@@ -772,9 +760,10 @@ export function initApps(ctx) {
   // First time: SK Vision's arrangement. YouTube in front, hand controls and the clock to the left, weather to the right.
   function defaultLayout() {
     openYT();
-    openInfo({yaw: 0.66, pitch: 0.16});
-    openClock({yaw: 0.66, pitch: -0.2});
-    openWeather({yaw: -0.64, pitch: -0.02});
+    // Beside the main screen, not over it: turn your head a little to see them.
+    openInfo({yaw: 0.8, pitch: 0.14});
+    openClock({yaw: 0.8, pitch: -0.2});
+    openWeather({yaw: -0.8, pitch: -0.02});
     wm.focus(wm.get('yt'));
   }
 
@@ -803,5 +792,5 @@ export function initApps(ctx) {
   const tourOpen = initTour(ctx, acts);
   function openTour() { const w = tourOpen(); w.app = 'tour'; return w; }
 
-  return {acts, openDefaults, openShared, openApp, openKeyboard, playYT, openTour, ringHTML, renderMenu, saveLayout};
+  return {acts, openDefaults, openShared, openApp, openKeyboard, playYT, openTour, openHome, renderMenu, saveLayout};
 }

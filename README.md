@@ -3,7 +3,7 @@
 Mixed reality for an Android phone and a cheap VR box (the kind with two lenses).
 You see the real room through the phone's camera. Glass app screens float in it and you control them with your
 hands. The look and controls follow [SK Vision](https://github.com/Sudhakaran7/SK-Vision): dark glass screens with
-a cyan glow, a see-through hand with a white skeleton, a ring cursor, and your apps in a ring around your open palm.
+a cyan glow, a see-through hand with a white skeleton, a cursor on your fingertip, and an app grid that opens when you show your open palm.
 
 **Open it on your phone:** https://kashyap-devansh.github.io/vision-box/
 
@@ -29,9 +29,9 @@ a cyan glow, a see-through hand with a white skeleton, a ring cursor, and your a
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
 - **Both hands pinching**, pull apart to resize.
-- **Open palm, hold still** (either hand): your apps pop out in a **ring around your hand**. Point at one and hold,
-  or pinch it. A **fist** closes the ring (and the menu).
-- **Menu** (bottom right): every app, typing a website or a YouTube link, bring all screens here, show/hide the
+- **Open palm, hold still** (either hand), or the **Apps** button (bottom right): your **apps grid** opens in front
+  of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
+- **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
   hand controls, clock and weather, show/hide hands, swap left/right, reset layout, sound test, VR box / in hand,
   settings, tutorial.
 - **📸** (bottom left) takes a snapshot of the room with your screens, drawings and hand. **🔊** turns YouTube's sound on.
@@ -41,11 +41,11 @@ a cyan glow, a see-through hand with a white skeleton, a ring cursor, and your a
 
 The round cursor sits **on your finger**, so what your finger is on is what you click:
 
-- **Point** (index finger out, other fingers curled): the cursor is on the tip of your index finger.
-- **Otherwise** it sits between your thumb and index tips, right where a pinch closes.
+- The cursor is on the **tip of your index finger**.
+- While you **pinch**, it's on the **tip of your thumb** (where the two fingers meet).
 - **Click** by pinching, or by **pointing and holding still** on a button (a ring fills up, then it clicks).
 - It looks like SK Vision's: a white ring that turns cyan on something you can press, gets smaller when you
-  point and becomes a solid cyan dot when you pinch, with a line from your wrist when you're not pointing.
+  pinch.
 - No calibration needed. **Laptop webcam or selfie camera:** the picture is a mirror, so the cursor moves the way
   you see your hand move.
 - Idea taken from [SK Vision](https://github.com/Sudhakaran7/SK-Vision): a direct fingertip cursor with light,
@@ -114,9 +114,9 @@ Tested in Chromium on a computer with a fake camera:
 | Windows slide when you turn your head | Settings → **Camera angle** |
 | Pinch doesn't click | Run the tutorial: it tells you whether the camera sees your hand and whether pinches register. Good light helps most. Settings → **Status** shows the tracking rate |
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
-| The hand drawing is in the way | Menu → **Hide hands** |
-| The L / R badge is on the wrong hand | Menu → **Swap left/right** |
-| You want the first layout back | Menu → **Reset layout** |
+| The hand drawing is in the way | Apps → ⋮ → **Hide hands** |
+| The L / R badge is on the wrong hand | Apps → ⋮ → **Swap left/right** |
+| You want the first layout back | Apps → ⋮ → **Reset layout** |
 | The app feels slow | 720p camera and no frosted glass are now the default. Close windows you're not using: each website is loaded twice in a VR box (once per eye) |
 | The cursor jumps around | More light, keep your whole hand in view, and hold the phone steady |
 | An app shows a blank or "Access denied" page | That site refuses to be shown inside other apps. Nothing VisionBox can change |
@@ -136,16 +136,17 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 - **Two eyes from one page:** the left eye is the real page. A CSS double reflection (`-webkit-box-reflect`) copies it to the right eye for free.
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** HTML placed in 3D with three.js `CSS3DRenderer`. `js/wm.js` places each screen on a sphere around your head, with spring animations for every move, resize and fade.
-- **On-screen controls** (chip, menu, app ring, pen bar, 📸 🔊) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
+- **On-screen controls** (chip, menu, Apps button, pen bar, 📸 🔊) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
-- **Fingertip cursor** (`castRay` in `js/main.js`): index tip when pointing (index out, others curled, checked
-  two frames in a row), otherwise the thumb–index midpoint. Smoothed 55% of the way each hand frame (40% while
-  pinching), then glided at 60 fps. Clicks use where the cursor was 120 ms before the pinch closed. Earlier
+- **Fingertip cursor** (`castRay` in `js/main.js`): the index fingertip, or the thumb tip while pinching. Light
+  smoothing only when the finger is nearly still (tracking jitter), none when it moves, then glided at 60 fps. Clicks use where the cursor was 120 ms before the pinch closed. Earlier
   versions used a 3D pointing ray and then a 2x-gain "Quest" cursor; both felt detached from the hand.
-- **Less lag:** camera + model run ~60 ms behind your real hand. When the hand moves fast, the cursor is led
-  along its motion to hide that (prediction, like Quest), and smoothing adapts to speed (steady when still,
-  almost none when fast). Off when still or pinching, so clicks stay exact. Measured: a moving cursor trails
-  the finger about a third less (46 → 31 px); a still hand shakes 0.3 px.
+- **No prediction:** earlier versions led the cursor ahead of a fast-moving hand to hide camera delay; it made
+  the cursor sit off your finger, so it's gone.
+- **Sharp, steady windows:** the room is worked out in metres, but the windows are drawn scaled up to pixel
+  units like SK Vision (`cssRender` in `js/main.js`). Drawn in metres, they were tiny objects a few "pixels" from
+  the eye, which phones draw blurry and keep re-drawing as you move (flicker). The motion sensor's tiny jitter
+  (under ~0.25°) is ignored, so a still phone gives a still picture.
 - **Why hand tracking stays in a Web Worker** (SK Vision runs it on the main thread): measured on a laptop with
   a real hand video, the main thread made the screen drop to 17 fps because VisionBox draws two eyes; the
   worker keeps a steady 60 fps for ~13 ms more delay. `?handsmain` in the URL switches to the main thread to compare.
@@ -156,7 +157,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   nearest where it was). When both pinch, the distance between the two pinch points scales the window
   (`twoHands` in `js/main.js`, `scaleTo` in `js/wm.js`).
 - **Hands, cursor and drawings** are drawn on one canvas on top of everything, every frame, once per eye (`drawHud` in `js/main.js`). Air drawings are 3D points (on a screen, in that screen's own coordinates) projected every frame.
-- **Palm ring:** an open palm (all four fingers out, thumb away from the index) that stays within a third of a palm's size for 0.45 s shows the ring; it follows your palm while it's open and stays 2.5 s after, so you can point at it (`palmRing`).
+- **Open palm → apps:** an open palm (all four fingers out, thumb away from the index) that stays within a third of a palm's size for 0.45 s opens the apps grid (`palmRing`). While it (or the tutorial) is open, other windows fade back and pages from other sites in them are hidden, so both eyes match.
 - **Layout:** saved every 3 seconds and when you leave, relative to where you faced when the app started (`saveLayout` in `js/apps.js`).
 - **Tutorial:** `js/tour.js`.
 - **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. The L / R badge comes from MediaPipe's handedness (right as-is on the back camera, swapped for a selfie camera).

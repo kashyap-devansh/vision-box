@@ -4,7 +4,7 @@
    pill buttons, a soft cyan outline on the screen you point at and a bright one on the screen you hold. */
 :root{
   --acc:#5ee0ff;
-  --glass:rgba(18,20,28,.78);
+  --glass:rgba(18,20,28,.88);
   --ink:#f4f7ff;
   --sub:#cdd5ea;
   --dim:#aab4cc;
@@ -97,7 +97,7 @@ h3{margin:10px 0 0;font:600 18px Inter,sans-serif;color:var(--dim)}
 .win{display:flex;flex-direction:column;align-items:stretch}
 .panel{position:relative;display:flex;flex-direction:column;overflow:hidden;color:var(--ink)}
 .win.framed{position:relative;padding:20px;border-radius:38px;background:var(--glass);border:1.5px solid var(--line);
-  box-shadow:0 40px 110px rgba(0,0,0,.45);outline:4px solid transparent;outline-offset:6px;transition:outline-color .15s}
+  box-shadow:0 24px 60px rgba(0,0,0,.4);outline:4px solid transparent;outline-offset:6px;transition:outline-color .15s}
 body.glass .win.framed{background:rgba(18,20,28,.55);backdrop-filter:blur(26px) saturate(1.3);-webkit-backdrop-filter:blur(26px) saturate(1.3)}
 .win.framed>.panel{border-radius:18px}
 .win.aim{outline-color:rgba(94,224,255,.45)}
@@ -110,13 +110,13 @@ body.glass .win.framed{background:rgba(18,20,28,.55);backdrop-filter:blur(26px) 
 .pctl{position:absolute;top:-116px;right:14px;display:flex;gap:14px}
 .pctl button{width:96px;min-height:96px;height:96px;padding:0;font-size:46px;font-weight:500;background:var(--glass)}
 /* small widgets (clock, weather, hand controls): SK Vision's exact sizes; the window is scaled up instead */
-.win.compact{padding:14px;border-radius:26px;border-width:1px;outline-width:3px;outline-offset:4px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.win.compact{padding:14px;border-radius:26px;border-width:1px;outline-width:3px;outline-offset:4px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
 .win.compact>.panel{border-radius:0;overflow:visible}
 .win.compact .pctl{top:-92px;right:10px;gap:12px}
 .win.compact .pctl button{width:80px;min-height:80px;height:80px;font-size:40px}
 .win.compact button{font-size:18px;min-height:54px;padding:0 20px;border-width:1px}
 /* system panels without a frame (keyboard): the panel itself is the glass */
-.k-ui>.panel{background:var(--glass);border:1px solid var(--line);border-radius:26px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.k-ui>.panel{background:var(--glass);border:1px solid var(--line);border-radius:26px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
 
 /* ---------- on-screen controls ---------- */
 #ui{position:absolute;inset:0;pointer-events:none;z-index:3;font-size:16px}
@@ -152,18 +152,24 @@ body.vr .dbar{left:9%;right:9%;top:16%}
 #shot img{max-width:84%;max-height:62vh;border-radius:18px;border:1px solid rgba(255,255,255,.3);-webkit-touch-callout:default;pointer-events:auto}
 #shot p{margin:0;color:var(--sub)}
 
-/* palm launcher: open your palm and your apps pop out in a ring around it */
-#ring{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;z-index:4}
-.rapp{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;min-height:0!important;padding:0!important;border-radius:50%;
-  border:2px solid rgba(255,255,255,.3)!important;color:#fff;background-size:cover;background-position:center;box-shadow:0 8px 24px rgba(0,0,0,.4);
-  animation:pop .35s cubic-bezier(.2,1.4,.4,1) both}
-.rapp svg{width:28px;height:28px}
-.rapp span{display:none;position:absolute;top:64px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap;text-shadow:0 1px 4px #000}
-.rapp.rclose{width:52px;height:52px;margin:-26px 0 0 -26px;font-size:22px;background:rgba(18,20,28,.92)}
-.rapp.hover{transform:scale(1.18);border-color:#fff!important;z-index:2}
-.rapp.hover span{display:block;font-size:15px;background:rgba(0,0,0,.7);padding:3px 8px;border-radius:8px}
-.rapp.flash{transform:scale(.92)}
-@keyframes pop{from{transform:scale(0);opacity:0}}
+/* your apps: a grid of real app icons in front of you (open palm, or the Apps button) */
+.home .panel{background:rgba(16,18,26,.94);border:1.5px solid var(--line);border-radius:38px;box-shadow:0 20px 50px rgba(0,0,0,.4);padding:8px 10px 14px}
+.lhead{display:flex;gap:12px;padding:16px 18px 6px}
+.search{flex:1;justify-content:flex-start;gap:14px;background:rgba(255,255,255,.08);color:var(--sub);font-weight:500;font-size:22px;min-height:68px}
+.search svg{width:28px;height:28px}
+.lhead .cbtn{width:68px;min-height:68px;height:68px;padding:0}
+.lhead .cbtn svg{width:30px;height:30px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px 4px;padding:12px 10px 8px}
+.app{flex-direction:column;gap:10px;background:none!important;border:0!important;min-height:0;padding:10px 0;border-radius:28px;transition:transform .15s}
+.app.hover{transform:scale(1.08)}
+.app.flash{transform:scale(.94)}
+.ico{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background-size:cover;background-position:center;color:#fff;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.25),0 10px 24px rgba(0,0,0,.35);transition:box-shadow .15s}
+.app.hover .ico{box-shadow:0 0 0 4px var(--acc),0 10px 24px rgba(0,0,0,.35)}
+.ico svg.i{width:44px;height:44px;stroke-width:1.9}
+.ico svg.b{width:48px;height:48px}
+.ico.img{background-size:72%;background-repeat:no-repeat;background-color:#fff}
+.app .lbl{font:600 19px Inter,sans-serif;color:#fff}
 
 /* ---------- widgets (SK Vision sizes, the window is scaled) ---------- */
 .info{padding:0}
@@ -367,3 +373,15 @@ body.handheld .ytcatch{display:none}
 .splash .sname{font:600 30px Inter,sans-serif;color:var(--ink)}
 .splash .spin{width:30px;height:30px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:var(--acc);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* phones held sideways are only ~400 px tall: smaller on-screen controls */
+@media (max-height:520px){
+  #ui button{font-size:16px;min-height:46px;padding:0 16px}
+  #menuBtn{min-height:48px!important;padding:0 20px!important}
+  .hudb{min-height:48px!important;width:50px;font-size:20px!important}
+  #sndBtn{left:72px}
+  #chip{font-size:12px;padding:5px 11px}
+  .pen{width:46px}
+}
+body.modal .win:not(.modal):not(.k-ui){pointer-events:none}
+.win.dimmed iframe{visibility:hidden}

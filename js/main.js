@@ -3,7 +3,7 @@ import {CSS3DRenderer} from 'three/addons/renderers/CSS3DRenderer.js';
 import {$, toast, store, clamp, OneEuro} from './util.js';
 import {Head} from './head.js';
 import {Hands} from './hands.js';
-import {WM} from './wm.js';
+import {WM, PX} from './wm.js';
 import {initApps} from './apps.js';
 import {Twins} from './twins.js';
 
@@ -26,7 +26,7 @@ const stage = $('#stage'), eye = $('#eye'), video = $('#cam'), space = $('#space
 const handc = $('#handc'), hctx = handc.getContext('2d');
 const cursors = [...document.querySelectorAll('.cursor')], reticles = [...document.querySelectorAll('.reticle')];
 const hudL = $('#hudL'), hudR = $('#hudR'), twinsEl = $('#twins');
-const uiEl = $('#ui'), ringEl = $('#ring'), menuEl = $('#menu'), drawBar = $('#drawBar');
+const uiEl = $('#ui'), menuEl = $('#menu'), drawBar = $('#drawBar');
 
 /* ---------- 3D scene of HTML windows ---------- */
 const scene = new THREE.Scene();
@@ -37,7 +37,7 @@ space.appendChild(renderer.domElement);
 const head = new Head();
 const wm = new WM(scene, camera);
 
-const twins = new Twins(twinsEl); twins.noHoles = /[?&]noholes\b/.test(location.search);
+const twins = new Twins(twinsEl); twins.unit = 1 / PX; twins.noHoles = /[?&]noholes\b/.test(location.search);
 const closeWin = wm.close.bind(wm);
 wm.close = w => { if (w) twins.remove(w); closeWin(w); };
 
@@ -297,29 +297,27 @@ function drawHud(now) {
 function drawHand(c, P, side) {
   const size = d2(P[0], P[9]) || 1;
   c.beginPath(); PALM.forEach((i, k) => k ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y)); c.closePath();
-  c.fillStyle = 'rgba(210,220,255,.18)'; c.fill();
+  c.fillStyle = 'rgba(210,220,255,.1)'; c.fill();
   c.beginPath(); for (const [a, b] of BONES) { c.moveTo(P[a].x, P[a].y); c.lineTo(P[b].x, P[b].y); }
-  c.strokeStyle = 'rgba(210,220,255,.3)'; c.lineWidth = size * 0.2; c.stroke();
-  c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.6; c.stroke();
-  c.fillStyle = '#fff';
-  for (const p of P) { c.beginPath(); c.arc(p.x, p.y, 2.6, 0, 7); c.fill(); }
+  c.lineCap = 'round';
+  c.strokeStyle = 'rgba(210,220,255,.16)'; c.lineWidth = size * 0.12; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.4; c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.9)';
+  for (const p of P) { c.beginPath(); c.arc(p.x, p.y, 2.1, 0, 7); c.fill(); }
   if (side) {
-    const x = P[0].x, y = P[0].y + 26;
-    c.fillStyle = side === 'R' ? ACC : '#ff4f9a'; c.beginPath(); c.arc(x, y, 14, 0, 7); c.fill();
-    c.fillStyle = '#001018'; c.font = '700 15px Inter,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(side, x, y + 1);
+    const x = P[0].x, y = P[0].y + 20;
+    c.fillStyle = side === 'R' ? ACC : '#ff4f9a'; c.beginPath(); c.arc(x, y, 10, 0, 7); c.fill();
+    c.fillStyle = '#001018'; c.font = '700 12px Inter,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(side, x, y + 1);
   }
 }
 function drawCursor(c) {
   const P = hand.P, pointing = hand.ray.pointing, pinching = hand.pinch, x = ptr.x, y = ptr.y;
   const hot = hud.hot || pinching, col = mode === 'draw' ? pen.c : hot ? ACC : '#fff';
-  if (!pointing) {   // a line from your wrist to the cursor, fading in toward the cursor
-    const g = c.createLinearGradient(P[0].x, P[0].y, x, y);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, hot ? 'rgba(94,224,255,.95)' : 'rgba(255,255,255,.8)');
-    c.strokeStyle = g; c.lineWidth = 3; c.beginPath(); c.moveTo(P[0].x, P[0].y); c.lineTo(x, y); c.stroke();
-  }
-  c.beginPath(); c.arc(x, y, pinching ? 9 : pointing ? 11 : 15, 0, 7);
-  c.lineWidth = 3; c.strokeStyle = col; c.stroke();
+  // A ring on your fingertip; a filled dot on your thumb tip while you pinch.
+  c.beginPath(); c.arc(x, y, pinching ? 8 : 11, 0, 7);
+  c.lineWidth = 2.5; c.strokeStyle = col; c.stroke();
   if (pinching) { c.fillStyle = mode === 'draw' ? pen.c : ACC; c.fill(); }
+  else if (pointing || hot) { c.fillStyle = hot ? 'rgba(94,224,255,.35)' : 'rgba(255,255,255,.25)'; c.fill(); }
   if (hud.dwell > 0.03) {   // point and hold: the ring fills, then it clicks
     c.beginPath(); c.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hud.dwell));
     c.strokeStyle = ACC; c.lineWidth = 5; c.stroke();
@@ -405,21 +403,10 @@ acts['pen.clear'] = () => { strokes.length = 0; toast('Drawings cleared'); };
 acts['pen.done'] = () => setMode('ui');
 
 /* ---------- palm ring (open palm, hold still) and the menu ---------- */
-const ring = {on: false, keep: 0, x: 0, y: 0};
-const RING_R = 185;
-function showRing(x, y) {
-  ring.on = true; ring.keep = 3.5; ringEl.innerHTML = apps.ringHTML(); ringEl.hidden = false;
-  ring.x = x; ring.y = y; ringAt(x, y, 1); buzz(12);
-}
-function hideRing() { if (!ring.on) return; ring.on = false; ringEl.hidden = true; }
-// In a VR box one eye is only about 420 px square, so the ring is drawn smaller there.
-const ringK = () => S.vr ? 0.72 : 1;
-function ringAt(x, y, k = 0.35) {
-  const R = RING_R * ringK();
-  x = Math.min(Math.max(x, R), EW - R); y = Math.min(Math.max(y, R + 40 * ringK()), EH - R - 20 * ringK());
-  ring.x += (x - ring.x) * k; ring.y += (y - ring.y) * k;
-  ringEl.style.transform = `translate(${ring.x.toFixed(1)}px,${ring.y.toFixed(1)}px) scale(${ringK()})`;
-}
+/* Your apps: the app grid opens in front of you (open palm held still, or the Menu). */
+const ring = {get on() { return !!wm.get('home'); }};
+function showRing() { if (ring.on) return; apps.openHome(); buzz(12); }
+function hideRing() { if (ring.on) wm.close(wm.get('home')); }
 function toggleMenu(v) {
   const show = v === undefined ? menuEl.hidden : !!v;
   if (show) apps.renderMenu();
@@ -449,11 +436,9 @@ function palmRing(dt, now, handOn) {
   if (PH) {
     const sz = d2(PH[0], PH[9]) || 1;
     if (palm.at && d2(palm.at, PH[9]) < sz * 0.35) palm.t += dt; else { palm.t = 0; palm.at = PH[9]; }
-    if (!ring.on && palm.t > 0.45) showRing(PH[9].x, PH[9].y - sz * 0.3);
-    if (ring.on) { ringAt(PH[9].x, PH[9].y - sz * 0.3); ring.keep = 2.5; }
+    if (!ring.on && palm.t > 0.45 && !palm.done) { showRing(); palm.done = true; }
   } else {
-    palm.t = 0; palm.at = null;
-    if (ring.on) { ring.keep -= dt; if (ring.keep <= 0) hideRing(); }
+    palm.t = 0; palm.at = null; palm.done = false;
   }
   hud.palmP = palm.t / 0.9;
 }
@@ -471,19 +456,12 @@ function roundRect(x0, y0, x1, y1, r) {
 function hudRects(now) {
   if (!twins.count) return [];
   if (uiDirty || now - uiRectsT > 700) {
-    uiRects = [...uiEl.children].filter(e => e !== ringEl && !e.hidden && e.offsetWidth)
+    uiRects = [...uiEl.children].filter(e => !e.hidden && e.offsetWidth)
       .map(e => { const r = e.getBoundingClientRect(), rad = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
         return roundRect(r.left - eyeX - 2, r.top - 2, r.right - eyeX + 2, r.bottom + 2, rad + 2); });
     uiRectsT = now; uiDirty = false;
   }
-  if (!ring.on) return uiRects;
-  const k = ringK(), out = [...uiRects];
-  for (const b of ringEl.children) {
-    const r = (b.offsetWidth / 2 + 1) * (b.classList.contains('hover') ? 1.18 : 1) * k;   // a pointed-at button grows 18%
-    const cx = ring.x + parseFloat(b.style.left) * k, cy = ring.y + parseFloat(b.style.top) * k;
-    out.push(roundRect(cx - r, cy - r, cx + r, cy + r, r));
-  }
-  return out;
+  return uiRects;
 }
 
 /* ---------- status chip (top left) ---------- */
@@ -694,26 +672,18 @@ function castRay(P, world, t) {
   // two frames in a row before switching, so one odd frame doesn't make the cursor jump
   if (pointNow !== r.pointing) { if (++r.pointN >= 2) { r.pointing = pointNow; r.pointN = 0; } } else r.pointN = 0;
   // (kept fully on screen when your finger goes past the edge)
-  const tx = clamp(r.pointing ? P[8].x : (P[4].x + P[8].x) / 2, 14, EW - 14), ty = clamp(r.pointing ? P[8].y : (P[4].y + P[8].y) / 2, 14, EH - 14);
+  // The cursor is your index fingertip. While you pinch it's your thumb tip (where the fingers meet; the thumb is
+  // the steadier of the two while you drag). Nothing in between, nothing ahead: what your finger is on is what
+  // you get.
+  const tip = hand.pinch ? P[4] : P[8];
+  const px = clamp(tip.x, 6, EW - 6), py = clamp(tip.y, 6, EH - 6);
   r.bx = r.ox = P[0].x; r.by = r.oy = P[0].y;
-  // Prediction (like Quest): the camera and model run ~60-70 ms behind your real hand. When the hand moves fast,
-  // lead the cursor along its motion to hide that delay. Still or pinching: no lead, so it's steady and clicks
-  // land exactly where you are.
-  let px = tx, py = ty, w = 0;
-  if (r.lt && t > r.lt && S.predict !== false) {
-    const dtm = Math.min(100, t - r.lt), vx = (tx - r.lx) / dtm, vy = (ty - r.ly) / dtm;
-    r.vx = (r.vx || 0) * 0.5 + vx * 0.5; r.vy = (r.vy || 0) * 0.5 + vy * 0.5;
-    const sp = Math.hypot(r.vx, r.vy);
-    w = hand.pinch ? 0 : clamp((sp - 0.08) / 0.35, 0, 1);
-    const lead = Math.min(110, (hands.lat || 60) + 30) * w;   // camera + model delay, plus what smoothing adds
-    let dx = r.vx * lead, dy = r.vy * lead; const m = Math.hypot(dx, dy);
-    if (m > 90) { dx *= 90 / m; dy *= 90 / m; }
-    px = clamp(tx + dx, 14, EW - 14); py = clamp(ty + dy, 14, EH - 14);
+  if (!r.ok || !Number.isFinite(r.ex)) { r.ex = px; r.ey = py; }
+  else {
+    // A little smoothing when the finger is nearly still (tracking jitter), none when it moves.
+    const m = Math.hypot(px - r.ex, py - r.ey), k = m > 24 ? 1 : 0.5 + m / 48;
+    r.ex += (px - r.ex) * k; r.ey += (py - r.ey) * k;
   }
-  r.lx = tx; r.ly = ty; r.lt = t;
-  if (!r.ok || !Number.isFinite(r.ex)) { r.ex = px; r.ey = py; r.vx = r.vy = 0; }
-  // Smoothing adapts to speed (like a One-Euro filter): steady when still, almost none when moving fast.
-  else { const k = hand.pinch ? 0.4 : 0.45 + 0.45 * w; r.ex += (px - r.ex) * k; r.ey += (py - r.ey) * k; }
   r.on = true;
   r.ok = true;
 }
@@ -946,18 +916,32 @@ function watchPerf(dt) {
   if (perf.slow >= 2) { S.glass = false; saveS(); layout(); toast('Frosted glass turned off to keep things smooth', 3000); }
 }
 
+/* The room is in metres, but the browser draws these HTML windows best at their real pixel size: tiny objects a
+   couple of "pixels" from the eye (what metres turn into) make phones draw them blurry and re-draw them as you
+   move, which flickers. So, like SK Vision, draw the scene scaled up to pixel units (same picture, the camera
+   sits at the centre), then put it back for everything else that works in metres. */
+function cssRender() {
+  scene.scale.setScalar(1 / PX);
+  renderer.render(scene, camera);
+  scene.scale.setScalar(1);
+  scene.updateMatrixWorld(true);
+}
+
 let last = performance.now(), started = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (document.visibilityState === 'visible') watchPerf(dt);
   head.update(dt);
-  camera.quaternion.copy(head.q);
+  // Like SK Vision: ignore the motion sensor's tiny jitter (under ~0.25°) and ease onto the rest. Every camera change
+  // moves every window on screen, so a still phone must give a perfectly still picture.
+  const ang = camera.quaternion.angleTo(head.q);
+  if (ang > 0.0045) camera.quaternion.slerp(head.q, ang > 0.2 ? 1 : 0.5);
   camera.updateMatrixWorld();
   wm.head();
   wm.update(dt);
   updatePointer(now, dt);
-  renderer.render(scene, camera);
+  cssRender();
   twins.render(camera, [...wm.wins.values(), ...wm.dying], hudRects(now));
   drawHud(now);
 }

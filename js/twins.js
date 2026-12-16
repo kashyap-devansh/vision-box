@@ -113,6 +113,8 @@ export class Twins {
       t.obj.visible = w.obj.visible;
       if (t.root.style.zIndex !== w.el.style.zIndex) t.root.style.zIndex = w.el.style.zIndex;
       if (t.root.style.opacity !== w.el.style.opacity) t.root.style.opacity = w.el.style.opacity;
+      const vis = w.dimmed ? 'hidden' : '';
+      if (t.root.style.visibility !== vis) t.root.style.visibility = vis;
       for (const it of t.items.values()) {
         const tr = it.orig?.style.transform || '';
         if (it.f.style.transform !== tr) it.f.style.transform = tr;
@@ -120,6 +122,7 @@ export class Twins {
       const clip = t.obj.visible && !this.noHoles ? this.holes(w, all, eye) : "";
       if (t.clip !== clip) { t.clip = clip; t.root.style.clipPath = clip; }
     }
+    this.scene.scale.setScalar(this.unit || 1);   // pixel scale, see main.js cssRender
     this.renderer.render(this.scene, camera);
   }
 

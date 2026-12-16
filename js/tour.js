@@ -36,7 +36,7 @@ export function initTour(ctx, acts) {
     ctx.hideRing?.(); ctx.toggleMenu?.(false);
     t.steps = stepList();
     t.i = 0;
-    t.w = wm.open({id: 'tour', kind: 'widget', cls: 'tour', w: 900, h: 600, dist: 1.4, pitch: 0.02,
+    t.w = wm.open({id: 'tour', kind: 'widget', cls: 'tour', w: 900, h: 600, dist: 1.3, pitch: 0.02, modal: true,
       onClose: () => { clearInterval(t.iv); t.w = null; }});
     render();
     clearInterval(t.iv);
@@ -102,7 +102,7 @@ export function initTour(ctx, acts) {
         break;
       case 'apps':
         title = 'Open your apps';
-        body = 'Open your hand, palm to the camera, fingers spread, and hold it still. Your apps pop out around it. A fist closes them.';
+        body = 'Open your hand, palm to the camera, fingers spread, and hold it still. Your apps open in front of you. A fist closes them.';
         extra = `<p class="status"></p>`;
         btns = skip;
         break;
