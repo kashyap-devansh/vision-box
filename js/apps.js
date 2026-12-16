@@ -319,11 +319,12 @@ export function initApps(ctx) {
     const src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&autoplay=1&origin=${encodeURIComponent(location.origin)}`;
     w.body.innerHTML = `
       <div class="ytbox" data-twin data-twin-src="${src}&mute=1&controls=0"><iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-        <button class="ytcatch" data-act="yt.toggle" aria-label="Play or pause"></button></div>`;
+        <button class="ytcatch big" data-act="yt.toggle" aria-label="Play or pause"></button></div>`;
     // SK Vision's player buttons, in the window's row of pills under the grab bar
-    if (w.abar) w.abar.innerHTML = `<button data-act="yt.home">Videos</button><button data-act="yt.back">−10s</button>
-      <button class="ytPlay" data-act="yt.toggle">Pause</button><button data-act="yt.fwd">+10s</button>
-      <button class="ytMute" data-act="yt.mute">Mute</button><button class="ytCin" data-act="yt.cinema">Cinema</button>`;
+    // Player controls: their own row of big buttons right under the video (the window's buttons are further down).
+    if (w.abar) w.abar.innerHTML = `<button data-act="yt.home">${I.list}Videos</button><button data-act="yt.back">${I.rewind}10s</button>
+      <button class="ytPlay main" data-act="yt.toggle">${I.pause}</button><button data-act="yt.fwd">10s${I['fast-forward']}</button>
+      <button class="ytMute" data-act="yt.mute">${I['volume-2']}</button><button class="ytCin" data-act="yt.cinema">${I['maximize-2']}Cinema</button>`;
     yt.frame = w.body.querySelector('iframe');
     yt.frame.addEventListener('load', () => ytHello(yt.frame), {once: true});
     wm.focus(w);
@@ -335,8 +336,8 @@ export function initApps(ctx) {
   }
   function ytUI() {
     const w = wm.get('yt'); if (!w) return;
-    const p = w.el.querySelector('.ytPlay'); if (p) p.textContent = yt.playing ? 'Pause' : 'Play';
-    const m = w.el.querySelector('.ytMute'); if (m) m.textContent = yt.muted ? 'Sound on' : 'Mute';
+    const p = w.el.querySelector('.ytPlay'); if (p) p.innerHTML = yt.playing ? I.pause : I.play;
+    const m = w.el.querySelector('.ytMute'); if (m) m.innerHTML = yt.muted ? I['volume-x'] : I['volume-2'];
     w.el.querySelector('.ytCin')?.classList.toggle('sel', yt.cinema);
   }
   addEventListener('message', e => {

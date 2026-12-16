@@ -26,6 +26,12 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 ### Hand controls
 
 - **Point** your index finger at a button and **hold still for about two thirds of a second** to click (the ring fills up first).
+- **Small buttons are easy to hit:** the cursor snaps to a button when it's just beside one, and holds on to the
+  button it's on until you clearly move off, so it doesn't jump between two neighbours. A pinch clicks the button it
+  started on, even if your fingers pulled the cursor off it a little. After a click, hold-to-click waits until you
+  move your finger, so it never clicks twice or clicks what appears behind.
+- **Video controls** are big buttons right under the video (back 10 s, play/pause, forward 10 s, sound, cinema);
+  the window's own buttons (Closer, Further, …) are a separate row below the move bar.
   Moving your finger starts the time again, so passing over buttons never clicks them.
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.

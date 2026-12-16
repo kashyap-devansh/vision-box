@@ -106,7 +106,14 @@ body.glass .win.framed{background:rgba(18,20,28,.55);backdrop-filter:blur(26px) 
 .grab::after{content:"";width:200px;height:12px;border-radius:12px;background:rgba(255,255,255,.4);transition:background .15s}
 .grab.hover::after,.win.dragging .grab::after,.win.resizing .grab::after{background:var(--acc)}
 .wbar{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.wbar .abar{display:contents}
+/* an app's own controls (the video player's): big buttons, their own row under the app */
+.abar{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:16px 0 2px}
+.abar:empty{display:none}
+.abar button{min-height:92px;padding:0 32px;font-size:28px;gap:12px}
+.abar button svg{width:36px;height:36px}
+.abar button.main{width:120px;padding:0;background:#fff;color:#0b0b0d}
+.abar button.main.hover{background:var(--acc)}
+.wbar button{min-height:70px;font-size:24px;padding:0 26px}
 .pctl{position:absolute;top:-116px;right:14px;display:flex;gap:6px;align-items:center;background:var(--glass);border:1.5px solid var(--line);border-radius:999px;padding:0}
 .pctl span{font-size:24px;font-weight:600;color:var(--sub);padding:0 6px}
 .pctl button{width:96px;min-height:96px;height:96px;padding:0;font-size:46px;font-weight:500;background:transparent;border:0}

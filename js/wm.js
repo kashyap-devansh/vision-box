@@ -64,8 +64,8 @@ export class WM {
     // with round − / + buttons above the top right corner. Small widgets get only the − / +.
     const pctl = `<div class="pctl"><button data-act="win.smaller" aria-label="Smaller">−</button><span>Size</span><button data-act="win.bigger" aria-label="Bigger">+</button></div>`;
     const mini = o.chrome === 'mini', framed = o.chrome !== false;
-    const foot = framed && !mini ? `<div class="grab" data-grab aria-label="Move"></div>
-      <div class="wbar"><span class="abar"></span><button data-act="win.closer">Closer</button><button data-act="win.further">Further</button>
+    const foot = framed && !mini ? `<div class="abar"></div><div class="grab" data-grab aria-label="Move"></div>
+      <div class="wbar"><button data-act="win.closer">Closer</button><button data-act="win.further">Further</button>
         <button class="follow" data-act="win.follow"></button><button data-act="win.close">Close</button></div>` : '';
     let pw = o.w, ph = o.h, wi = 2;
     // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).

@@ -534,7 +534,7 @@ ctx.handsState = () => ({on: S.hands, ready: hands.ready, loading: handsLoading,
 /* ---------- pointer: hand ray, look, touch or mouse ---------- */
 const ptr = {x: 0, y: 0, src: null};
 let hoverEl = null, hotWin = null, pressEl = null, pressAt = null, drag = null;
-const dwellAt = {x: 0, y: 0};
+const dwellAt = {x: 0, y: 0}, pressLast = {x: 0, y: 0}, afterClick = {on: false, x: 0, y: 0};
 let dwellEl = null, dwellT = 0, dwellDone = null, pending = null, touchPtr = null;
 const DWELL = 1100, GAIN = 1.5, DEAD = 16;
 let lastP = -1, lastCls = '';
@@ -546,11 +546,51 @@ function ray(x, y) {
   return {yaw: Math.atan2(-v3.x, -v3.z), pitch: Math.asin(clamp(v3.y, -1, 1))};
 }
 
+/* What the cursor is on. With a hand, buttons are made easier to hit (they're small once a window is across the
+   room, and fingertip tracking wobbles a few pixels):
+   - sticky: the button you're on stays chosen until the cursor is clearly off it (10 px), so it never flickers
+     between two neighbouring buttons;
+   - magnetic: just beside a small button (up to ~26 px away, nothing pressable right under the cursor), that button is
+     chosen. Found by asking the page what's at 16 points around the cursor. */
+const ACT = '[data-act],[data-seek]';
+const AROUND = [];
+for (const r of [13, 26]) for (let i = 0; i < 8; i++) AROUND.push([Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r]);
+const MAGNET = 26;
+function actAt(x, y) { const e = document.elementFromPoint(eyeX + x, y); return {e, a: e?.closest?.(ACT) || null}; }
+function gapTo(el) {   // screen pixels from the cursor to the element's box (0 inside)
+  const r = el.getBoundingClientRect(), x = eyeX + ptr.x, y = ptr.y;
+  return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+}
 function hitTest() {
-  const e = document.elementFromPoint(eyeX + ptr.x, ptr.y);
-  let el = e?.closest?.('[data-act],[data-grab],[data-seek],[data-scroll]') || null;
+  const {e, a} = actAt(ptr.x, ptr.y);
+  const win0 = e?.closest?.('.win') || null;
+  let el = a;
+  if (ptr.src === 'ray' || ptr.src === 'look') {
+    // Only buttons of what the cursor is actually on: the same window, or the same on-screen panel; never one of a
+    // window behind it (say, after the apps grid opened on top).
+    const scope = e && uiEl.contains(e) ? (e.closest('#ui > *') || uiEl) : win0;
+    const inScope = c => !scope || scope.contains(c);
+    if (hoverEl && hoverEl !== el && hoverEl.isConnected && hoverEl.matches(ACT) && inScope(hoverEl) && gapTo(hoverEl) < 10) el = hoverEl;
+    // (Not when the cursor is on a window's glass frame: that's where you pinch to grab it.)
+    else if ((!el || el.classList.contains('big')) && e !== win0) {
+      let best = null, bd = MAGNET;
+      const seen = new Set();
+      for (const [dx, dy] of AROUND) {
+        const c = actAt(ptr.x + dx, ptr.y + dy).a;
+        if (!c || seen.has(c) || c === el || c.classList.contains('big')) continue;
+        seen.add(c);
+        if (!inScope(c)) continue;
+        const r = c.getBoundingClientRect();
+        if (Math.min(r.width, r.height) > 80) continue;   // big targets (video cards) are easy to hit; only small buttons pull,
+                                                          // so you can still pinch the space between cards to grab the window
+        const d = gapTo(c); if (d < bd) { bd = d; best = c; }
+      }
+      if (best) el = best;
+    }
+  }
+  if (!el) el = e?.closest?.('[data-grab],[data-scroll]') || null;
   if (el && mode === 'draw' && !uiEl.contains(el)) el = null;   // drawing: screens ignore your hand, only the pen bar reacts
-  return {el, win: e?.closest?.('.win') || null};
+  return {el, win: el?.closest?.('.win') || win0};
 }
 
 let aimWin = null;
@@ -569,7 +609,7 @@ function setHover(el, win) {
 
 function press() {
   const el = hoverEl;
-  pressEl = el; pressAt = {x: ptr.x, y: ptr.y};
+  pressEl = el; pressAt = {x: ptr.x, y: ptr.y}; pressLast.x = ptr.x; pressLast.y = ptr.y;
   if (!el && mode === 'draw') { startStroke(); return; }   // drawing: pinch (or touch) and move draws; the pen bar still clicks
   if (!el) { grabLater(hotWin?.__win, false); return; }
   if (el.hasAttribute('data-grab')) { const w = el.closest('.win').__win; drag = wm.beginDrag(w, ptr, ray); return; }
@@ -609,7 +649,11 @@ function release(trusted) {
   }
   const el = pressEl; pressEl = null;
   el?.classList.remove('press');
-  if (el && el === hoverEl && el.dataset.act) return activate(el, trusted);
+  // The button you pinched on is clicked when you let go, even if the cursor slid off it while your fingers closed
+  // and opened (they move the tip a little); only a clear move (a drag or scroll) cancels it.
+  // (Measured while the fingers were still closed: as they open, the cursor goes from the thumb tip back to the index tip.)
+  const q = ptr.src === 'ray' ? pressLast : ptr;
+  if (el && el.dataset.act && (el === hoverEl || (pressAt && Math.hypot(q.x - pressAt.x, q.y - pressAt.y) < 45))) return activate(el, trusted);
   if (trusted && pending && performance.now() - pending.t < 10000) { const p = pending; pending = null; p.fn(p.el, {trusted}); }
 }
 
@@ -638,6 +682,9 @@ function checkArm() {
 }
 
 function activate(el, trusted) {
+  // After a click, point-and-hold waits until the finger moves: what was behind the button (a closing menu, the apps
+  // grid) must not get clicked just because the finger is still there.
+  afterClick.on = true; afterClick.x = ptr.x; afterClick.y = ptr.y;
   disarm();
   const fn = acts[el.dataset.act];
   if (!fn) return;
@@ -672,8 +719,8 @@ function castRay(P, world, t) {
   r.bx = r.ox = P[0].x; r.by = r.oy = P[0].y;
   if (!r.ok || !Number.isFinite(r.ex)) { r.ex = px; r.ey = py; }
   else {
-    // A little smoothing when the finger is nearly still (tracking jitter), none when it moves.
-    const m = Math.hypot(px - r.ex, py - r.ey), k = m > 24 ? 1 : 0.5 + m / 48;
+    // Steady when the finger is nearly still (tracking wobbles a few pixels), none once it really moves.
+    const m = Math.hypot(px - r.ex, py - r.ey), k = Math.min(1, 0.22 + m / 26);
     r.ex += (px - r.ex) * k; r.ey += (py - r.ey) * k;
   }
   r.on = true;
@@ -769,6 +816,7 @@ function updatePointer(now, dt) {
     else { release(false); hand.moved = false; }
   }
   if (stroke) growStroke();
+  if (pressEl && hand.pinch && ptr.src === 'ray') { pressLast.x = ptr.x; pressLast.y = ptr.y; }
 
   twoHands(now, handOn);
   if (pendGrab && !two) {
@@ -808,7 +856,8 @@ function updatePointer(now, dt) {
   } else if (dwellOn) dwellEl = null;
   // Point and hold: index finger out, held STILL on a button, clicks it. About a second (keys a bit quicker), and
   // the time starts again if the finger moves, so sweeping across buttons never clicks one by accident.
-  if (!dwellOn && !drag && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act) {
+  if (afterClick.on && Math.hypot(ptr.x - afterClick.x, ptr.y - afterClick.y) > 25) afterClick.on = false;
+  if (!dwellOn && !drag && !afterClick.on && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act && !hoverEl.classList.contains('big')) {
     if (dwellEl !== hoverEl || Math.hypot(ptr.x - dwellAt.x, ptr.y - dwellAt.y) > 20) { dwellEl = hoverEl; dwellT = now; dwellAt.x = ptr.x; dwellAt.y = ptr.y; }
     if (hoverEl !== dwellDone) {
       const need = hoverEl.classList.contains('key') ? 450 : 650;
