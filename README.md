@@ -123,10 +123,14 @@ finger** on the screen. In a VR box you have to wait for it. Ad-free playback th
 have YouTube Premium and are signed in to YouTube in Chrome, the player usually shows no ads.
 
 **Ads in a VR box:** the right eye's video is a second YouTube player (the browser can't copy another site's video
-into the other eye), and YouTube gives each player its own ads, so the two eyes could show different ads. A player
-showing an ad reports the ad's length instead of the video's; while the two players' lengths disagree, the right
-eye's copy is covered in black and not synced, and it comes back when both are on the video again (`adCheck` in
-`js/apps.js`). Checked with a simulated ad; real ads weren't served to the test browser.
+into the other eye), and YouTube gives each player its own ads. One eye on an ad and the other on something else
+is uncomfortable (the two pictures fight), so both eyes get the same thing: while either player shows an ad (it
+reports the ad's length instead of the video's), the video is covered in both eyes by an **Ad playing** card with
+how long is left, and the sound keeps going. **Skip ad** on the card reloads the player at the point you were at
+(YouTube's own Skip button is inside YouTube's page, which a hand cursor can't press); YouTube may start another
+ad after a reload. In a VR box YouTube's own controls are off (only the left eye's player would show them): the
+red **timeline** under the video is VisionBox's own, in both eyes; point and pinch on it to jump. Checked with a
+simulated ad; real ads weren't served to the test browser.
 
 ## Apps inside
 

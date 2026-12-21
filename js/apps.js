@@ -260,13 +260,51 @@ export function initApps(ctx) {
      the two lengths disagree one of them is in an ad: the right eye's copy is covered (black) and not synced, until
      both are on the video again. */
   function adCheck() {
-    const box = yt.twin?.parentElement; if (!box) return;
     const same = yt.dur > 0 && yt.tDur > 0 && Math.abs(yt.dur - yt.tDur) < 1.5;
     yt.same = same;
-    box.classList.toggle('adwait', !same);
+    if (same && !yt.cdur) yt.cdur = yt.dur;            // both on the video: that's its real length
+    const k = yt.cdur, off = d => d > 0 && Math.abs(d - k) > 2;
+    yt.mainAd = k ? off(yt.dur) : false;
+    yt.twinAd = k ? off(yt.tDur) : false;
+    const twinOn = !!yt.twin?.isConnected && ctx.S.vr;
+    // Which one is in an ad is only known once we know the video's length; until then, any disagreement counts.
+    yt.ad = twinOn && (yt.mainAd || yt.twinAd || (!k && yt.dur > 0 && yt.tDur > 0 && !same));
+    yt.twin?.parentElement?.classList.toggle('adwait', twinOn && (!same || yt.ad));
+    const card = wm.get('yt')?.body.querySelector('.ytad');
+    if (card && card.hidden === yt.ad) card.hidden = !yt.ad;
   }
+  /* Both eyes see the same thing during an ad: a card over the video in the left eye, copied to the right eye by
+     the reflection (the right eye's own player is hidden), with how long is left. The sound keeps playing. */
+  function ytTick() {
+    const w = wm.get('yt'); if (!w || !yt.id) return;
+    const now = performance.now();
+    if (!yt.mainAd) yt.cTime = ytNow();
+    if (yt.ad) {
+      const left = yt.mainAd ? yt.dur - ytNow() : yt.tDur - (yt.tTime + (yt.tState === 1 ? (now - yt.tAt) / 1000 : 0));
+      const cd = w.body.querySelector('.ytad .cd');
+      const s = left > 0 && left < 600 ? `${Math.ceil(left)} s left` : '';
+      if (cd && cd.textContent !== s) cd.textContent = s;
+    }
+    const k = yt.cdur || (!yt.mainAd ? yt.dur : 0), t = yt.mainAd ? yt.cTime : ytNow();
+    const b = w.body.querySelector('.ytline .seek b'), t0 = w.body.querySelector('.ytline .t0'), t1 = w.body.querySelector('.ytline .t1');
+    if (b && k > 0) b.style.transform = `scaleX(${clamp(t / k, 0, 1).toFixed(4)})`;
+    if (t0) { const x = fmtTime(t); if (t0.textContent !== x) t0.textContent = x; }
+    if (t1) { const x = k > 0 ? fmtTime(k) : ''; if (t1.textContent !== x) t1.textContent = x; }
+  }
+  setInterval(ytTick, 250);
+  /* Skip ad: YouTube's own Skip button is inside YouTube's page, which a hand cursor can't press. This reloads the
+     player that's showing the ad at the point you were at. YouTube may show another ad after a reload. */
+  acts['yt.skipad'] = () => {
+    if (!yt.id) return;
+    if (yt.mainAd || !yt.twinAd) {
+      ytCmd('loadVideoById', [{videoId: yt.id, startSeconds: Math.max(0, yt.cTime)}], 'main');
+      yt.time = yt.cTime; yt.at = performance.now(); yt.dur = 0;
+    }
+    if (yt.twinAd) { ytCmd('loadVideoById', [{videoId: yt.id, startSeconds: Math.max(0, ytNow())}], 'twin'); yt.tDur = 0; }
+    toast('Skipping… if YouTube starts another ad, try again in a bit', 2200);
+  };
   setInterval(() => {
-    if (!yt.frame || !yt.twin?.isConnected || !yt.ready || !yt.same) return;
+    if (!yt.frame || !yt.twin?.isConnected || !yt.ready || !yt.same || yt.ad) return;
     const now = performance.now();
     const main = yt.time + (yt.playing ? (now - yt.at) / 1000 : 0);
     const twin = yt.tTime + (yt.tState === 1 ? (now - yt.tAt) / 1000 : 0);
@@ -316,7 +354,7 @@ export function initApps(ctx) {
         paste a link, or open a video from the YouTube app with Share → VisionBox.`));
   }
   yt.req = 0;
-  const card = v => `<button class="vcard" data-act="yt.play" data-id="${v.id}" data-t="${esc(v.title || '')}" data-c="${esc(v.ch || '')}">
+  const card = v => `<button class="vcard" data-act="yt.play" data-id="${v.id}" data-t="${esc(v.title || '')}" data-c="${esc(v.ch || '')}" data-d="${v.dur > 0 ? v.dur : ''}">
       <span class="vt"><img src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg" alt="" loading="lazy">${v.dur ? `<b class="dur${v.dur < 0 ? ' live' : ''}">${feed.dur(v.dur)}</b>` : ''}</span>
       ${v.title ? `<span class="ti">${esc(v.title)}</span>` : ''}
       ${v.ch || v.views >= 0 ? `<span class="me">${esc([v.ch, feed.views(v.views ?? -1), v.ago].filter(Boolean).join(' · '))}</span>` : ''}
@@ -327,10 +365,17 @@ export function initApps(ctx) {
     rec.unshift({id, title: info.title || '', ch: info.ch || ''}); store.set('ytRecent', rec.slice(0, 30));
     yt.last = id;
     yt.id = id; yt.playing = true; yt.time = 0; yt.at = performance.now(); yt.ready = false; yt.dur = 0; yt.tDur = 0; yt.same = false;
+    yt.cdur = info.dur || 0; yt.cTime = 0; yt.ad = yt.mainAd = yt.twinAd = false;
     const src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&autoplay=1&origin=${encodeURIComponent(location.origin)}`;
+    // In a VR box YouTube's own controls are off (only the left eye's player would show them, its red timeline
+    // included): our timeline under the video is in both eyes. Holding the phone, YouTube's controls stay (you can
+    // tap its Skip ad button there).
+    const vr = !!ctx.S.vr;
     w.body.innerHTML = `
-      <div class="ytbox" data-twin data-twin-src="${src}&mute=1&controls=0"><iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-        <button class="ytcatch big" data-act="yt.toggle" aria-label="Play or pause"></button></div>`;
+      <div class="ytbox" data-twin data-twin-src="${src}&mute=1&controls=0"><iframe src="${src}${vr ? '&controls=0' : ''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <button class="ytcatch big" data-act="yt.toggle" aria-label="Play or pause"></button>
+        <div class="ytad" hidden><b>Ad playing</b><span class="cd"></span><button data-act="yt.skipad">${I['skip-forward']}Skip ad</button></div></div>
+      <div class="ytline"><span class="t0">0:00</span><button class="seek" data-seek="yt" aria-label="Timeline"><b></b></button><span class="t1"></span></div>`;
     // SK Vision's player buttons, in the window's row of pills under the grab bar
     // Player controls: their own row of big buttons right under the video (the window's buttons are further down).
     if (w.abar) w.abar.innerHTML = `<button data-act="yt.home">${I.list}Videos</button><button data-act="yt.back">${I.rewind}10s</button>
@@ -374,7 +419,7 @@ export function initApps(ctx) {
       ytUI();
     }
   });
-  acts['yt.play'] = el => playYT(el.dataset.id, {title: el.dataset.t, ch: el.dataset.c});
+  acts['yt.play'] = el => playYT(el.dataset.id, {title: el.dataset.t, ch: el.dataset.c, dur: +el.dataset.d || 0});
   acts['yt.home'] = el => { setCinema(false); renderYTHome(winOf(el), yt.last ? 'next' : yt.tab); };
   acts['yt.tab'] = el => renderYTHome(winOf(el), el.dataset.tab, '');
   acts['yt.search'] = el => { const w = winOf(el); openKeyboard({ph: 'Search YouTube', value: yt.tab === 'search' ? yt.q : '', onGo: t => {
@@ -519,6 +564,11 @@ export function initApps(ctx) {
 
   /* Seek bars: pinch/tap position along the bar picks the time. */
   ctx.seek = (el, frac) => {
+    if (el.dataset.seek === 'yt') {
+      if (!yt.cdur || yt.ad) return;
+      yt.time = clamp(frac, 0, 1) * yt.cdur; yt.at = performance.now();
+      ytCmd('seekTo', [yt.time, true]); ytTick(); return;
+    }
     const m = el.dataset.seek === 'vid' ? viewerVideo : audio;
     if (m && m.duration) m.currentTime = clamp(frac, 0, 1) * m.duration;
   };

@@ -417,6 +417,19 @@ body.modal .win:not(.modal):not(.k-ui){pointer-events:none}
 .fw{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;}
 .fw>*{position:absolute;left:0;top:0;transform-origin:0 0}
 .clk b{white-space:nowrap}
-/* right eye's YouTube copy while one of the two players shows an ad (js/apps.js adCheck) */
-.twinbox.adwait{background:#000}
-.twinbox.adwait iframe{visibility:hidden}
+/* While one of the two YouTube players shows an ad (js/apps.js adCheck), the right eye's own player is hidden, so
+   both eyes see the same card (the left eye's, copied by the reflection). */
+.twinbox.adwait{visibility:hidden}
+.ytad{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  background:radial-gradient(120% 90% at 50% 40%,#26282d,#111214)}
+.ytad[hidden]{display:none}
+.ytad b{font:700 44px Inter,sans-serif;color:var(--ink)}
+.ytad .cd{font:600 30px Inter,sans-serif;color:var(--sub);font-variant-numeric:tabular-nums;min-height:36px}
+.ytad button{min-height:84px;padding:0 34px;font-size:28px;gap:12px}
+/* our own timeline under the video, in both eyes (VR box: YouTube's own controls are off) */
+.ytline{display:none;align-items:center;gap:16px;padding:14px 8px 0}
+body.vr .ytline{display:flex}
+.ytline span{font:600 22px Inter,sans-serif;color:var(--sub);font-variant-numeric:tabular-nums;min-width:80px;text-align:center}
+.ytline .seek{height:48px}
+.ytline .seek b{background:#ff0033}
+.ytline .seek.hover b{height:12px;margin-top:-6px}
