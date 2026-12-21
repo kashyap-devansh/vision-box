@@ -23,8 +23,15 @@
 <div id="stage">
   <div id="eye">
     <video id="cam" playsinline muted autoplay></video>
-    <div id="space"></div>
-    <!-- On-screen controls (both eyes get them through the mirror) -->
+  </div>
+</div>
+<!-- Windows: each one copied into the right eye at its own depth (js/flat.js) -->
+<div id="wst"><div id="space"></div></div>
+<!-- Right-eye copies of pages from other sites (the mirror can't copy those). -->
+<div id="twins" hidden></div>
+<!-- On-screen controls, in front of the windows (both eyes get them through the mirror) -->
+<div id="stage2">
+  <div id="eye2">
     <div id="ui">
       <div id="chip"><i id="dot"></i><span id="chipT">Starting…</span></div>
       <div class="dbar" id="drawBar" hidden>
@@ -43,8 +50,6 @@
     </div>
   </div>
 </div>
-<!-- Right-eye copies of pages from other sites (the mirror can't copy those). -->
-<div id="twins" hidden></div>
 <!-- Drawn on top in both eyes: your hands, the cursor, air drawings, messages. -->
 <div id="hud">
   <canvas id="handc"></canvas>

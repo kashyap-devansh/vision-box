@@ -26,11 +26,15 @@ svg.b{fill:currentColor}
 /* ---------- stereo stage ---------- */
 #stage{position:fixed;left:0;top:0;height:100%}
 #eye{position:absolute;top:0;overflow:hidden;background:#000}
+#wst,#stage2{position:fixed;left:0;top:0;height:100%;pointer-events:none}
+#wst{width:100%}
+#space{position:absolute;top:0}
+#eye2{position:absolute;top:0;overflow:hidden;pointer-events:none}
 #cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;transition:filter .7s var(--ease);opacity:.999}
 body.cinema #cam{filter:brightness(.16) saturate(.6)}
 #eye.nocam{background:radial-gradient(120% 80% at 50% 0%,#12324a 0%,#05070c 60%)}
 #eye.nocam #cam{display:none}
-#space,#space>div{position:absolute;inset:0}
+#space>div{position:absolute;inset:0}
 #twins{position:fixed;top:0;overflow:hidden;pointer-events:none}
 #twins *{pointer-events:none!important}
 .twin{position:absolute}
@@ -405,7 +409,9 @@ body.modal .win:not(.modal):not(.k-ui){pointer-events:none}
 .cursor.fing.hot i{border-color:var(--acc)}
 .cursor.fing.pinch i{transform:scale(.7);background:var(--acc);border-color:var(--acc)}
 /* windows are flat layers placed by js/flat.js */
-.flat{position:absolute;inset:0;overflow:hidden}
+.flat{position:absolute;inset:0}
+.fso,.fsi{position:absolute;inset:0;pointer-events:none}
+.fsi{overflow:hidden}
 .fw{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;}
 .fw>*{position:absolute;left:0;top:0;transform-origin:0 0}
 .clk b{white-space:nowrap}

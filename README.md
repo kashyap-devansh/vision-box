@@ -36,9 +36,17 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
 - **− / +** in a screen's control bar, like SK Vision's Bigger / Smaller: **+** brings the screen closer (bigger), **−** sends
-  it further away (smaller). That's one control on purpose: both eyes see the same picture (SK Vision works the
-  same way), and without the two eyes seeing slightly different pictures, closer and bigger look exactly alike, so
-  separate size and distance buttons just felt broken.
+  it further away (smaller). In a VR box you also *see* it come closer (3D depth, below).
+- **3D depth in a VR box**, the way Meta Quest does it: Quest doesn't fake distance with size; it puts each window
+  at a real place in 3D and draws a separate picture for each eye from that eye's position. The small left-right
+  shift of a window between the two pictures (binocular disparity, bigger the nearer it is) is what your eyes use to
+  judge distance. VisionBox now does the same for every window: its right-eye copy is shifted by
+  `focal length x eye distance (63 mm) / depth`, so a window 3 m away shifts ~7 px and one brought to 1.7 m ~12 px
+  (on a 915 px wide phone). The camera picture stays at no shift (the room looks far away, as it is); the on-screen
+  buttons and messages float in front at ~1.1 m; the cursor takes the depth of whatever it's on, so it sits *on*
+  the window. Settings → **3D depth (VR box)**: Off / Normal / Strong. (Quest also has a depth sensor and head
+  position tracking, for placing windows on real walls and for parallax when you move; a phone in a box only
+  knows which way you turn, so those two aren't possible here.)
 - **Open palm, hold still** (either hand), or the **Apps** button (bottom right): your **apps grid** opens in front
   of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
 - **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
@@ -124,7 +132,7 @@ Google search, Reddit and X block it, so they can't be added. Normal Android app
 
 Tested in Chromium on a computer with a fake camera:
 
-- Both eyes show the same picture, including YouTube and websites
+- Both eyes show every window and its contents, each window at its own depth, including YouTube and websites
 - Opening apps, moving, resizing and closing windows
 - The whole tutorial, start to finish, with a simulated hand aiming the hand ray at the real buttons: pinch, three targets, scrolling, moving a window, opening apps (simulated because the fake camera has no real hand)
 - Hand tracking runs in a background thread: with it running, the 3D view stayed at a steady 60 fps
@@ -160,6 +168,11 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 ## How it works
 
 - **Two eyes from one page:** the left eye is the real page. A CSS double reflection (`-webkit-box-reflect`) copies it to the right eye for free.
+  Three layers, each copied at its own depth: the camera (`#stage`, copied straight across: far away), the windows
+  (`#wst`: each window has its own double reflection in `js/flat.js`, shifted by its disparity; the two eyes are
+  clipped with one `clip-path`), and the on-screen controls (`#stage2`, a little nearer). Chrome only draws a
+  reflection of a reflection when the outer element reaches the second mirror line and reflects at its own edge
+  (as `#stage` does); an eye-sized outer element with a large reflection gap shows nothing.
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** `js/wm.js` places each screen on a sphere around your head (three.js objects), with spring animations for every move, resize and fade. `js/flat.js` draws them.
 - **On-screen controls** (chip, menu, Apps button, pen bar, 📸 🔊) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.

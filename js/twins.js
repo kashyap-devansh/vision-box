@@ -108,6 +108,7 @@ export class Twins {
       t.obj.quaternion.copy(w.obj.quaternion);
       t.obj.scale.copy(w.obj.scale);
       t.obj.visible = w.obj.visible;
+      t.obj.userData.dx = -(w.obj.userData.dis || 0);   // the right eye sees it this much further left (its depth)
       if (t.root.style.zIndex !== w.el.style.zIndex) t.root.style.zIndex = w.el.style.zIndex;
       if (t.root.style.opacity !== w.el.style.opacity) t.root.style.opacity = w.el.style.opacity;
       const vis = w.dimmed ? 'hidden' : '';
@@ -142,13 +143,13 @@ export class Twins {
     const toLocal = (x, y) => { const dx = x - A.sx, dy = y - A.sy; return [(A.d * dx - A.c * dy) / det + W / 2, (-A.b * dx + A.a * dy) / det + H / 2]; };
     let path = '';
     for (const q of all) {
-      const Q = q.obj.userData.aff;
+      const Q = q.obj.userData.aff, sh = (w.obj.userData.dis || 0) - (q.obj.userData.dis || 0);   // depth difference
       if (q === w || !Q?.on || !q.obj.visible || (+q.el.style.zIndex || 0) <= z || (q.o && q.o.v < 0.05)) continue;
       const {W: qW, H: qH, parts} = this.box(q);
       for (const [x0, y0, x1, y1] of parts) {
         const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([px, py]) => {
           const u = px - qW / 2, v = py - qH / 2;
-          return toLocal(Q.sx + Q.a * u + Q.c * v, Q.sy + Q.b * u + Q.d * v);
+          return toLocal(Q.sx + sh + Q.a * u + Q.c * v, Q.sy + Q.b * u + Q.d * v);
         });
         path += this.quad(pts, W, H);
       }

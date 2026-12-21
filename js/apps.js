@@ -678,6 +678,7 @@ export function initApps(ctx) {
       ${seg('vr', 'Mode', [[true, 'VR box'], [false, 'In hand']])}
       ${num('world', 'World size (VR box)', Math.round(S.world * 100) + '%')}
       ${num('ipd', 'Eye distance', Math.round(S.ipd * 1000) / 10 + '%')}
+      ${seg('depth', '3D depth (VR box)', [[0, 'Off'], [1, 'Normal'], [2, 'Strong']])}
       ${num('fov', 'Camera angle', S.fov + '°')}
       <div class="srow"><span>Camera</span><button data-act="cam.next">${I['switch-camera']}Switch camera</button></div>
       ${seg('res', 'Camera quality', [[720, '720p'], [1080, '1080p']])}

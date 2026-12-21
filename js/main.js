@@ -13,7 +13,8 @@ import {Twins} from './twins.js';
              through the lenses). Lower shows more of the camera picture, so things look their real size.
    handLines: draw lines over your hands (SK Vision's skeleton). Off: you see just your hand and the cursor.
    swapLR:   swap the L / R labels on your hands. */
-const DEF = {vr: true, ipd: 0.46, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
+const UI_M = 1.1;   // how far away the on-screen controls look in a VR box (metres)
+const DEF = {vr: true, ipd: 0.46, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
   glass: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
@@ -22,7 +23,7 @@ const saveS = () => store.set('settings5', S);
 const params = new URLSearchParams(location.search);
 if (params.has('nohands')) S.hands = false; // for testing only, not saved
 
-const stage = $('#stage'), eye = $('#eye'), video = $('#cam'), space = $('#space');
+const stage = $('#stage'), eye = $('#eye'), video = $('#cam'), space = $('#space'), wst = $('#wst'), stage2 = $('#stage2'), eye2 = $('#eye2');
 const handc = $('#handc'), hctx = handc.getContext('2d');
 const cursors = [...document.querySelectorAll('.cursor')], reticles = [...document.querySelectorAll('.reticle')];
 const hudL = $('#hudL'), hudR = $('#hudR'), twinsEl = $('#twins');
@@ -47,7 +48,7 @@ const acts = Object.assign({}, apps.acts);
 
 /* ---------- layout: one real eye, mirrored twice into the other ---------- */
 let DPR = 1;   // the hand / cursor / drawing layer's pixel density
-let EW = 1, EH = 1, eyeX = 0, EYE_T = 0;
+let EW = 1, EH = 1, eyeX = 0, EYE_T = 0, UI_DIS = 0;
 function layout() {
   const W = innerWidth, H = innerHeight;
   document.body.classList.toggle('vr', S.vr);
@@ -60,31 +61,52 @@ function layout() {
     const w = Math.min(T, W - T);
     const left = Math.round(W / 2 - T / 2 - w / 2);
     const er = left + w;
-    // Two reflections = a copy shifted by T. The first mirror image lands off-screen.
-    let o = Math.max(W - er + 40, 0);
-    if ((o + T) % 2) o++;
-    const L2 = er + (o + T) / 2;
-    stage.style.cssText = `width:${L2}px;-webkit-box-reflect:right 0px`;
-    eye.style.cssText = `left:${left}px;width:${w}px;height:${H}px;-webkit-box-reflect:right ${o}px`;
-    EW = w; eyeX = left; EYE_T = T;
+    // Two reflections = a copy shifted by s. The first mirror image lands off-screen.
+    // The room (camera) is copied straight across (s = T: far away). The on-screen controls are copied a little
+    // less far, so they float in front of the windows, at about UI_M metres.
+    vrL = {W, H, T, w, left, er};
+    EW = w; eyeX = left; EYE_T = T; EH = H;
+    const ipdM = S.depth ? 0.063 * S.depth : 0;
+    copyEye(stage, eye, T);
+    // Windows: each one gets its own copy at its own depth (js/flat.js). Clipped to the two eyes.
+    space.style.cssText = `left:${left}px;width:${w}px;height:${H}px`;
+    wst.style.clipPath = `path("M${left} 0H${left + w}V${H}H${left}ZM${left + T} 0H${left + T + w}V${H}H${left + T}Z")`;
+    renderer.stereo = {T, ipd: ipdM};
   } else {
-    stage.style.cssText = `width:${W}px`;
-    eye.style.cssText = `left:0;width:${W}px;height:${H}px`;
+    for (const e of [stage, stage2]) e.style.cssText = `width:${W}px`;
+    for (const e of [eye, eye2]) e.style.cssText = `left:0;width:${W}px;height:${H}px`;
+    space.style.cssText = `left:0;width:${W}px;height:${H}px`;
+    wst.style.clipPath = '';
+    renderer.stereo = null; UI_DIS = 0; vrL = null;
     EW = W; eyeX = 0; EYE_T = 0;
   }
   EH = H;
   renderer.setSize(EW, EH);
   camera.aspect = EW / EH;
   hudL.style.cssText = `left:${eyeX}px;width:${EW}px`;
-  hudR.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px`;
   twinsEl.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px;height:${EH}px`;
   twins.setSize(EW, EH);
   twins.setOn(S.vr);
   DPR = Math.min(devicePixelRatio || 1, 2);
   handc.width = Math.max(1, Math.round(W * DPR)); handc.height = Math.max(1, Math.round(H * DPR));
-  hudDrawn = true; uiDirty = true;
+  hudDrawn = true;
   updateFov();
   hand.ray.dc = null;
+}
+let vrL = null;
+function copyEye(st, e, s) {
+  const {W, H, w, left, er} = vrL;
+  let o = Math.max(W - er + 40, 0);
+  if ((o + s) % 2) o++;
+  st.style.cssText = `width:${er + (o + s) / 2}px;-webkit-box-reflect:right 0px`;
+  e.style.cssText = `left:${left}px;width:${w}px;height:${H}px;-webkit-box-reflect:right ${o}px`;
+}
+/* The on-screen controls and messages float in front of the windows, at about UI_M metres (needs the camera's
+   angle, so it's redone whenever that changes). */
+function uiDepth() {
+  UI_DIS = vrL && S.depth ? Math.round(focal() * 0.063 * S.depth / UI_M) : 0;
+  if (vrL) copyEye(stage2, eye2, vrL.T - UI_DIS);
+  hudR.style.cssText = `left:${eyeX + EYE_T - UI_DIS}px;width:${EW}px`;
 }
 
 /* The camera picture is placed explicitly (not object-fit), so its size is under our control:
@@ -103,6 +125,7 @@ function updateFov() {
   camera.fov = 2 * Math.atan(tanV * shown) * 180 / Math.PI;
   camera.updateProjectionMatrix();
   hand.ray.dc = null;
+  uiDepth();
 }
 addEventListener('resize', () => setTimeout(layout, 50));
 
@@ -380,7 +403,7 @@ function drawStrokes(c, lines) {
   c.globalAlpha = 1;
 }
 function setMode(m) {
-  mode = m; drawBar.hidden = m !== 'draw'; uiDirty = true;
+  mode = m; drawBar.hidden = m !== 'draw';
   document.body.classList.toggle('drawing', m === 'draw');
   toggleMenu(false); hideRing();
   if (m === 'draw') toast('Pinch and move to draw. Hand closer = nearer. Pinch on a screen to draw on it', 3200);
@@ -401,7 +424,7 @@ function toggleMenu(v) {
   const show = v === undefined ? menuEl.hidden : !!v;
   if (show) apps.renderMenu();
   if (menuEl.hidden === !show) return;
-  menuEl.hidden = !show; uiDirty = true;
+  menuEl.hidden = !show;
   if (show) hideRing();
 }
 ctx.hideRing = hideRing; ctx.toggleMenu = toggleMenu;
@@ -431,27 +454,6 @@ function palmRing(dt, now, handOn) {
     palm.t = 0; palm.at = null; palm.done = false;
   }
   hud.palmP = palm.t / 0.9;
-}
-
-/* The on-screen controls sit in front of everything, so the right eye's page copies need holes there too,
-   shaped like the controls: rounded rectangles, and a circle for each ring button. */
-let uiDirty = true, uiRects = [], uiRectsT = 0;
-function roundRect(x0, y0, x1, y1, r) {
-  r = Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2);
-  const pts = [];
-  for (const [cx, cy, a0] of [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]])
-    for (let i = 0; i <= 4; i++) { const a = a0 + i * Math.PI / 8; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
-  return pts;
-}
-function hudRects(now) {
-  if (!twins.count) return [];
-  if (uiDirty || now - uiRectsT > 700) {
-    uiRects = [...uiEl.children].filter(e => !e.hidden && e.offsetWidth)
-      .map(e => { const r = e.getBoundingClientRect(), rad = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
-        return roundRect(r.left - eyeX - 2, r.top - 2, r.right - eyeX + 2, r.bottom + 2, rad + 2); });
-    uiRectsT = now; uiDirty = false;
-  }
-  return uiRects;
 }
 
 /* ---------- status chip (top left) ---------- */
@@ -498,10 +500,10 @@ acts.snap = () => {
   x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(EW - 128, EH - 40, 116, 28);
   x.fillStyle = ACC; x.font = '700 15px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('VisionBox', EW - 70, EH - 25);
   shotUrl = cv.toDataURL('image/jpeg', 0.9);
-  $('#shotImg').src = shotUrl; $('#shot').hidden = false; uiDirty = true;
+  $('#shotImg').src = shotUrl; $('#shot').hidden = false;
   hideRing(); toggleMenu(false);
 };
-acts['shot.close'] = () => { $('#shot').hidden = true; uiDirty = true; };
+acts['shot.close'] = () => { $('#shot').hidden = true; };
 acts['shot.share'] = Object.assign(async () => {
   try {
     const blob = await (await fetch(shotUrl)).blob(), f = new File([blob], 'visionbox.jpg', {type: 'image/jpeg'});
@@ -793,7 +795,15 @@ function updatePointer(now, dt) {
     for (const c of cursors) c.className = 'cursor ' + cls;
     for (const r of reticles) r.className = 'reticle ' + rcls;
   }
-  if (showCur) { const tf = `translate3d(${ptr.x}px,${ptr.y}px,0)`; for (const c of cursors) c.style.transform = tf; }
+  // The right eye's cursor (and the gaze ring) sits at the depth of what it's on (a window, the controls, or the
+  // room far away), so your eyes see it on the window, not floating in front of it or behind it.
+  const cdis = UI_DIS - (hotWin?.__win ? (hotWin.__win.obj.userData.dis || 0) : hoverEl && uiEl.contains(hoverEl) ? UI_DIS : 0);
+  if (showCur) {
+    cursors[0].style.transform = `translate3d(${ptr.x}px,${ptr.y}px,0)`;
+    cursors[1].style.transform = `translate3d(${ptr.x + cdis}px,${ptr.y}px,0)`;
+  }
+  const rt = cdis ? `${cdis}px 0` : '';
+  if (reticles[1].style.translate !== rt) reticles[1].style.translate = rt;
 
   palmRing(dt, now, handOn);
 
@@ -942,7 +952,7 @@ ctx.handStatus = () => !S.hands ? 'Off' : handsError ? 'Error: ' + handsError : 
   : `${hand.vis ? 'Hand seen' : 'No hand'} · ${Math.round(hands.fps)} fps · ${hands.delegate}${hands.mode === 'worker' ? ', background' : ''}`;
 
 function apply(k) {
-  if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim') layout();
+  if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim' || k === 'depth') layout();
   if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
   if (k === 'twoHands') hands.setNumHands(S.twoHands ? 2 : 1);
@@ -985,7 +995,7 @@ function frame(now) {
   wm.update(dt);
   updatePointer(now, dt);
   cssRender();
-  twins.render(camera, [...wm.wins.values(), ...wm.dying], hudRects(now));
+  twins.render(camera, [...wm.wins.values(), ...wm.dying], []);   // (the on-screen controls are drawn above the copies now)
   drawHud(now);
 }
 setInterval(() => twins.syncAll([...wm.wins.values()]), 1000);   // changes are synced right away anyway

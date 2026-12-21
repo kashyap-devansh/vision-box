@@ -12,7 +12,14 @@ import * as THREE from 'three';
    for that, never sorts them in 3D (z-index decides what's in front), and nothing can poke through anything else.
 
    Each object's on-screen mapping is kept in `o.userData.aff` so other code can go from window pixels to screen
-   pixels and back (air drawings on windows, the right-eye copies' holes, snapshots). */
+   pixels and back (air drawings on windows, the right-eye copies' holes, snapshots).
+
+   Depth in a VR box (`stereo`), the way a headset does it: each eye sees the room from its own position, so a
+   window's picture in the right eye sits a little to the left of where it is in the left eye: more the nearer it
+   is (focal length x eye distance / depth, in pixels). That shift (binocular disparity) is what makes your eyes
+   see how far away something is; without it, closer just looks bigger. Each window gets its own right-eye copy
+   at its own shift with two CSS reflections (a mirror image of a mirror image is a straight copy), like the whole
+   eye used to be copied, so it costs no extra drawing: the GPU shows the same layer twice. */
 const M = new THREE.Matrix4();
 
 export class FlatRenderer {
@@ -20,6 +27,7 @@ export class FlatRenderer {
     this.domElement = document.createElement('div');
     this.domElement.className = 'flat';
     this.W = 1; this.H = 1;
+    this.stereo = null;   // {T: eye centre to eye centre (px), ipd: eye distance in metres (0 = no depth)}
   }
 
   setSize(w, h) { this.W = w; this.H = h; }
@@ -42,30 +50,35 @@ export class FlatRenderer {
     const w = document.createElement('div');
     w.className = 'fw';
     w.appendChild(el);
-    this.domElement.appendChild(w);
-    u.wrap = w; u.W = el.offsetWidth; u.H = el.offsetHeight; u.s = 0;
+    // outer (fso) > inner (fsi, clips to the eye) > wrapper > window. The two reflections live on fso and fsi.
+    const so = document.createElement('div'), si = document.createElement('div');
+    so.className = 'fso'; si.className = 'fsi';
+    si.appendChild(w); so.appendChild(si);
+    this.domElement.appendChild(so);
+    u.wrap = w; u.outer = so; u.inner = si; u.W = el.offsetWidth; u.H = el.offsetHeight; u.s = 0; u.dis = 0; u.rk = '';
     u.ro = new ResizeObserver(es => { for (const e of es) { const b = e.borderBoxSize?.[0]; u.W = b ? b.inlineSize : el.offsetWidth; u.H = b ? b.blockSize : el.offsetHeight; u.s = 0; } });
     u.ro.observe(el);
-    o.addEventListener('removed', () => { u.ro.disconnect(); w.remove(); u.wrap = null; });
+    o.addEventListener('removed', () => { u.ro.disconnect(); so.remove(); u.wrap = null; });
     return w;
   }
 
   place(o, camera, f, now) {
     const u = o.userData, el = o.element, a = u.aff || (u.aff = {on: false, tf: ''});
-    const wr = u.wrap && el.parentNode === u.wrap ? u.wrap : this.wrap(o);
-    if (el.style.zIndex !== wr.style.zIndex) wr.style.zIndex = el.style.zIndex;   // stacking is decided between wrappers
+    const wr = u.wrap && el.parentNode === u.wrap ? u.wrap : this.wrap(o), ow = u.outer;
+    if (el.style.zIndex !== ow.style.zIndex) ow.style.zIndex = el.style.zIndex;   // stacking is decided between wrappers
     M.multiplyMatrices(camera.matrixWorldInverse, o.matrixWorld);
     const e = M.elements, cx = e[12], cy = e[13], cz = e[14];
     const D = Math.hypot(cx, cy, cz);
     if (!o.visible || cz > -0.08 * D) {   // hidden, or level with / behind your head
       a.on = false;
-      if (wr.style.display !== 'none') wr.style.display = 'none';
+      if (ow.style.display !== 'none') ow.style.display = 'none';
       return;
     }
-    if (wr.style.display === 'none') wr.style.display = '';
+    if (ow.style.display === 'none') ow.style.display = '';
+    this.depth(u, -cz, f);
     // Centre: true perspective. Size: by distance, so a window keeps its size as you turn your head.
     const k = f / D;
-    a.sx = this.W / 2 + f * cx / -cz;
+    a.sx = this.W / 2 + f * cx / -cz + (u.dx || 0);
     a.sy = this.H / 2 - f * cy / -cz;
     // One window pixel to the right / down, in screen pixels (window +y is up in the room, down in CSS).
     a.a = e[0] * k; a.b = -e[1] * k; a.c = -e[4] * k; a.d = e[5] * k;
@@ -82,6 +95,32 @@ export class FlatRenderer {
     if (tf !== a.tf) { a.tf = tf; wr.style.transform = tf; }
   }
 }
+
+FlatRenderer.prototype.depth = function (u, z, f) {
+  const st = this.stereo;
+  const dis = st?.ipd ? Math.round(f * st.ipd / Math.max(z, 0.2)) : 0;
+  u.dis = dis;
+  // Right-eye copy at T - dis. The inner mirror image lands G px right of the eye (off both eyes); the outer
+  // element reaches to the second mirror line and reflects at its own edge (Chrome only draws the copy of a copy
+  // that way, like #stage), placed so the mirrored mirror image lands at T - dis: 2*g2 - G = T - dis.
+  let rk = '';
+  if (st) {
+    const s = st.T - dis;
+    let G = Math.round(st.T + this.W + 40);
+    if ((s + G) % 2) G++;
+    rk = `${this.W + (s + G) / 2}|${G}`;
+  }
+  if (rk !== u.rk) {
+    u.rk = rk;
+    const [ow, g] = rk ? rk.split('|') : ['', ''];
+    u.outer.style.width = ow ? ow + 'px' : '';
+    u.outer.style.right = ow ? 'auto' : '';
+    u.outer.style.webkitBoxReflect = ow ? 'right 0px' : '';
+    u.inner.style.width = ow ? this.W + 'px' : '';
+    u.inner.style.right = ow ? 'auto' : '';
+    u.inner.style.webkitBoxReflect = g ? `right ${g}px` : '';
+  }
+};
 
 /* Window pixels (three.js local units: from the centre, y up) <-> screen pixels, as last drawn. */
 export function localToScreen(o, lx, ly) {
