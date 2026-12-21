@@ -70,8 +70,6 @@ export function initApps(ctx) {
     const on = wm.toggleFollow(w);
     toast(on ? 'Following you: it moves with your head and keeps its place in view' : 'Stays here: it stays in this spot in the room', 2400);
   };
-  acts['win.closer'] = el => { const w = winOf(el); if (w) toast(`Distance ${Math.round(wm.nudgeDist(w, -1) * 100)}%`, 1200); };
-  acts['win.further'] = el => { const w = winOf(el); if (w) toast(`Distance ${Math.round(wm.nudgeDist(w, 1) * 100)}%`, 1200); };
   /* − / + (SK Vision's Bigger / Smaller): one control that moves the screen closer (bigger) or further away
      (smaller). With the same picture in both eyes, closer and bigger look exactly the same, so they're one thing. */
   const near = (el, dir) => { const w = winOf(el); if (!w) return; const dk = wm.nudgeDist(w, dir); toast(`Size ${Math.round(100 / dk)}%`, 1200); ctx.twins?.sync(w); };

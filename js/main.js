@@ -268,7 +268,7 @@ hands.numHands = S.twoHands ? 2 : 1;
    SK Vision's look: your hands as a see-through palm with a white skeleton (and an L / R badge), a ring cursor with a
    line from your wrist, a ring that fills while you point and hold, and air drawings. */
 let hudDrawn = false;
-const ACC = '#5ee0ff';
+const ACC = '#4c9dff';   // Meta blue
 const hud = {hot: false, dwell: 0, palm: null, palmP: 0};
 function drawHud(now) {
   const handOn = S.hands && hand.vis && now - hand.t < 500 && hand.P;

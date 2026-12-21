@@ -31,11 +31,11 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   started on, even if your fingers pulled the cursor off it a little. After a click, hold-to-click waits until you
   move your finger, so it never clicks twice or clicks what appears behind.
 - **Video controls** are big buttons right under the video (back 10 s, play/pause, forward 10 s, sound, cinema);
-  the window's own buttons (Stays here / Following you, Close) are a separate row below the move bar.
+  the window's own controls are in the control bar under the window.
   Moving your finger starts the time again, so passing over buttons never clicks them.
 - **Pinch** thumb + index also clicks.
 - **Pinch + hold** on a screen to move it. **Pinch twice** to bring it right in front of you; twice again sends it back.
-- **− Size +** above a screen, like SK Vision's Bigger / Smaller: **+** brings the screen closer (bigger), **−** sends
+- **− / +** in a screen's control bar, like SK Vision's Bigger / Smaller: **+** brings the screen closer (bigger), **−** sends
   it further away (smaller). That's one control on purpose: both eyes see the same picture (SK Vision works the
   same way), and without the two eyes seeing slightly different pictures, closer and bigger look exactly alike, so
   separate size and distance buttons just felt broken.
@@ -64,9 +64,13 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 
 ### Screens
 
-- Each screen is a **dark glass panel**: the app, a **grab bar** under it, and a row of pill buttons:
-  **Stays here / Following you** and **Close**. The **− Size +** pill above the top right corner brings it closer or
-  sends it further away.
+- Screens look like **Meta Quest's windows**: a solid dark grey rounded panel that the app fills, and under it a
+  separate floating **control bar** (Quest's pill bar): 📌 **pin** (stays here; turns blue when it's following
+  you), **−** / **+** (further / closer), the **grab handle** in the middle (pinch it to move the screen), and
+  **✕** close. The bar is dim until you point at that screen. Buttons are borderless and light up white when you
+  point at them; the accent colour is Meta blue.
+- New screens open **beside** the ones already open (in front of you if there's room, otherwise the nearest free
+  spot to the right or left), never on top of one, like Quest.
 - **Following you** works like a headset's "lazy follow": the screen holds still while you look around a little (so
   it doesn't swim with every small head or phone movement); once it's drifted ~11° out of its spot it glides back to
   where it sits in your view, keeps up while you turn, and settles without bouncing. Turning it on brings a screen
@@ -76,7 +80,7 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 - New screens open **in front of you**, where you're looking.
 - **Grab a screen anywhere**: pinch on it and hold still for a moment, or pinch and move. On a web page, pinch and
   move up/down still scrolls it; hold still or move sideways to grab the screen.
-- The screen you point at gets a **soft cyan outline**, and a bright one while you hold or resize it.
+- The screen you point at gets a **soft white outline**, and a bright one while you hold or resize it.
 - Each app remembers its size, distance and Following/Stays mode.
 - **Resize with two hands** (turn on Settings → **Two hands**): point at a screen, pinch with both hands, and pull
   them apart or push them together (40% to 260%). Off by default because tracking two hands is slower: while only
@@ -223,6 +227,14 @@ Installed with npm and copied into `vendor/` and `js/icons.js` by `npm run vendo
 ```sh
 npm install && npm run vendor   # only needed to update the libraries
 python3 -m http.server 8000      # then open http://localhost:8000/
+```
+
+Tests drive the app in headless Chromium with a fake hand (`test/hand.mjs` makes 21 hand landmarks for point,
+pinch, open palm and fist):
+
+```sh
+node test/cdp.mjs "http://127.0.0.1:8000/?test" 1280 720 test/reg.mjs          # hand-held
+VR=1 node test/cdp.mjs "http://127.0.0.1:8000/?test" 915 412 test/reg.mjs      # VR box (two eyes)
 ```
 
 The camera needs `localhost` or `https`. Add `?test=1&nohands` to skip the start screen on a desktop

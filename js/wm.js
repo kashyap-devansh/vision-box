@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
 import {h, clamp, store} from './util.js';
+import {I} from './icons.js';
 
 /* A tiling window manager in the room, in the spirit of Hyprland.
    Every window sits on a sphere around your head (yaw, pitch, distance).
@@ -61,12 +62,15 @@ export class WM {
     // Like SK Vision, windows float where you look (no tiling row). 'tile' still works if asked for.
     const kind = o.kind || 'float';
     const id = o.id || 'w' + (++this.seq);
-    // SK Vision's window: a dark glass frame holding the screen, a grab pill under it and a row of pill buttons,
-    // with round − / + buttons above the top right corner. Small widgets get only the − / +.
-    const pctl = `<div class="pctl"><button data-act="win.smaller" aria-label="Smaller">−</button><span>Size</span><button data-act="win.bigger" aria-label="Bigger">+</button></div>`;
+    // Meta Quest's window: a solid dark rounded panel (the app fills it), and floating under it a separate pill
+    // "control bar": follow, − / + on the left, the grab handle in the middle, close on the right. It's dim until
+    // you point at the window. Small widgets get a bar with only − / +.
     const mini = o.chrome === 'mini', framed = o.chrome !== false;
-    const foot = framed && !mini ? `<div class="abar"></div><div class="grab" data-grab aria-label="Move"></div>
-      <div class="wbar"><button class="follow" data-act="win.follow"></button><button data-act="win.close">Close</button></div>` : '';
+    const sz = `<button data-act="win.smaller" aria-label="Smaller">${I.minus}</button><button data-act="win.bigger" aria-label="Bigger">${I.plus}</button>`;
+    const pctl = mini ? `<div class="pctl qbar">${sz}</div>`
+      : `<div class="pctl qbar"><button class="follow" data-act="win.follow" aria-label="Follow you or stay here"></button>${sz}`
+        + `<div class="grab" data-grab aria-label="Move"></div><button class="qx" data-act="win.close" aria-label="Close">${I.x}</button></div>`;
+    const foot = framed && !mini ? `<div class="abar"></div>` : '';
     let pw = o.w, ph = o.h, wi = 2;
     // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).
     const pr = (kind === 'tile' || kind === 'float') && o.id ? store.get('winPrefs', {})[o.id] : null;
@@ -82,7 +86,11 @@ export class WM {
     this.scene.add(obj);
     this.wins.set(id, w);
 
-    const yaw = this.yaw + (o.yaw || 0), pitch = clamp(this.pitch + (o.pitch || 0), -1.2, 1.2);
+    let yaw = this.yaw + (o.yaw || 0);
+    const pitch = clamp(this.pitch + (o.pitch || 0), -1.2, 1.2);
+    // Like Quest: a new window opens in front of you if there's room, otherwise in the nearest free spot beside the
+    // windows already open, never on top of one.
+    if ((kind === 'float' || kind === 'widget') && o.yaw == null && !o.modal) { yaw = this.freeYaw(w, yaw, pitch); o.yaw = angDiff(yaw, this.yaw); }
     if (kind === 'tile') {
       this.insertTile(w, yaw);
     } else {
@@ -128,6 +136,26 @@ export class WM {
   }
 
   /* ---------- strip layout ---------- */
+  /* How much of your view a window takes: [half width, half height] in radians (estimated before it's drawn). */
+  halfAng(w) {
+    const main = isMain(w), px = PX * w.s * (main ? MAIN_BIG : 1);
+    const dist = (w.d.t || D) * (w.dk || 1) * this.distK * FAR * (main ? MAIN_FAR : 1);
+    const W = (w.el.offsetWidth || (w.pw || 360) + 24), H = (w.el.offsetHeight || (w.ph || (w.pw || 360) * 0.6) + 24) + 110;   // + the control bar
+    return [Math.atan(W * px / 2 / dist), Math.atan(H * px / 2 / dist)];
+  }
+  freeYaw(w, yaw0, pitch) {
+    const [hw, hh] = this.halfAng(w), gap = 0.05;
+    const others = [...this.wins.values()].filter(q => q !== w && !q.closing && q.kind !== 'ui' && (q.ws < 0 || w.ws < 0 || q.ws === w.ws));
+    const free = y => others.every(q => {
+      const [qw, qh] = this.halfAng(q);
+      return Math.abs(angDiff(y, q.y.t)) >= hw + qw + gap || Math.abs(pitch - q.p.t) >= hh + qh + gap;
+    });
+    for (let i = 0; i <= 40; i++) {
+      const off = Math.ceil(i / 2) * 0.04 * (i % 2 ? 1 : -1);   // 0, +0.04, -0.04, +0.08, … (right first, then left)
+      if (free(yaw0 - off)) return yaw0 - off;
+    }
+    return yaw0;
+  }
   angW(w) { return 2 * Math.atan(w.pw * w.s * PX * MAIN_BIG / 2 / (D * (w.dk || 1) * this.distK * FAR * MAIN_FAR)); }
 
   setDistK(k) {
@@ -358,7 +386,7 @@ export class WM {
 
   updButtons(w) {
     const f = w.el.querySelector('.follow');
-    if (f) { const on = this.following(w); f.textContent = on ? 'Following you' : 'Stays here'; f.classList.toggle('sel', on); }
+    if (f) { const on = this.following(w); f.innerHTML = on ? I['locate-fixed'] : I.pin; f.classList.toggle('sel', on); }
     w.el.classList.toggle('k-tile', w.kind === 'tile');
     w.el.classList.toggle('k-float', w.kind === 'float');
   }
