@@ -773,7 +773,9 @@ function updatePointer(now, dt) {
     else { lockUntil = 0; ptr.x = clamp(g.ex, 0, EW - 1); ptr.y = clamp(g.ey, 0, EH - 1); }
     ptr.src = 'ray';
   }
-  else if (S.vr) {
+  // Look + pinch only (Settings → Point with): the ring in the middle of your view points. With the fingertip
+  // (the default) your hand's cursor is the only cursor: no hand in view, no cursor.
+  else if (S.vr && S.aim === 'look') {
     ptr.x = EW / 2; ptr.y = EH / 2;
     // Look mode: pinch and move your hand to drag or scroll from the spot you look at.
     if (handOn && hand.pinch) {

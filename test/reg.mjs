@@ -39,6 +39,8 @@ export default async ({ev, shot, sleep}) => {
   ok('dragging by the frame', await ev(`!!__vb.drag`));
   await feed(6, () => at(fx - 110, fy, 'point', S));
   await away();
+  // (the drags can leave the window low, its bar off the bottom of the screen: bring it back in front first)
+  await ev(`__vb.wm.focus(Y()); 1`); await sleep(1200);
   // 4. follow pin
   b = await R('.win .follow');
   await feed(40, () => at(b.x, b.y, 'point', S));
@@ -53,6 +55,7 @@ export default async ({ev, shot, sleep}) => {
   await sleep(600);
   ok('fist closes it', await ev(`!__vb.wm.get('home')`));
   await away();
+  await ev(`__vb.wm.focus(Y()); 1`); await sleep(1200);
   // 6. close with the X
   b = await R('.win .qx');
   await feed(40, () => at(b.x, b.y, 'point', S));

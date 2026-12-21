@@ -148,9 +148,11 @@ body.glass .win.framed{background:rgba(32,33,37,.6);backdrop-filter:blur(26px) s
 #menuBtn{position:absolute;right:14px;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass);min-height:60px!important;padding:0 26px!important}
 .hudb{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass)!important;min-height:60px!important;width:62px;padding:0!important;font-size:24px!important}
 #shotBtn{left:14px}#sndBtn{left:88px}
-body.vr #chip{left:12%;top:9%}
-body.vr #menuBtn{right:11%;bottom:10%}
-body.vr #shotBtn{left:11%;bottom:10%}body.vr #sndBtn{left:calc(11% + 74px);bottom:10%}
+/* VR box: the buttons go along the top. At the bottom of a narrow eye they sat right on top of the windows'
+   control bars (pointing at a window's pin clicked 📸). The status chip goes under them. */
+body.vr #chip{left:12%;top:calc(7% + 56px)}
+body.vr #menuBtn{right:11%;top:7%;bottom:auto}
+body.vr #shotBtn{left:11%;top:7%;bottom:auto}body.vr #sndBtn{left:calc(11% + 60px);top:7%;bottom:auto}
 #menu{position:absolute;left:12px;right:12px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 82px));top:max(56px,env(safe-area-inset-top));max-width:520px;margin:auto auto 0;
   max-height:calc(100% - 150px);display:flex;flex-direction:column;background:var(--glass);border:1px solid var(--line);border-radius:26px;padding:16px}
 body.vr #menu{left:9%;right:9%;top:8%;bottom:24%;max-height:none;background:rgba(18,20,28,.94)}
@@ -415,3 +417,6 @@ body.modal .win:not(.modal):not(.k-ui){pointer-events:none}
 .fw{position:absolute;left:0;top:0;will-change:transform;pointer-events:none;}
 .fw>*{position:absolute;left:0;top:0;transform-origin:0 0}
 .clk b{white-space:nowrap}
+/* right eye's YouTube copy while one of the two players shows an ad (js/apps.js adCheck) */
+.twinbox.adwait{background:#000}
+.twinbox.adwait iframe{visibility:hidden}

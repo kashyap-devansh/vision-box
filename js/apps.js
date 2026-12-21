@@ -251,11 +251,22 @@ export function initApps(ctx) {
   // Right-eye twin of the YouTube player: muted, kept in step with the real one.
   ctx.twins.onFrame = (f, box) => {
     if (!box.classList.contains('ytbox')) return;
-    yt.twin = f; yt.tState = -1;
+    yt.twin = f; yt.tState = -1; yt.tDur = 0; yt.same = false;
+    f.parentElement?.classList.add('adwait');
     f.addEventListener('load', () => ytHello(f), {once: true});
   };
+  /* Ads: the right eye's copy is a second YouTube player, and YouTube gives each player its own ads, so the eyes
+     could show two different ads. A player showing an ad reports the ad's length instead of the video's, so while
+     the two lengths disagree one of them is in an ad: the right eye's copy is covered (black) and not synced, until
+     both are on the video again. */
+  function adCheck() {
+    const box = yt.twin?.parentElement; if (!box) return;
+    const same = yt.dur > 0 && yt.tDur > 0 && Math.abs(yt.dur - yt.tDur) < 1.5;
+    yt.same = same;
+    box.classList.toggle('adwait', !same);
+  }
   setInterval(() => {
-    if (!yt.frame || !yt.twin?.isConnected || !yt.ready) return;
+    if (!yt.frame || !yt.twin?.isConnected || !yt.ready || !yt.same) return;
     const now = performance.now();
     const main = yt.time + (yt.playing ? (now - yt.at) / 1000 : 0);
     const twin = yt.tTime + (yt.tState === 1 ? (now - yt.tAt) / 1000 : 0);
@@ -315,7 +326,7 @@ export function initApps(ctx) {
     const rec = store.get('ytRecent', []).map(r => typeof r === 'string' ? {id: r} : r).filter(r => r.id !== id);
     rec.unshift({id, title: info.title || '', ch: info.ch || ''}); store.set('ytRecent', rec.slice(0, 30));
     yt.last = id;
-    yt.id = id; yt.playing = true; yt.time = 0; yt.at = performance.now(); yt.ready = false;
+    yt.id = id; yt.playing = true; yt.time = 0; yt.at = performance.now(); yt.ready = false; yt.dur = 0; yt.tDur = 0; yt.same = false;
     const src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&autoplay=1&origin=${encodeURIComponent(location.origin)}`;
     w.body.innerHTML = `
       <div class="ytbox" data-twin data-twin-src="${src}&mute=1&controls=0"><iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
@@ -348,6 +359,7 @@ export function initApps(ctx) {
       if (i && typeof i === 'object') {
         if (typeof i.currentTime === 'number') { yt.tTime = i.currentTime; yt.tAt = performance.now(); }
         if (typeof i.playerState === 'number') yt.tState = i.playerState;
+        if (typeof i.duration === 'number') { yt.tDur = i.duration; adCheck(); }
       }
       return;
     }
@@ -358,6 +370,7 @@ export function initApps(ctx) {
       if (typeof i.currentTime === 'number') { yt.time = i.currentTime; yt.at = performance.now(); }
       if (typeof i.playerState === 'number') yt.playing = i.playerState === 1 || i.playerState === 3;
       if (typeof i.muted === 'boolean') yt.muted = i.muted;
+      if (typeof i.duration === 'number') { yt.dur = i.duration; adCheck(); }
       ytUI();
     }
   });
@@ -689,7 +702,7 @@ export function initApps(ctx) {
       ${tog('handLines', 'Show hand lines')}
       ${tog('twoHands', 'Two hands (resize with both; slower tracking)')}
       ${tog('swapLR', 'Swap left / right hand labels')}
-      ${tog('dwellGaze', 'No hand: look at a button to click')}
+      ${tog('dwellGaze', 'Look + pinch: with no hand, look at a button to click')}
       <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>
       <h3>Windows</h3>
       <div class="row"><button data-act="recenter">Bring all here</button><button data-act="layout.reset">Reset layout</button><button data-act="set.reset">Close all</button><button data-act="exit">Exit</button></div>
@@ -802,5 +815,5 @@ export function initApps(ctx) {
   const tourOpen = initTour(ctx, acts);
   function openTour() { const w = tourOpen(); w.app = 'tour'; return w; }
 
-  return {acts, openDefaults, openShared, openApp, openKeyboard, playYT, openTour, openHome, renderMenu, saveLayout};
+  return {acts, openDefaults, openShared, openApp, openKeyboard, playYT, openTour, openHome, renderMenu, saveLayout, yt};
 }

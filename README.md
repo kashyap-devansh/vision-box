@@ -16,6 +16,9 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 ## Using it
 
 1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Fingertip cursor** (default) or **Look + pinch**.
+   With the fingertip cursor, your hand's cursor is the only one: no ring in the middle of your view in a VR box
+   (that ring is only there in Look + pinch mode). In a VR box the 📸 🔊 and **Apps** buttons are along the top, so
+   they never sit on top of a window's control bar.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
 4. The first time you get just **YouTube** in front of you (clock, weather and the hand-controls card are in the
@@ -118,6 +121,12 @@ cursor can't press (browsers don't let one page click inside another). Holding t
 finger** on the screen. In a VR box you have to wait for it. Ad-free playback through Piped or Invidious was tried
 (Dec 2026): YouTube now blocks those servers with a "confirm you're not a bot" check, so it isn't possible. If you
 have YouTube Premium and are signed in to YouTube in Chrome, the player usually shows no ads.
+
+**Ads in a VR box:** the right eye's video is a second YouTube player (the browser can't copy another site's video
+into the other eye), and YouTube gives each player its own ads, so the two eyes could show different ads. A player
+showing an ad reports the ad's length instead of the video's; while the two players' lengths disagree, the right
+eye's copy is covered in black and not synced, and it comes back when both are on the video again (`adCheck` in
+`js/apps.js`). Checked with a simulated ad; real ads weren't served to the test browser.
 
 ## Apps inside
 
