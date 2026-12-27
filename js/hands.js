@@ -1,11 +1,15 @@
 /* Hand tracking with MediaPipe Hand Landmarker.
    Runs in a Web Worker on small copies of camera frames, so the 3D view never waits for it.
    Falls back to the main thread if workers can't run it. Only one frame is in flight at a time:
-   if the model is slower than the camera, frames are skipped instead of piling up. */
+   if the model is slower than the camera, frames are skipped instead of piling up.
+   Watchdog: if the worker stops answering (it crashed, ran out of memory, lost its GPU) or keeps failing, it is
+   restarted (on the main thread after two failed tries); the status chip says so instead of just "Show your hand". */
 
 const BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const IN_W = +(new URLSearchParams(location.search).get('inw')) || 480;   // the model looks at 224 px crops anyway; smaller frames copy and upload faster
+const STALL_MS = 1200;   // a frame with no answer for this long: the worker is stuck (a normal answer takes 20-80 ms)
+const MAX_ERR = 30;      // this many failed frames in a row (about a second): restart
 
 export class Hands {
   constructor(video, onResult) {
@@ -18,6 +22,10 @@ export class Hands {
     this.mode = '';
     this.delegate = '';
     this.numHands = 1;
+    this.status = '';           // '' | 'restarting' | 'error'
+    this.error = '';
+    this.onStatus = null;       // (status) when it restarts, comes back, or gives up
+    this.stalls = 0; this.errN = 0; this.restarts = 0; this.sentAt = 0;
   }
 
   setNumHands(n) {
@@ -42,8 +50,12 @@ export class Hands {
       const to = setTimeout(() => { wk.terminate(); rej(new Error('timeout')); }, 45000);
       wk.onmessage = e => {
         const d = e.data;
-        if (d.type === 'res') return this.got(d.list, d.t, d.ms);
-        if (d.type === 'ready') { clearTimeout(to); this.delegate = d.delegate; this.wk = wk; res(); }
+        if (d.type === 'res') return wk === this.wk && this.got(d.list, d.t, d.ms, d.err);
+        if (d.type === 'ready') {
+          clearTimeout(to); this.delegate = d.delegate; this.wk = wk;
+          wk.onerror = e => { e.preventDefault?.(); if (wk === this.wk) this.restart('worker error: ' + (e.message || 'crashed')); };
+          res();
+        }
         if (d.type === 'error') { clearTimeout(to); wk.terminate(); rej(new Error(d.msg)); }
       };
       wk.onerror = e => { clearTimeout(to); wk.terminate(); rej(e); };
@@ -60,8 +72,14 @@ export class Hands {
     catch { this.lm = await HandLandmarker.createFromOptions(files, opts('CPU')); this.delegate = 'CPU'; }
   }
 
-  got(list, t, ms) {
+  got(list, t, ms, err) {
     this.busy = false;
+    this.stalls = 0;
+    if (err) {   // the model failed on this frame
+      if (++this.errN >= MAX_ERR) this.restart('model keeps failing: ' + err);
+      return;
+    }
+    this.errN = 0;
     this.ms = this.ms * 0.9 + ms * 0.1;
     this.lat = (this.lat || 0) * 0.9 + (performance.now() - t) * 0.1;   // camera frame -> result, ms
     const now = performance.now();
@@ -77,22 +95,54 @@ export class Hands {
     let lastT = -1;
     const step = async () => {
       if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(step); else requestAnimationFrame(step);
-      if (!this.on || this.busy || v.readyState < 2 || v.currentTime === lastT || !v.videoWidth) return;
+      // Watchdog: a frame sent long ago and never answered means the worker is stuck or gone.
+      if (this.busy && this.wk && performance.now() - this.sentAt > STALL_MS) {
+        this.busy = false;
+        if (++this.stalls >= 2) { this.restart('no answer from the hand worker'); return; }
+      }
+      if (!this.on || !this.ready || this.busy || v.readyState < 2 || v.currentTime === lastT || !v.videoWidth) return;
       lastT = v.currentTime;
       const t = performance.now();
       if (this.wk) {
-        this.busy = true;
+        this.busy = true; this.sentAt = t;
         try {
           const bmp = await createImageBitmap(v, {resizeWidth: IN_W, resizeHeight: Math.round(IN_W * v.videoHeight / v.videoWidth), resizeQuality: 'low'});
           this.wk.postMessage({type: 'frame', bmp, t}, [bmp]);
         } catch { this.busy = false; }
       } else if (this.lm) {
-        let r = null;
-        try { r = this.lm.detectForVideo(v, t); } catch {}
+        let r = null, err = '';
+        try { r = this.lm.detectForVideo(v, t); } catch (e) { err = String(e?.message || e); }
         const list = (r?.landmarks || []).map((lms, i) => ({lms, world: r.worldLandmarks?.[i] || null, handed: r.handedness?.[i]?.[0]?.categoryName || null}));
-        this.got(list, t, performance.now() - t);
+        this.got(list, t, performance.now() - t, err);
       }
     };
     step();
+  }
+
+  /* Start the model again from scratch. In the background worker the first two times, then on the main thread;
+     after five tries it gives up and reports the error. */
+  async restart(why) {
+    if (this.restarting) return;
+    this.restarting = true;
+    const now = performance.now();
+    if (now - (this.lastRestart || 0) > 300000) this.restarts = 0;   // working for 5 minutes: count afresh
+    this.lastRestart = now;
+    this.restarts++;
+    console.warn('Hand tracking restarting:', why);
+    try { this.wk?.terminate(); } catch {}
+    try { this.lm?.close?.(); } catch {}
+    this.wk = null; this.lm = null; this.ready = false; this.busy = false; this.stalls = 0; this.errN = 0;
+    this.status = 'restarting'; this.onStatus?.('restarting');
+    try {
+      if (this.restarts > 5) throw new Error(why);
+      if (this.restarts > 2 || this.mode === 'main') { await this.loadMain(); this.mode = 'main'; }
+      else { await this.loadWorker(); this.mode = 'worker'; }
+      this.ready = true; this.status = ''; this.error = '';
+      this.onStatus?.('ok');
+    } catch (e) {
+      this.status = 'error'; this.error = String(e?.message || e).slice(0, 80);
+      this.onStatus?.('error');
+    }
+    this.restarting = false;
   }
 }

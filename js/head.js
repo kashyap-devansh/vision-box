@@ -7,6 +7,9 @@ import * as THREE from 'three';
 const FIX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2); // sensor world (Z up) -> three (Y up)
 const Q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
 const ZEE = new THREE.Vector3(0, 0, 1);
+/* Still or turning, from how far the head turned over the last ~100 ms (one sample's jitter doesn't count).
+   Turning starts above START and ends below STOP (rad/s): the gap keeps it from flickering. */
+const WIN = 100, START = 0.05, STOP = 0.02;
 
 export class Head {
   constructor() {
@@ -16,9 +19,27 @@ export class Head {
     this._t = new THREE.Quaternion();
     this._e = new THREE.Euler();
     this._q0 = new THREE.Quaternion();
+    this.hist = [];      // recent samples {t, q}, oldest first
+    this.rate = 0;       // how fast the head turns (rad/s, over ~100 ms)
+    this.moving = false;
   }
 
-  async start() {
+  /* Call after every new orientation (t: the sample's time, performance.now() clock). */
+  sample(t) {
+    const h = this.hist;
+    const s = h.length >= 16 ? h.shift() : {t: 0, q: new THREE.Quaternion()};   // reuse old entries
+    s.t = t; s.q.copy(this.q); h.push(s);
+    while (h.length > 2 && t - h[1].t >= WIN) h.shift();
+    const o = h[0], span = (t - o.t) / 1000;
+    if (span <= 0) return;
+    this.rate = o.q.angleTo(this.q) / span;
+    this.moving = this.moving ? this.rate > STOP : this.rate > START;
+  }
+
+  /* motionPerm: the answer to DeviceOrientationEvent.requestPermission(), asked by the caller inside the tap
+     (iPhone: Safari only shows its prompt then, before anything is awaited). Without it, it's asked here, which
+     works only if nothing has been awaited since a tap. */
+  async start(motionPerm) {
     if ('RelativeOrientationSensor' in window) {
       try {
         if (navigator.permissions) {
@@ -33,6 +54,7 @@ export class Head {
             const [x, y, z, w] = s.quaternion;
             this._t.set(x, y, z, w);
             this.q.multiplyQuaternions(FIX, this._t);
+            this.sample(s.timestamp ?? performance.now());
             if (this.src !== 'sensor') { this.src = 'sensor'; clearTimeout(to); res(); }
           });
           s.addEventListener('error', e => { clearTimeout(to); rej(e.error); });
@@ -46,8 +68,10 @@ export class Head {
       }
     }
 
-    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
-      try { await DeviceOrientationEvent.requestPermission(); } catch {}
+    const ask = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
+    if (motionPerm || ask) {
+      const a = await (motionPerm || DeviceOrientationEvent.requestPermission().catch(() => 'denied'));
+      if (a === 'denied') { this.denied = true; this.enableDesktop(); return this.src; }   // no motion readings will come
     }
     await new Promise(res => {
       const to = setTimeout(res, 1200);
@@ -57,6 +81,7 @@ export class Head {
         const o = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
         this._e.set(e.beta * d, e.alpha * d, -e.gamma * d, 'YXZ');
         this.q.setFromEuler(this._e).multiply(Q1).multiply(this._q0.setFromAxisAngle(ZEE, -o));
+        this.sample(performance.now());
         if (this.src !== 'orientation') { this.src = 'orientation'; clearTimeout(to); res(); }
       });
     });
@@ -93,5 +118,6 @@ export class Head {
     this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch));
     this._e.set(this.pitch, this.yaw, 0, 'YXZ');
     this.q.setFromEuler(this._e);
+    this.sample(performance.now());
   }
 }

@@ -15,7 +15,7 @@ import {Twins} from './twins.js';
    swapLR:   swap the L / R labels on your hands. */
 const UI_M = 1.1;   // how far away the on-screen controls look in a VR box (metres)
 const DEF = {vr: true, ipd: 0.46, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
-  glass: false, res: 720, camId: ''};
+  twinWeb: true, glass: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
   JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
@@ -87,6 +87,7 @@ function layout() {
   twinsEl.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px;height:${EH}px`;
   twins.setSize(EW, EH);
   twins.setOn(S.vr);
+  twins.noWeb = S.twinWeb === false;
   DPR = Math.min(devicePixelRatio || 1, 2);
   handc.width = Math.max(1, Math.round(W * DPR)); handc.height = Math.max(1, Math.round(H * DPR));
   hudDrawn = true;
@@ -125,6 +126,10 @@ function updateFov() {
   camera.fov = 2 * Math.atan(tanV * shown) * 180 / Math.PI;
   camera.updateProjectionMatrix();
   hand.ray.dc = null;
+  // Where the camera picture sits in the eye: your fingertip can only be seen (and point) inside it, so the
+  // on-screen buttons are laid out inside it (css: --camT / --camB).
+  document.body.style.setProperty('--camT', Math.max(0, Math.round(vOY)) + 'px');
+  document.body.style.setProperty('--camB', Math.max(0, Math.round(EH - vOY - VH * vScale)) + 'px');
   uiDepth();
 }
 addEventListener('resize', () => setTimeout(layout, 50));
@@ -286,6 +291,12 @@ function onHand2(h, t) {
 }
 const hands = new Hands(video, onHands);
 hands.numHands = S.twoHands ? 2 : 1;
+// The hand worker stopped answering or kept failing and is being restarted (js/hands.js): say so in the headset.
+hands.onStatus = st => {
+  if (st === 'restarting') { onHands([], performance.now()); toast('Hand tracking stopped. Restarting it…', 4000); }
+  else if (st === 'ok') toast('Hand tracking is back', 1800);
+  else toast('Hand tracking couldn\'t restart. Look at a button for a second to click, or tap the screen', 6000);
+};
 
 /* ---------- the layer on top of everything, drawn every frame in both eyes ----------
    SK Vision's look: your hands as a see-through palm with a white skeleton (and an L / R badge), a ring cursor with a
@@ -462,7 +473,8 @@ setInterval(() => {
   if (!document.body.classList.contains('running')) return;
   const seen = hand.vis && performance.now() - hand.t < 500;
   const sides = [seen && sideOf(hand.lab), hand2.vis && hand2.P && sideOf(hand2.lab)].filter(Boolean).sort().join('+');
-  const hs = !S.hands ? 'Hands off' : handsError ? 'Hands: error' : !hands.ready ? 'Loading hands…'
+  const hs = !S.hands ? 'Hands off' : handsError || hands.status === 'error' ? 'Hands: error' : hands.status === 'restarting' ? 'Hands: restarting…'
+    : !hands.ready ? 'Loading hands…'
     : (seen ? 'Hands: ' + (sides || '1') : 'Show your hand') + ` ${Math.round(hands.fps)}/s`;
   // screen frames per second, then how many hand readings per second the camera and model deliver
   chipT.textContent = `${Math.round(drawFps)} fps · ` + hs + (head.src === 'sensor' || head.src === 'orientation' ? ' · Motion on' : ' · Motion off');
@@ -950,11 +962,13 @@ acts.exit = () => {
   startUI();
   document.exitFullscreen?.().catch(() => {});
 };
-ctx.handStatus = () => !S.hands ? 'Off' : handsError ? 'Error: ' + handsError : !hands.ready ? (handsLoading ? 'Loading…' : 'Not loaded')
+ctx.handStatus = () => !S.hands ? 'Off' : handsError || hands.error ? 'Error: ' + (handsError || hands.error) : hands.status === 'restarting' ? 'Restarting…'
+  : !hands.ready ? (handsLoading ? 'Loading…' : 'Not loaded')
   : `${hand.vis ? 'Hand seen' : 'No hand'} · ${Math.round(hands.fps)} fps · ${hands.delegate}${hands.mode === 'worker' ? ', background' : ''}`;
 
 function apply(k) {
   if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim' || k === 'depth') layout();
+  if (k === 'twinWeb') { twins.noWeb = S.twinWeb === false; twins.syncAll([...wm.wins.values()]); }
   if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
   if (k === 'twoHands') hands.setNumHands(S.twoHands ? 2 : 1);
@@ -986,12 +1000,13 @@ function frame(now) {
   if (dt > 0) drawFps = drawFps * 0.95 + Math.min(120, 1 / Math.max(dt, 1 / 240)) * 0.05;
   if (document.visibilityState === 'visible') watchPerf(dt);
   head.update(dt);
-  // Like SK Vision: ignore the motion sensor's tiny jitter (under ~0.25°) and ease onto the rest. Every camera change
-  // moves every window on screen, so a still phone must give a perfectly still picture.
-  // Tiny motion-sensor jitter (under ~0.1°) is ignored so a still phone gives a perfectly still picture; above that
-  // the view eases on smoothly (slow for small moves, at once for big ones) instead of jumping in steps.
+  // Turning your head: the view is exactly the sensor's, no smoothing (smoothing here is lag you feel).
+  // Holding still: the sensor's tiny jitter (under ~0.1°) is ignored, so a still phone gives a perfectly still
+  // picture (every camera change moves every window on screen), and anything bigger is eased onto at the same
+  // speed whatever the screen's refresh rate.
   const ang = camera.quaternion.angleTo(head.q);
-  if (ang > 0.0018) camera.quaternion.slerp(head.q, Math.min(1, 0.3 + ang * 25));
+  if (head.moving) camera.quaternion.copy(head.q);
+  else if (ang > 0.0018) camera.quaternion.slerp(head.q, 1 - Math.exp(-dt * 20));
   camera.updateMatrixWorld();
   wm.head();
   wm.update(dt);
@@ -1007,7 +1022,7 @@ let wakeLock = null;
 async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) keepAwake(); });
 
-async function start(userTap, tour) {
+async function start(userTap, tour, motionPerm) {
   $('#start').hidden = true;
   document.body.classList.add('running');
   if (userTap) {
@@ -1022,9 +1037,10 @@ async function start(userTap, tour) {
   await startCam();
   layout();
   requestAnimationFrame(frame);
-  const src = await head.start();
+  const src = await head.start(motionPerm);
   camera.quaternion.copy(head.q); camera.updateMatrixWorld(); wm.head();
-  if (src === 'desktop') toast('No motion sensor: use the arrow keys or right-drag to look around', 4000);
+  if (head.denied) toast('Motion access was refused, so the view can\'t follow your head. Reload the page and tap Allow', 6000, 1);
+  else if (src === 'desktop') toast('No motion sensor: use the arrow keys or right-drag to look around', 4000, 1);
   const back = apps.openDefaults();
   const shared = apps.openShared(params);
   welcome = shared ? '' : back ? 'Welcome back. Layout restored. Open your palm for your apps, tap 🔊 for sound'
@@ -1054,8 +1070,12 @@ $('#addMedia').onclick = () => $('#pickMedia').click();
 $('#addMusic').onclick = () => $('#pickAudio').click();
 $('#pickMedia').onchange = e => { ctx.addMedia(e.target.files); e.target.value = ''; startUI(); };
 $('#pickAudio').onchange = e => { ctx.addAudio(e.target.files); e.target.value = ''; startUI(); };
-$('#go').onclick = () => start(true);
-$('#tourBtn').onclick = () => start(true, true);
+/* iPhone: Safari shows its motion-sensor prompt only when asked inside the tap itself, before anything is awaited
+   (going full screen, the camera prompt…). So it's asked first thing in the tap, and the answer is passed on. */
+const askMotion = () => typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'
+  ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : null;
+$('#go').onclick = () => start(true, false, askMotion());
+$('#tourBtn').onclick = () => start(true, true, askMotion());
 if (params.get('url') || params.get('text')) { const n = $('#shareNote'); n.hidden = false; n.textContent = 'Your shared link opens when you tap Start'; }
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });

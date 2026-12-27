@@ -17,8 +17,9 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 
 1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Fingertip cursor** (default) or **Look + pinch**.
    With the fingertip cursor, your hand's cursor is the only one: no ring in the middle of your view in a VR box
-   (that ring is only there in Look + pinch mode). In a VR box the 📸 🔊 and **Apps** buttons are along the top, so
-   they never sit on top of a window's control bar.
+   (that ring is only there in Look + pinch mode). In a VR box the 📸 🔊 (left) and **Apps** (right) buttons
+   stand at the sides, just inside the camera picture, where your fingertip can reach them, beside the window in
+   front of you rather than on its buttons.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
 4. The first time you get just **YouTube** in front of you (clock, weather and the hand-controls card are in the
@@ -50,12 +51,12 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   the window. Settings → **3D depth (VR box)**: Off / Normal / Strong. (Quest also has a depth sensor and head
   position tracking, for placing windows on real walls and for parallax when you move; a phone in a box only
   knows which way you turn, so those two aren't possible here.)
-- **Open palm, hold still** (either hand), or the **Apps** button (bottom right): your **apps grid** opens in front
+- **Open palm, hold still** (either hand), or the **Apps** button (bottom right; in a VR box, on the right): your **apps grid** opens in front
   of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
 - **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
   hand controls, clock and weather, show/hide hands, swap left/right, reset layout, sound test, VR box / in hand,
   settings, tutorial.
-- **📸** (bottom left) takes a snapshot of the room with your screens, drawings and hand. **🔊** turns YouTube's sound on.
+- **📸** (bottom left; in a VR box, on the left) takes a snapshot of the room with your screens, drawings and hand. **🔊** turns YouTube's sound on.
 - The **chip** at the top left shows the screen's frames per second, whether your hand is seen (L / R) with hand
   readings per second, and whether motion is on. Hand readings can't go past the camera's 30 a second.
 
@@ -261,7 +262,13 @@ pinch, open palm and fist):
 ```sh
 node test/cdp.mjs "http://127.0.0.1:8000/?test" 1280 720 test/reg.mjs          # hand-held
 VR=1 node test/cdp.mjs "http://127.0.0.1:8000/?test" 915 412 test/reg.mjs      # VR box (two eyes)
+node test/cdp.mjs "http://127.0.0.1:8000/?test" 915 412 test/p0.mjs            # buttons in reach, head-tracking lag, hand worker recovery
+node test/cdp.mjs "http://127.0.0.1:8000/?test&nohands" 915 412 test/sync.mjs  # both eyes on the same video frame (needs YouTube)
+node test/cdp.mjs "http://127.0.0.1:8000/" 915 412 test/motion.mjs             # iPhone motion permission asked inside the tap
 ```
+
+`p0`, `sync` and `motion` print PASS / FAIL and exit non-zero on a failure. The test browser is muted. What each one
+checks is in [FIXES.md](FIXES.md).
 
 The camera needs `localhost` or `https`. Add `?test=1&nohands` to skip the start screen on a desktop
 (arrow keys or right-drag to look around, A or Esc opens the menu).

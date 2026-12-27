@@ -29,9 +29,10 @@ onmessage = async e => {
   if (d.type === 'opts') { try { await lm.setOptions({numHands: d.numHands}); } catch (err) {} return; }
   if (d.type === 'frame') {
     const t0 = performance.now();
-    let r = null;
-    try { r = lm.detectForVideo(d.bmp, d.t); } catch (err) {}
+    let r = null, fail = '';
+    try { r = lm.detectForVideo(d.bmp, d.t); } catch (err) { fail = String(err && err.message || err) || 'error'; }
     d.bmp.close();
+    if (fail) { postMessage({type: 'res', t: d.t, ms: performance.now() - t0, list: [], err: fail}); return; }   // told, not hidden: the page restarts us
     // Up to two hands: one moves the cursor, both together resize windows.
     const list = [];
     if (r && r.landmarks) for (let i = 0; i < r.landmarks.length; i++) list.push({

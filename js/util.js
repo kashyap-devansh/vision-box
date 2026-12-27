@@ -17,12 +17,20 @@ export function fmtTime(s) {
   return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
 }
 
-let toastTimer = 0;
-export function toast(msg, ms = 2400) {
+/* A message in both eyes. prio 1 = important (motion refused, …): it stays up for its whole time, and ordinary
+   messages that come meanwhile wait for it (only the latest), instead of replacing it before you could read it. */
+let toastTimer = 0, toastPrio = 0, toastUntil = 0, queued = null;
+export function toast(msg, ms = 2400, prio = 0) {
+  if (prio < toastPrio && performance.now() < toastUntil) { queued = [msg, ms, prio]; return; }
   const all = document.querySelectorAll('.toast'); // one per eye
   for (const t of all) { t.textContent = msg; t.classList.add('show'); }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => all.forEach(t => t.classList.remove('show')), ms);
+  toastPrio = prio; toastUntil = performance.now() + ms;
+  toastTimer = setTimeout(() => {
+    all.forEach(t => t.classList.remove('show'));
+    toastPrio = 0;
+    if (queued) { const q = queued; queued = null; toast(...q); }
+  }, ms);
 }
 
 export const store = {

@@ -251,7 +251,7 @@ export function initApps(ctx) {
   // Right-eye twin of the YouTube player: muted, kept in step with the real one.
   ctx.twins.onFrame = (f, box) => {
     if (!box.classList.contains('ytbox')) return;
-    yt.twin = f; yt.tState = -1; yt.tDur = 0; yt.same = false;
+    yt.twin = f; yt.tState = -1; yt.tDur = 0; yt.same = false; yt.tRate = null;
     f.parentElement?.classList.add('adwait');
     f.addEventListener('load', () => ytHello(f), {once: true});
   };
@@ -303,15 +303,53 @@ export function initApps(ctx) {
     if (yt.twinAd) { ytCmd('loadVideoById', [{videoId: yt.id, startSeconds: Math.max(0, ytNow())}], 'twin'); yt.tDur = 0; }
     toast('Skipping… if YouTube starts another ad, try again in a bit', 2200);
   };
+  /* Keep the right eye's player on the same frame as the left eye's: two eyes on different frames shimmer on motion.
+     Checked 4 times a second, from the two players' own reports (each one's time moves on only while it's really
+     playing: one that is loading stands still). Small drifts are closed by playing the right eye's copy a little
+     faster or slower (it's muted, so nobody hears it): 5% (10% for over 150 ms) until they're within 15 ms, with no
+     jump. Seeking can't do better: a YouTube seek lands up to ~100 ms off, and each one is a visible jump in one
+     eye. Only far-off drifts (over half a second: the copy starts late, or got stuck) are fixed with a seek, at
+     most every 2 s, and the copy is covered while it seeks. */
+  const sync = {ds: [], rate: 1, last: 0, cmdAt: 0, log: []};
+  const twinRate = r => {
+    // (also resent when the copy says it plays at another speed: a reloaded player starts again at 1x)
+    const off = yt.tRate != null && Math.abs(yt.tRate - r) > 1e-3 && performance.now() - (sync.rateAt || 0) > 1500;
+    if (r === sync.rate && !off) return;
+    sync.rate = r; sync.rateAt = performance.now(); ytCmd('setPlaybackRate', [r], 'twin');
+    sync.log.push(['rate', r]); if (sync.log.length > 40) sync.log.splice(0, 20);
+  };
   setInterval(() => {
-    if (!yt.frame || !yt.twin?.isConnected || !yt.ready || !yt.same || yt.ad) return;
+    if (!yt.frame || !yt.twin?.isConnected || !yt.ready || !yt.same || yt.ad) { sync.ds.length = 0; yt.drift = null; if (yt.twin?.isConnected) twinRate(1); return; }
     const now = performance.now();
-    const main = yt.time + (yt.playing ? (now - yt.at) / 1000 : 0);
+    const main = yt.time + (yt.mState === 1 ? (now - yt.at) / 1000 : 0);
     const twin = yt.tTime + (yt.tState === 1 ? (now - yt.tAt) / 1000 : 0);
-    if (yt.playing && yt.tState !== 1 && yt.tState !== 3) ytCmd('playVideo', [], 'twin');
-    if (!yt.playing && yt.tState === 1) ytCmd('pauseVideo', [], 'twin');
-    if (Math.abs(main - twin) > 0.2) ytCmd('seekTo', [main + (yt.playing ? 0.15 : 0), true], 'twin');
-  }, 1500);
+    if (now - sync.cmdAt > 1000) {   // (the copy's state arrives a little later: don't repeat the command meanwhile)
+      if (yt.playing && yt.tState !== 1 && yt.tState !== 3) { ytCmd('playVideo', [], 'twin'); sync.cmdAt = now; }
+      if (!yt.playing && yt.tState === 1) { ytCmd('pauseVideo', [], 'twin'); sync.cmdAt = now; }
+    }
+    if (yt.mState !== 1 || yt.tState !== 1) { sync.ds.length = 0; twinRate(1); return; }   // one is loading or paused
+    // median of the last 4 readings: one report that arrived late doesn't count as drift
+    sync.ds.push(main - twin); if (sync.ds.length > 4) sync.ds.shift();
+    if (sync.ds.length < 3) return;
+    const d = [...sync.ds].sort((x, y) => x - y)[sync.ds.length >> 1];   // + : the right eye is behind
+    yt.drift = d;
+    if (Math.abs(d) > 0.5) {
+      twinRate(1);
+      if (now - sync.last < 2000) return;
+      sync.last = now; sync.ds.length = 0;
+      sync.log.push(['seek', Math.round(d * 1000)]);
+      const box = yt.twin.parentElement;
+      box?.classList.add('seeking');
+      clearTimeout(sync.coverT); sync.coverT = setTimeout(() => box?.classList.remove('seeking'), 400);
+      ytCmd('seekTo', [main + 0.15, true], 'twin');   // (aimed a little ahead: the seek takes a moment)
+      return;
+    }
+    const a = Math.abs(d), dir = Math.sign(d);
+    if (a > 0.15) twinRate(1 + 0.1 * dir);
+    else if (a > 0.03) { if (sync.rate === 1 || Math.sign(sync.rate - 1) !== dir) twinRate(1 + 0.05 * dir); else if (Math.abs(sync.rate - 1) > 0.06) twinRate(1 + 0.05 * dir); }
+    else if (a < 0.015) twinRate(1);
+  }, 250);
+  yt.sync = sync;   // (for tests)
   function openYT() {
     const w = wm.open({id: 'yt', w: 1240, h: 720, onClose: () => { yt.frame = null; yt.id = null; setCinema(false); }});
     w.app = 'youtube';
@@ -404,6 +442,7 @@ export function initApps(ctx) {
       if (i && typeof i === 'object') {
         if (typeof i.currentTime === 'number') { yt.tTime = i.currentTime; yt.tAt = performance.now(); }
         if (typeof i.playerState === 'number') yt.tState = i.playerState;
+        if (typeof i.playbackRate === 'number') yt.tRate = i.playbackRate;
         if (typeof i.duration === 'number') { yt.tDur = i.duration; adCheck(); }
       }
       return;
@@ -413,7 +452,7 @@ export function initApps(ctx) {
     if (i && typeof i === 'object') {
       yt.ready = true;
       if (typeof i.currentTime === 'number') { yt.time = i.currentTime; yt.at = performance.now(); }
-      if (typeof i.playerState === 'number') yt.playing = i.playerState === 1 || i.playerState === 3;
+      if (typeof i.playerState === 'number') { yt.playing = i.playerState === 1 || i.playerState === 3; yt.mState = i.playerState; }
       if (typeof i.muted === 'boolean') yt.muted = i.muted;
       if (typeof i.duration === 'number') { yt.dur = i.duration; adCheck(); }
       ytUI();
@@ -746,6 +785,7 @@ export function initApps(ctx) {
       <div class="srow"><span>Camera</span><button data-act="cam.next">${I['switch-camera']}Switch camera</button></div>
       ${seg('res', 'Camera quality', [[720, '720p'], [1080, '1080p']])}
       ${tog('glass', 'Frosted glass')}
+      ${tog('twinWeb', 'Web pages in both eyes (off: left eye only, so the eyes never see different things)')}
       <h3>Hands</h3>
       ${tog('hands', 'Hand tracking')}
       ${seg('aim', 'Point with', [['ray', 'Fingertip'], ['look', 'Look + pinch']])}

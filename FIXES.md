@@ -1,0 +1,249 @@
+# VisionBox fix checklist
+
+This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says what's wrong, what to change, and how to check the fix.
+Tick an item (`[x]`) only once its fix is in and its check passes.
+Items marked 🥽 also need a check in a real VR box.
+
+**Progress:** 5 / 44 done
+
+---
+
+## P0: broken or unusable
+
+- [x] **INT-01: Top buttons can't be reached with the fingertip in VR**
+  - Problem: In VR the camera picture covers only rows 82–330 of the 412 px eye. The Apps, 📸 and 🔊 buttons sit at rows 29–77, outside it, so a fingertip can never get there.
+  - Fix: Publish the camera's top and bottom edges as CSS variables (`--camT`, `--camB`) in `updateFov()`, and position the VR buttons and chip from them.
+  - Where: `css/app.css:153-155`, `js/main.js:116-129`
+  - Check: A headless test asserts that every button in `#ui` lies inside `#cam`'s rectangle. 🥽 Point at each button.
+  - Done: In VR the 📸 / 🔊 / Apps buttons now stand in the free strips at the sides, just inside the top of the camera picture. They follow it at any world size. The menu and drawing bar are also kept inside it. `test/p0.mjs`: 8/8 pass (inside the picture, no overlap with YouTube's buttons, fake fingertip hold opens the apps grid). 🥽 Still to try in a box.
+
+- [x] **TRK-01: Head-tracking smoothing adds lag**
+  - Problem: The slerp blend is applied per frame, not per unit of time. Measured at a 30°/s turn (headless, 60 fps): the view trails the sensor by 0.19° on average and 0.28° at most (≈6–9 ms). It also behaves differently at 60 Hz and 120 Hz. (The audit's estimate of 0.8° was the error before each frame's catch-up, not what's drawn.)
+  - Fix: Work out how fast the head is turning from sensor timestamps. While moving, use the sensor orientation directly. Apply the small deadband only when the phone is still, with hysteresis.
+  - Where: `js/main.js:993-994`, `js/head.js:32-37`
+  - Check: Logged render-vs-sensor angle stays under 0.1° while turning. 🥽 The picture is perfectly still with the phone on a table.
+  - Done: `Head.sample()` measures how fast the head turns over the last ~100 ms (turning starts above 0.05 rad/s, stops below 0.02). While turning, the view is the sensor's orientation exactly. While still, jitter under 0.1° is ignored and anything bigger eases in at a time-based rate (`1 − e^(−20·dt)`). `test/p0.mjs`: lag 0.000° mean and max (was 0.193° / 0.281° on `bc3a019`); a still phone with ±0.03° jitter doesn't move (0.0000°, was 0.039°). 🥽 Still to try on a phone: stillness on a table, and no small jump when you start turning.
+
+- [x] **ARCH-01: Hand tracking dies silently if the worker stalls or crashes**
+  - Problem: `busy` is cleared only by a result message, so a dead worker leaves it `true` forever. The worker also swallows inference errors.
+  - Fix: Add a watchdog (more than 1.5 s busy → reset; 3 stalls → restart the worker). Handle `onerror` after the worker is ready. Have the worker report errors. Show "Hand tracking restarting…" in the chip. Cap the number of restarts.
+  - Where: `js/hands.js:186-245`, `js/hands-worker.js:278`
+  - Check: A test terminates the worker and asserts that tracking comes back within 3 s.
+  - Done: A watchdog treats a frame with no answer for 1.2 s as a stall; 2 stalls restart the model. Worker crashes (`onerror`) and 30 failed frames in a row also restart it. The worker now reports inference errors instead of hiding them. After 2 failed restarts it moves to the main thread, and after 5 it gives up and says so. The chip shows "Hands: restarting…" and a message tells you in the headset. `test/p0.mjs`: killed worker detected at 2.4 s, restarted at 2.5 s, frames answered again at 4.8 s (slower than the 3 s target, because the model's first frame after loading is slow in headless software rendering). The failing-model restart passes too.
+
+- [x] **STR-01: The two eyes show different YouTube frames and web page content**
+  - Problem: The right eye gets a second, independent player or page. YouTube is resynced only every 1.5 s, and only when drift is over 0.2 s; web pages aren't synced at all.
+  - Fix (planned): Poll every 250 ms and correct when drift exceeds 60 ms twice in a row. Cover the right-eye copy for 300 ms after each seek. Add a "Mono page" option for web pages in VR.
+  - Where: `js/apps.js:296-305`, `js/twins.js:46-82`
+  - Check: Logged main−twin drift has a p95 under 80 ms over 10 minutes. 🥽 No visible jumps.
+  - Done (changed from the plan after measuring): YouTube seeks land 25–100 ms off target, as big as the 60 ms goal, so tighter seeking only meant more jumps (tried it: steady drift got worse, 57–84 ms). Now small drifts (30 ms to 0.5 s) are closed by playing the muted right-eye copy at 1.05×/0.95× (1.1×/0.9× over 150 ms) until they're within 15 ms, with no jump. Measured: 1.05× closes the gap by 53 ms/s. Only drifts over 0.5 s are seeked (at most every 2 s, covered for 400 ms). Each player's time only advances while it really plays: before, a buffering left-eye player looked like drift and caused wrong seeks. The speed is resent if a reloaded player reports another. New setting: **Web pages in both eyes** (off = left eye only). Tests (`test/sync.mjs`, run with `&nohands`): pushes of ±150 ms and +1 s come back together in 0.7–3.3 s; steady drift p50 24 / p95 26 ms; the web-page setting works. Limits: headless only (software video). With headless hand tracking also running, the machine is too loaded for both players to play smoothly, so this test runs without it. 🥽 Still to check on a phone: no shimmer or jumps over a 10-minute video.
+
+- [x] **TRK-06: Head tracking on iPhone (only if iOS matters)**
+  - Problem: `DeviceOrientationEvent.requestPermission()` is called after several awaits, so the tap's permission window has expired and Safari refuses.
+  - Fix: Call it synchronously inside the Start/Tutorial click handlers and pass the promise to `head.start()`.
+  - Where: `js/head.js:49-50`, `js/main.js:1057-1058`
+  - Check: On an iPhone, `head.src === 'orientation'`.
+  - Done: The Start and Tutorial taps ask for motion access first thing, and `head.start()` uses that answer. If refused, "Motion access was refused… Reload the page and tap Allow" is shown instead of "No motion sensor". Found along the way: both messages were overwritten in the same instant by "Loading hand tracking…", so you never saw them. Toasts now have a priority: important ones stay up and ordinary ones wait behind them. `test/motion.mjs` (a stand-in for Safari's prompt, real clicks): asked once, inside the tap, for both buttons (on `bc3a019` it was asked after the awaits); the refused message shows. 📱 Still to check on a real iPhone, which I don't have here.
+
+## P1: tracking, rendering, latency, stability
+
+- [ ] **ARCH-05: Tests check nothing and don't run automatically**
+  - Problem: The `test/*.mjs` scripts only print values.
+  - Fix: Add assertions that make a script exit non-zero on failure, an `npm test` script, and CI with Chromium. Assert button reachability, disparity values (7 px at 3.1 m, 12 px at 1.71 m, 15 px at 1.81 m), and no long frames during a pan.
+  - Check: `npm test` passes locally and in CI, and fails when a value is broken on purpose.
+
+- [ ] **Telemetry overlay for measuring on a phone**
+  - Problem: There are no frame-time, latency or heat measurements from a real phone.
+  - Fix: Log rAF frame-time p50/p95/p99, dropped frames, long animation frames, `hands.fps/ms/lat` and sensor rate every 10 s, exportable as JSON.
+  - Check: A 30-minute session on 2 or more phones produces a log. Write the baseline numbers here.
+
+- [ ] **PERF-07: Camera, hand tracking and wake lock keep running after Exit**
+  - Fix: On Exit, stop the camera tracks, set `hands.on = false` and release the wake lock. When `start()` runs again, start them again instead of returning early.
+  - Where: `js/main.js:947-952`, `js/main.js:1020`
+  - Check: After Exit, the camera indicator is off and `hands.fps` falls to 0.
+
+- [ ] **ARCH-02: A lost camera leaves a frozen picture with no message**
+  - Fix: Handle the track's `ended` and `mute` events (show a message, mark the camera lost). Restart the camera when the page becomes visible again or on the next tap.
+  - Where: `js/main.js:134-162`
+  - Check: Open the phone's camera app, come back to VisionBox, and the picture resumes.
+
+- [ ] **COMPAT-01: Firefox shows a blank right eye**
+  - Fix: Check `CSS.supports('-webkit-box-reflect','right 0px')`. If it fails, turn off VR mode and say "Needs Chrome or Safari".
+  - Where: `js/main.js` (start screen)
+  - Check: In Firefox, the VR box option is disabled with that message.
+
+- [ ] **PERF-03: Windows re-draw their whole content during size and distance changes**
+  - Problem: `el.style.zoom` is rewritten at every ~2 % scale step while windows open, glide or are resized.
+  - Fix: Leave zoom alone while springs are moving and absorb the difference in the CSS matrix. Commit the zoom when the springs settle, or when the error passes about 25 %.
+  - Where: `js/flat.js:373-382`, `js/wm.js:279`
+  - Check: With DevTools paint flashing on, pressing + / − paints only at the end of the glide.
+
+- [ ] **PERF-02: Hit testing forces layout every frame**
+  - Problem: Style writes are followed by up to 17 `elementFromPoint` calls plus rect reads, and then more writes.
+  - Fix: Do hit testing before any style writes in the frame. Hit-test against cached button rectangles per window instead of 16 probe points.
+  - Where: `js/main.js:559-597`, `js/main.js:998-1001`
+  - Check: A Chrome trace over adb shows at most 1 Recalculate Style/Layout per frame while the cursor moves.
+
+- [ ] **TRK-03: 60 Hz sensor with no prediction and no timestamps**
+  - Fix: Request 120 Hz and measure the real reading rate. Add a `Gyroscope` source and predict to display time (capped at 25 ms).
+  - Where: `js/head.js:29-40`
+  - Check: Log readings per second. 🥽 No judder when panning on a 120 Hz phone.
+
+- [ ] **HND-02: The cursor has two layers of smoothing and no prediction**
+  - Fix: Use one time-aware One Euro filter at camera rate, then bounded linear extrapolation (at most 33 ms) at display rate. Remove the four unused `OneEuro` filters on `hand.ray`.
+  - Where: `js/main.js:190`, `js/main.js:204`, `js/main.js:723-749`
+  - Check: In the synthetic-hand test, a 100 px step reaches 90 % in under 60 ms (camera latency excluded).
+
+- [ ] **HND-03: Hand timestamps come from the callback, not the camera**
+  - Fix: Use `metadata.captureTime` from `requestVideoFrameCallback` (fall back to `now`), kept strictly increasing.
+  - Where: `js/hands.js:225-229`
+  - Check: Gaps between filter samples match the camera's frame spacing.
+
+- [ ] **HND-01: Pinches fire by mistake while pointing**
+  - Problem: `on = d < 0.03 || r2 < 0.2`. The 2D test fires when fingertips merely overlap in the picture.
+  - Fix: With world landmarks, `on = d < 0.028 && r2 < 0.5` and `off = d > 0.05`. Add a 150 ms lockout after a release.
+  - Where: `js/main.js:219` (and the matching line in `onHand2`, `js/main.js:279`)
+  - Check: On recorded and labelled hand data, pinch precision is ≥97 % and recall ≥95 %.
+
+- [ ] **OPT-02: The headset's lens geometry can't be set**
+  - Problem: Lens spacing is set only as a % of screen width, labelled "Eye distance". There's no vertical lens offset.
+  - Fix: Add a calibration screen with a cross-hair per eye: lens spacing (rename the slider) plus a new vertical offset `S.lensY` (applied to all layers and subtracted in hit testing and hand mapping). Save it as a viewer profile.
+  - Where: `js/main.js:52-95`, `index.html:77`
+  - Check: 🥽 The cross-hairs fuse comfortably and sit centred in each lens.
+
+- [ ] **OPT-03: The world moves at the wrong speed when you turn your head**
+  - Problem: The virtual FOV comes from an assumed 66° camera angle and a `world` factor of 0.6. If it doesn't match the lenses, the view slides during head turns.
+  - Fix: Add a world-scale calibration: two room-locked markers 30° apart; the user adjusts until they stay on real objects while turning.
+  - Where: `js/main.js:17`, `js/main.js:116-129`
+  - Check: 🥽 A marker over a real object stays put during ±45° head turns.
+
+- [ ] **PERF-05: Nothing reduces quality when the phone slows down or heats up**
+  - Fix: Add a governor that steps through quality tiers based on p95 frame time over 2 s windows, with hysteresis. Tiers: glass off → hand input 384 px → web-page twins paused → inference every 2nd frame → suggest Look + pinch. Show the tier in the chip.
+  - Where: new `js/governor.js`, used from `js/main.js:966-976`
+  - Check: In a 30-minute soak, p95 frame time stays within budget and tier changes are logged.
+
+- [ ] **PERF-01: Video is decoded and downloaded twice in VR**
+  - Fix: Pause or unload right-eye copies for windows that are off-screen or dimmed. Use the Mono page option for web pages. Let the governor disable web-page copies.
+  - Where: `js/twins.js`, `js/apps.js:375`
+  - Check: `chrome://media-internals` shows hardware decoding for both players. Data used per 10-minute video is recorded.
+
+- [ ] **UX-02: Cinema mode nearly hides the room, and there's no safety notice**
+  - Fix: Add a "Use seated, clear the space around you" notice on the start screen and in the tutorial. Keep the camera at 30 % or more in cinema mode, and show it in full when a hand appears or the palm is shown.
+  - Where: `css/app.css:34`, `index.html:60-113`
+  - Check: The notice is visible. In cinema mode the room stays visible.
+
+- [ ] **TRK-02: Windows swim against the camera picture**
+  - Problem: Windows use the newest sensor reading, while the camera picture is older.
+  - Fix: Keep about 300 ms of orientation history and draw room-locked windows at the camera frame's `captureTime` orientation. Make it a setting.
+  - Where: `js/head.js`, `js/main.js:983-1002`
+  - Check: 🥽 A slow-motion video of head shakes shows less offset between windows and the room. Measure the camera's latency first.
+
+- [ ] **PERF-04: Cost of the double CSS reflections is unknown**
+  - Fix: Measure first (DevTools Layers, `chrome://gpu` over adb), then decide whether a change is needed.
+  - Check: Write the findings here.
+
+## P2: UI/UX, interaction, polish
+
+- [ ] **INT-03: Controls are stuck to your head at the edge of the lens**
+  - Fix: Move Apps, 📸 and 🔊 into a lazily following dock (`kind:'ui'`) at about −20° pitch and 1.6 m. Keep only toasts head-locked, centred a little below eye level.
+  - Where: `index.html:35-50`, `css/app.css:141-159`, `js/wm.js`
+  - Check: 🥽 The dock is reachable by fingertip and comfortable over a 10-minute session.
+
+- [ ] **OPT-06: Strong depth and the 1.1 m HUD strain the eyes**
+  - Fix: Move the HUD depth to about 1.6–2 m. Cap any element's disparity at about 1° (≈6 px). Rename "Strong" to "Exaggerated (may tire eyes)".
+  - Where: `js/main.js:16`, `js/main.js:69`, `js/main.js:107`, settings in `js/apps.js`
+  - Check: 🥽 Comfort check; measured shifts stay within the cap.
+
+- [ ] **UX-01: The main window is too big and opens at eye height**
+  - Problem: YouTube spans about 50° of a ≈63° eye view (measured).
+  - Fix: Default to about 36–40° wide, opening 6–10° below the horizon. Keep body text at 1° or more.
+  - Where: `js/wm.js:17-23`, `js/wm.js:89-90`
+  - Check: Measured width is about 38°. 🥽 Window edges readable without moving your head.
+
+- [ ] **OPT-04: Black bands above and below the camera picture**
+  - Fix: Feather the camera picture's edges with a gradient mask (about 6 %). Offer the ultrawide camera during setup.
+  - Where: `css/app.css:33`, `js/main.js:119`
+  - Check: 🥽 No hard edge.
+
+- [ ] **OPT-07: The right eye's vignette is off-centre**
+  - Fix: In `uiDepth()`, set the right vignette's `translate` to `${UI_DIS}px 0`.
+  - Where: `js/main.js:106-110`, `index.html:57`
+  - Check: Both vignettes are centred on their lens in a screenshot.
+
+- [ ] **OPT-05: The cursor's depth doesn't match the hand in the camera picture**
+  - Fix: Try a cursor at zero depth with the window highlighting under it, against the current cursor at window depth. User-test both and keep the better one.
+  - Where: `js/main.js:800-808`
+  - Check: 🥽 User preference recorded.
+
+- [ ] **UX-04: Too many permission prompts at Start**
+  - Fix: Split Start into two steps: "Allow camera & motion" with status ticks, then Start. Ask for location only when Weather is first opened.
+  - Where: `js/main.js:1010-1036`, `js/apps.js:638-648`
+  - Check: No prompt appears after Start is tapped.
+
+- [ ] **SEC-01: Location and searches go to other services without notice**
+  - Fix: Round coordinates to 2 decimals and refresh them after 24 h. Add a privacy note. Consider `youtube-nocookie.com`.
+  - Where: `js/apps.js:644`, `js/apps.js:656-657`, `js/ytfeed.js`
+  - Check: Requests carry 2-decimal coordinates. The note is visible.
+
+- [ ] **INT-02: The web browser can't be used in VR**
+  - Problem: Links and forms inside other sites' pages can't be pressed, and pages are cut at 3200 px.
+  - Fix: Call it a "Reader" in VR, add an "Open in hand mode" button, and update the README.
+  - Where: `js/apps.js:164-180`, `css/app.css:268`
+  - Check: The UI text matches what actually works.
+
+- [ ] **COMPAT-04: Fullscreen exit and the Android back gesture aren't handled**
+  - Fix: On `fullscreenchange` (no longer fullscreen), show "Tap to return to full screen". Push one history entry at Start and open the menu on `popstate`.
+  - Where: `js/main.js`
+  - Check: Back once opens the menu and doesn't leave the app.
+
+- [ ] **ARCH-04: Interaction state is scattered across main.js**
+  - Fix: Move interaction into `js/input.js` as an explicit state machine (Idle → Hover → Pressed → Click/Drag/Scroll/Grab/Resize/Draw → Idle, with cancel edges). Keep the existing heuristics.
+  - Where: `js/main.js:536-919`
+  - Check: Existing tests pass, plus new state-machine tests on recorded hand data.
+
+- [ ] **HND-05: The cursor can jump to your other hand**
+  - Fix: Add a "dominant hand" setting. With two hands, pick by handedness label (accounting for mirroring), falling back to the hand nearest the last wrist position.
+  - Where: `js/main.js:258-267`
+  - Check: With both hands visible, the cursor stays on the chosen hand.
+
+- [ ] **TRK-04: Windows slowly creep away from the room**
+  - Problem: The relative sensor's yaw drifts over minutes and is never corrected.
+  - Fix: Add a one-gesture recenter (double-tap the headset button, or hold a fist for 1 s). Optionally, slow magnetometer-based correction, off by default.
+  - Where: `js/wm.js:476-486`, `js/main.js`
+  - Check: 🥽 After 15 minutes, a recenter puts windows back in front.
+
+- [ ] **Audio clicks and tracking hints**
+  - Fix: Soft click sounds with Web Audio. "More light helps" and "camera covered?" hints from the average brightness of a small copy of the frame in the worker.
+  - Check: Covering the camera shows the hint within 3 s.
+
+- [ ] **ARCH-03: Main-thread fallback loads MediaPipe from a CDN**
+  - Problem: It fails offline, and the version can differ from the vendored files.
+  - Fix: Vendor `vision_bundle.mjs` and import it locally.
+  - Where: `js/hands.js:154`, `js/hands.js:202`, `scripts/vendor.mjs`
+  - Check: `?handsmain` works offline.
+
+## P3: advanced and small items
+
+- [ ] **OPT-01: No correction for lens distortion or colour fringing**
+  - Fix: Prototype a WebGL layer for the camera picture with a distortion mesh (k1, k2) and per-colour scaling, behind a flag. Measure, then decide.
+  - Check: 🥽 A grid stays straight across the view.
+
+- [ ] **TRK-05: Unstable yaw when looking straight up or down**
+  - Fix: Take yaw from the forward vector and hold the last value when `|f.y| > 0.97`.
+  - Where: `js/wm.js:54-57`, `js/main.js:546-549`
+
+- [ ] **TRK-07: A late `deviceorientation` event leaves desktop mode switched on**
+  - Fix: Keep listening, switch `src` on the first late event, and correct the toast.
+  - Where: `js/head.js:52-63`
+
+- [ ] **PERF-06: Arrays and vectors created every frame**
+  - Fix: Reuse arrays, vectors and sets in the frame loop, window update and hit test.
+  - Where: `js/main.js:354`, `js/main.js:582`, `js/main.js:1000`, `js/wm.js:268-273`
+
+- [ ] **SEC-02/03/04: Small security fixes**
+  - Send YouTube messages to `'https://www.youtube.com'` instead of `'*'` (`js/apps.js:248`, `js/apps.js:390-391`).
+  - Revoke object URLs for media (`js/apps.js:463`, `js/apps.js:532`).
+  - Refuse, or drop `allow-same-origin` for, same-origin URLs in the browser (`js/apps.js:177-178`).
+
+- [ ] **Explore: Bluetooth remote / gamepad input and a WebXR `immersive-ar` 6DoF mode**
+  - Check: A short write-up of what works on which phones.

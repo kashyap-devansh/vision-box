@@ -148,14 +148,18 @@ body.glass .win.framed{background:rgba(32,33,37,.6);backdrop-filter:blur(26px) s
 #menuBtn{position:absolute;right:14px;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass);min-height:60px!important;padding:0 26px!important}
 .hudb{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass)!important;min-height:60px!important;width:62px;padding:0!important;font-size:24px!important}
 #shotBtn{left:14px}#sndBtn{left:88px}
-/* VR box: the buttons go along the top. At the bottom of a narrow eye they sat right on top of the windows'
-   control bars (pointing at a window's pin clicked 📸). The status chip goes under them. */
-body.vr #chip{left:12%;top:calc(7% + 56px)}
-body.vr #menuBtn{right:11%;top:7%;bottom:auto}
-body.vr #shotBtn{left:11%;top:7%;bottom:auto}body.vr #sndBtn{left:calc(11% + 60px);top:7%;bottom:auto}
+/* VR box: the buttons stand at the sides, just inside the camera picture (--camT, set by main.js): your fingertip
+   can only point where the camera sees it, and a window in front of you leaves a free strip on each side, so they
+   don't cover its buttons (at the bottom of a narrow eye they sat on the windows' control bars; along the top
+   they were above the camera picture, out of the fingertip's reach). The status chip, never pressed, goes above. */
+body.vr #chip{left:12%;top:max(4px,calc(var(--camT,0px) - 34px))}
+body.vr #menuBtn,body.vr .hudb{top:calc(var(--camT,0px) + 8px);bottom:auto;width:10.5%;min-width:40px;min-height:44px!important;padding:0!important}
+body.vr #menuBtn{right:1%;font-size:13px!important}
+body.vr .hudb{font-size:19px!important}
+body.vr #shotBtn{left:1%}body.vr #sndBtn{left:1%;top:calc(var(--camT,0px) + 60px)}
 #menu{position:absolute;left:12px;right:12px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 82px));top:max(56px,env(safe-area-inset-top));max-width:520px;margin:auto auto 0;
   max-height:calc(100% - 150px);display:flex;flex-direction:column;background:var(--glass);border:1px solid var(--line);border-radius:26px;padding:16px}
-body.vr #menu{left:9%;right:9%;top:8%;bottom:24%;max-height:none;background:rgba(18,20,28,.94)}
+body.vr #menu{left:9%;right:9%;top:calc(var(--camT,0px) + 4px);bottom:calc(var(--camB,0px) + 4px);max-height:none;background:rgba(18,20,28,.94)}
 body.vr #ui button{font-size:15px;min-height:46px;padding:0 16px}
 body.vr .dbar{background:rgba(18,20,28,.94)}
 body.vr .pen{width:46px}
@@ -166,7 +170,7 @@ body.vr .pen{width:46px}
 .mlist button .mi svg{width:16px;height:16px}
 .dbar{position:absolute;left:12px;right:12px;top:max(56px,calc(env(safe-area-inset-top) + 46px));max-width:520px;margin:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;
   background:var(--glass);border-radius:22px;padding:10px}
-body.vr .dbar{left:9%;right:9%;top:16%}
+body.vr .dbar{left:9%;right:9%;top:calc(var(--camT,0px) + 62px)}
 .pen{width:54px;padding:0!important;border:3px solid rgba(255,255,255,.25)!important}
 .pen.sel{border-color:#fff!important}
 #shot{position:absolute;inset:0;background:rgba(0,0,0,.88);display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;z-index:3}
@@ -420,6 +424,7 @@ body.modal .win:not(.modal):not(.k-ui){pointer-events:none}
 /* While one of the two YouTube players shows an ad (js/apps.js adCheck), the right eye's own player is hidden, so
    both eyes see the same card (the left eye's, copied by the reflection). */
 .twinbox.adwait{visibility:hidden}
+.twinbox.seeking{visibility:hidden}   /* the right eye's copy of a video, while it seeks to catch up */
 .ytad{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
   background:radial-gradient(120% 90% at 50% 40%,#26282d,#111214)}
 .ytad[hidden]{display:none}

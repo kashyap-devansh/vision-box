@@ -1,5 +1,5 @@
 /* Headless-Chromium test runner: node test/cdp.mjs <url> <width> <height> <script.mjs>
-   The script's default export gets {ev, shot, sleep}. Env: DPR (device pixel ratio). Console output is printed after
+   The script's default export gets {ev, shot, sleep, send} (send: a raw DevTools protocol call, e.g. a real mouse click). Env: DPR (device pixel ratio). Console output is printed after
    the script. A fresh browser profile each run, removed afterwards. Needs `chromium` on the PATH. */
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ const [url, W, H, script] = process.argv.slice(2);
 const port = 9300 + Math.floor(Math.random() * 500);
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-prof-'));
 const br = spawn('chromium', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
-  '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required',
+  '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
   '--no-first-run', '--no-default-browser-check', '--enable-unsafe-swiftshader', `--window-size=${W},${H}`, 'about:blank'], {stdio: 'ignore'});
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const logs = [];
@@ -43,7 +43,7 @@ try {
   };
   const shot = async file => fs.writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', {format: 'png'})).data, 'base64'));
   const mod = await import(pathToFileURL(path.resolve(script)).href);
-  try { await mod.default({ev, shot, sleep}); } catch (e) { console.log('STEP ERROR', e.message); }
+  try { await mod.default({ev, shot, sleep, send}); } catch (e) { console.log('STEP ERROR', e.message); }
 } finally {
   console.log('--- console ---');
   for (const l of logs) if (!/^(log|info|debug): (\[vite\]|Download the)/.test(l)) console.log(l);

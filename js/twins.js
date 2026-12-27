@@ -30,7 +30,9 @@ export class Twins {
   }
 
   sync(w) {
-    const boxes = this.on ? [...w.el.querySelectorAll('[data-twin]')] : [];
+    // noWeb: web pages are shown to the left eye only. Two copies of a page are two separate visits to the site
+    // (their own ads, banners and moving parts), so the two eyes can see different things; one eye avoids that.
+    const boxes = this.on ? [...w.el.querySelectorAll('[data-twin]')].filter(b => !(this.noWeb && b.classList.contains('webview'))) : [];
     let t = this.map.get(w);
     if (!boxes.length) { if (t) this.remove(w); return; }
     if (!t) {
