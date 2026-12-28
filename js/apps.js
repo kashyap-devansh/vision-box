@@ -780,7 +780,7 @@ export function initApps(ctx) {
       ${seg('vr', 'Mode', [[true, 'VR box'], [false, 'In hand']])}
       ${num('world', 'World size (VR box)', Math.round(S.world * 100) + '%')}
       <div class="srow"><span>Headset (each keeps its own lens settings and world size)</span><div class="segs">${[0, 1, 2].map(i => `<button data-act="viewer.pick" data-v="${i}" class="${S.viewer === i ? 'sel' : ''}">${i + 1}</button>`).join('')}</div></div>
-      <div class="srow"><span>Lenses</span><button data-act="cal.open">Line up with the lenses</button></div>
+      <div class="srow"><span>Lenses</span><button data-act="cal.open">Line up with the lenses</button><button data-act="cal.turn">Check by turning</button></div>
       ${num('ipd', 'Lens spacing', Math.round(S.ipd * 1000) / 10 + '%')}
       ${num('lensY', 'Picture height', ctx.lensText())}
       ${seg('depth', '3D depth (VR box)', [[0, 'Off'], [1, 'Normal'], [2, 'Strong']])}

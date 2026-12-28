@@ -38,9 +38,14 @@ export default async ({ev, sleep, send, shot}) => {
 
   /* Pointing with the picture moved */
   const b = await box('.win [data-act="win.bigger"]');
-  for (let i = 0; i < 20 && !await ev(`document.querySelector('.hover')?.dataset.act === 'win.bigger' && Math.hypot(__vb.eye().eyeX + __vb.ptr.x - ${b.x}, __vb.eye().eyeY + __vb.ptr.y - ${b.y}) < 1`); i++) { await ev(at(b.x, b.y)); await sleep(50); }
-  const cur = await box('.cursor');
-  ok(`OPT-02 the cursor is drawn on the fingertip (${(cur.x - b.x).toFixed(1)}, ${(cur.y - b.y).toFixed(1)} px off) and lights up the + under it (${await ev(`document.querySelector('.hover')?.dataset.act`)})`, Math.hypot(cur.x - b.x, cur.y - b.y) < 2 && await ev(`document.querySelector('.hover')?.dataset.act === 'win.bigger'`));
+  // (cursor and highlight read at one moment, and stopping there: held any longer, the button would be clicked)
+  let c;
+  for (let i = 0; i < 40; i++) {
+    c = await ev(`(() => { const r = document.querySelector('.cursor').getBoundingClientRect(); return {x: r.x + r.width / 2 - ${b.x}, y: r.y + r.height / 2 - ${b.y}, on: document.querySelector('.hover')?.dataset.act}; })()`);
+    if (Math.hypot(c.x, c.y) < 1.5 && c.on === 'win.bigger') break;
+    await ev(at(b.x, b.y)); await sleep(16);
+  }
+  ok(`OPT-02 the cursor is drawn on the fingertip (${c.x.toFixed(1)}, ${c.y.toFixed(1)} px off) and lights up the + under it (${c.on})`, Math.hypot(c.x, c.y) < 1.5 && c.on === 'win.bigger');
   await ev(`__vb.onHands([], performance.now()); 1`); await sleep(700);
   const m = await box('#menuBtn');
   for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: m.x, y: m.y, button: 'left', clickCount: 1});

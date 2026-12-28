@@ -53,12 +53,18 @@ body:not(.vr) #hudR{display:none}
 /* lining the picture up with the lenses: a cross in the middle of each eye. Each eye also gets a mark of its own
    (left above, right below): seeing both in one line means both eyes are used and the crosses are one. */
 .xhair{display:none;position:absolute;left:50%;top:50%;width:0;height:0}
-body.calib .xhair{display:block}
+body.cal-lens .xhair{display:block}
+/* turning check: two markers that stay where they are in the room */
+.mark{display:none;position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
+.mark.on{display:block}
+.mark i{position:absolute;left:-15px;top:-15px;width:30px;height:30px;border:2.5px solid var(--acc);border-radius:50%;box-shadow:0 0 3px #000}
+.mark i::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fff}
 .xhair svg{position:absolute;left:-80px;top:-80px;width:160px;height:160px;fill:none;stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 2px #000)}
 .xhair .own{stroke:var(--acc);stroke-width:4}
 body.calib #wst,body.calib #twins,body.calib #ui>*:not(#calib){visibility:hidden}
 #calib{position:absolute;left:0;right:0;bottom:calc(var(--camB,0px) + 6px);margin:auto;width:max-content;max-width:94%;display:flex;align-items:center;gap:3px;
   background:rgba(0,0,0,.8);border-radius:18px;padding:4px 6px;font-size:11px}
+#calib>div{display:flex;align-items:center;gap:3px}
 #calib span{min-width:46px;white-space:nowrap;text-align:center;line-height:1.25;font-variant-numeric:tabular-nums}
 #ui #calib button{min-height:44px;min-width:40px;padding:0 6px;font-size:18px}
 body.calib .toast{top:calc(var(--camT,0px) + 3px);font-size:13px;padding:7px 12px}   /* clear of the cross */

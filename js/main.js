@@ -1045,23 +1045,70 @@ function saveStats() {
 }
 acts['stats.save'] = () => saveStats();
 /* ---------- lining up with the lenses ---------- */
-let calib = false;
+let calib = false;   // or the step shown: 'lens' | 'angle' | 'world'
 const lensText = () => !S.lensY ? '0' : (S.lensY > 0 ? '↑ ' : '↓ ') + (Math.abs(S.lensY) * 100).toFixed(1) + '%';
 ctx.lensText = lensText; ctx.pickViewer = pickViewer;
 function calShow(on) {
   calib = on;
-  document.body.classList.toggle('calib', on); $('#calib').hidden = !on;
+  document.body.classList.toggle('calib', !!on); document.body.classList.toggle('cal-lens', on === 'lens');
+  $('#calib').hidden = !on;
+  for (const g of $('#calib').querySelectorAll('[data-step]')) g.hidden = g.dataset.step !== on;
+  $('#calNext').textContent = on === 'angle' ? 'Next' : 'Done';
+  $('#calFov').textContent = S.fov + '°'; $('#calWorld').textContent = Math.round(S.world * 100) + '%';
   $('#calIpd').textContent = (S.ipd * 100).toFixed(1) + '%'; $('#calY').textContent = lensText();
 }
-acts['cal.open'] = () => {
-  if (!S.vr) { toast('This is for the VR box: switch Mode to VR box first'); return; }
+function calReady() {
+  if (!S.vr) { toast('This is for the VR box: switch Mode to VR box first'); return false; }
   wm.close(wm.get('settings')); hideRing(); toggleMenu(false); if (mode === 'draw') setMode('ui');
-  calShow(true);
+  return true;
+}
+/* Turning your head: does everything stay where it is in the room? Two separate things can be wrong.
+   1. The camera's angle: windows are placed by it, so if it's off they slide over the camera picture. Two markers stay
+      at one place in the room, 30° apart: turn, stop, and see if they're still on the same things. (Stop first: while
+      you turn, the camera picture is a little late, whatever the angle.)
+   2. The world size: how big the whole picture is for your lenses. Off, the room itself seems to slide as you turn. */
+const marks = [...document.querySelectorAll('.mark')], markDir = [new THREE.Vector3(), new THREE.Vector3()], mv = new THREE.Vector3();
+function placeMarks() {
+  markDir.forEach((v, i) => { const y = wm.yaw + (i ? -1 : 1) * Math.PI / 12; v.set(-Math.sin(y) * Math.cos(wm.pitch), Math.sin(wm.pitch), -Math.cos(y) * Math.cos(wm.pitch)); });
+}
+let marksOn = false;
+function drawMarks() {
+  const on = calib === 'angle';
+  if (!on && !marksOn) return;
+  marksOn = on;
+  marks.forEach((m, i) => {
+    mv.copy(markDir[i % 2]).applyQuaternion(cq.copy(camera.quaternion).invert());
+    const see = on && mv.z < -0.1;
+    m.classList.toggle('on', see);
+    // the same place in both eyes, like the camera picture (far away)
+    if (see) m.style.transform = `translate(${(EW / 2 + focal() * mv.x / -mv.z + (i > 1 ? UI_DIS : 0)).toFixed(1)}px,${(EH / 2 - focal() * mv.y / -mv.z).toFixed(1)}px)`;
+  });
+}
+const cq = new THREE.Quaternion();
+acts['cal.turn'] = () => {
+  if (!calReady()) return;
+  placeMarks(); calShow('angle');
+  toast('Turn your head and stop: are the rings still on the same things? Moved too far: +. Not far enough: −', 12000, 1);
+};
+acts['cal.here'] = () => placeMarks();
+acts['cal.fov'] = el => { S.fov = clamp(S.fov + +el.dataset.d, 40, 100); saveS(); updateFov(); calShow('angle'); };
+acts['cal.world'] = el => { S.world = clamp(Math.round((S.world + el.dataset.d * 0.02) * 100) / 100, 0.35, 1); saveS(); updateFov(); calShow('world'); };
+acts['cal.open'] = () => {
+  if (!calReady()) return;
+  calShow('lens');
   toast('Move the cross until it\'s one cross, in the middle of the lenses, easy to look at', 6000, 1);
 };
-acts['cal.ipd'] = el => { S.ipd = clamp(Math.round((S.ipd + el.dataset.d * 0.005) * 1000) / 1000, 0.36, 0.6); saveS(); layout(); calShow(true); };
-acts['cal.y'] = el => { S.lensY = clamp(Math.round((S.lensY + el.dataset.d * 0.005) * 1000) / 1000, -0.15, 0.15); saveS(); layout(); calShow(true); };
-function calDone() { calShow(false); toast(`Saved for headset ${S.viewer + 1}`, 2000, 1); }
+acts['cal.ipd'] = el => { S.ipd = clamp(Math.round((S.ipd + el.dataset.d * 0.005) * 1000) / 1000, 0.36, 0.6); saveS(); layout(); calShow('lens'); };
+acts['cal.y'] = el => { S.lensY = clamp(Math.round((S.lensY + el.dataset.d * 0.005) * 1000) / 1000, -0.15, 0.15); saveS(); layout(); calShow('lens'); };
+function calDone() {
+  if (calib === 'angle') {
+    calShow('world');
+    toast('Now turn your head slowly: the room should stand still. It slides against your turn: −. It comes along with you: +', 12000, 1);
+    return;
+  }
+  calShow(false); 
+  toast(`Saved for headset ${S.viewer + 1}`, 2000, 1);
+}
 acts['cal.done'] = calDone;
 ctx.handStatus = () => !S.hands ? 'Off' : handsError || hands.error ? 'Error: ' + (handsError || hands.error) : hands.status === 'restarting' ? 'Restarting…'
   : !hands.ready ? (handsLoading ? 'Loading…' : 'Not loaded')
@@ -1121,6 +1168,7 @@ function frame(now) {
   cssRender();
   twins.render(camera, [...wm.wins.values(), ...wm.dying], []);   // (the on-screen controls are drawn above the copies now)
   drawHud(now);
+  drawMarks();
 }
 setInterval(() => twins.syncAll([...wm.wins.values()]), 1000);   // changes are synced right away anyway
 

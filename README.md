@@ -164,7 +164,8 @@ Tested in Chromium on a computer with a fake camera:
 |---|---|
 | You see two pictures instead of one | **Line up with the lenses** (start screen or Settings): change the spacing until the two crosses become one |
 | The picture sits too high or too low in the lenses | The same screen: ↑ / ↓. Up to three headsets are remembered |
-| Windows slide when you turn your head | Settings → **Camera angle** |
+| Windows slide when you turn your head | Settings → **Check by turning**: set the camera angle until the rings stay on the same things |
+| The whole room slides when you turn your head | The second step there: **World size** |
 | Pinch doesn't click | Run the tutorial: it tells you whether the camera sees your hand and whether pinches register. Good light helps most. Settings → **Status** shows the tracking rate |
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
 | You want lines drawn over your hand | Apps → ⋮ → **Show hand lines** |
@@ -284,6 +285,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `stamps` | hand results carry the camera's own times |
 | `pinch` | pointing isn't taken for a pinch; the pinch recorder and its scoring |
 | `lens` | lining up with the lenses: every layer moves together and pointing still lands right |
+| `turn` | windows stay on what the camera sees when you turn, if its angle is set right |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

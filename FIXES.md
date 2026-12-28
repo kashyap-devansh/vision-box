@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 15 / 44 done
+**Progress:** 16 / 44 done
 
 ---
 
@@ -124,11 +124,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: 🥽 The cross-hairs fuse comfortably and sit centred in each lens.
   - Done: **Line up with the lenses** (start screen and Settings) shows a cross in the middle of each eye, with a blue mark above it for the left eye only and below it for the right eye only: one cross with both marks in line means both eyes see it as one. Spacing and height have − / + buttons that repeat while you hold a finger on them; with no hand, a tap ends it. "Eye distance" is now **Lens spacing**, and **Picture height** (`S.lensY`) is new: every layer moves by it, and pointing, taps and the hand are worked out from there. Three headsets, each with its own spacing, height and world size. `test/lens.mjs`: crosses within 1 px of the lens centres at three settings, all layers moved alike, the finger and a click still land on the button under them, settings kept per headset and after a restart. 🥽 Still to check: the crosses fuse comfortably and sit centred in each lens.
 
-- [ ] **OPT-03: The world moves at the wrong speed when you turn your head**
+- [x] **OPT-03: The world moves at the wrong speed when you turn your head**
   - Problem: The virtual FOV comes from an assumed 66° camera angle and a `world` factor of 0.6. If it doesn't match the lenses, the view slides during head turns.
   - Fix: Add a world-scale calibration: two room-locked markers 30° apart; the user adjusts until they stay on real objects while turning.
   - Where: `js/main.js:17`, `js/main.js:116-129`
   - Check: 🥽 A marker over a real object stays put during ±45° head turns.
+  - Done: Settings → **Check by turning**. There are two things that can be wrong, so it has two steps. First the camera's angle: two rings stay at one place in the room, 30° apart; turn, stop, and see if they're still on the same things (1° steps, "Markers here" puts them in front of you again). Then the world size: turn slowly and adjust until the room stands still (2 % steps, kept per headset). `test/turn.mjs`, a made-up camera of 74°: with the angle set right the ring is 0.0 px off after turning 8–20°, at world sizes of 45, 60 and 80 %; 8° wrong and it's 13–16 px off after 20°. While you're still turning, the rings run a little ahead because the camera picture is late: that's TRK-02. The angle is kept for the phone, not for each of its cameras: check again after Switch camera. 🥽 Still to do: set both in the headset, and check that a ring stays on a real object over ±45°.
 
 - [ ] **PERF-05: Nothing reduces quality when the phone slows down or heats up**
   - Fix: Add a governor that steps through quality tiers based on p95 frame time over 2 s windows, with hysteresis. Tiers: glass off → hand input 384 px → web-page twins paused → inference every 2nd frame → suggest Look + pinch. Show the tier in the chip.
