@@ -203,6 +203,7 @@ function checkCam() {
   }, 1200);
 }
 /* Says whether the camera is running. */
+let held = null;   // the camera, on since it was allowed on the start screen, until Start
 async function startCam() {
   const n = ++camN;
   clearTimeout(muteT);
@@ -212,7 +213,8 @@ async function startCam() {
   const ask = video => navigator.mediaDevices.getUserMedia({audio: false, video});
   try {
     let st0;
-    try { st0 = await ask(S.camId ? {...v, deviceId: {exact: S.camId}} : {...v, facingMode: {ideal: 'environment'}}); }
+    if (held?.getVideoTracks()[0]?.readyState === 'live') { st0 = held; held = null; }   // already on: allowed on the start screen
+    else try { st0 = await ask(S.camId ? {...v, deviceId: {exact: S.camId}} : {...v, facingMode: {ideal: 'environment'}}); }
     catch (e) { if (!S.camId || n !== camN) throw e; S.camId = ''; saveS(); st0 = await ask({...v, facingMode: {ideal: 'environment'}}); }
     if (n !== camN) { st0.getTracks().forEach(t => t.stop()); return false; }
     camStream = st0;
@@ -235,6 +237,7 @@ async function startCam() {
     await video.play().catch(() => {});
     if (n !== camN || camLost) return false;
     eye.classList.remove('nocam');
+    perm.cam = 'ok';
     return true;
   } catch (e) {
     if (n !== camN) return false;
@@ -672,7 +675,8 @@ function hitTest() {
     const inScope = c => !scope || scope.contains(c);
     // Small buttons only (big targets are easy to hit), and not when the cursor is on a window's glass frame:
     // that's where you pinch to grab it.
-    const small = (c, r = c.getBoundingClientRect()) => Math.min(r.width, r.height) <= 80;
+    // (Pictures of videos and photos never count as small: you pinch the space between them to grab the window.)
+    const small = (c, r = c.getBoundingClientRect()) => !c.matches('.vcard,.thumb') && Math.min(r.width, r.height) <= 80;
     const onFrame = e === win0;
     if (!onFrame && hoverEl && hoverEl !== el && hoverEl.isConnected && hoverEl.matches(ACT) && inScope(hoverEl) && small(hoverEl) && gapTo(hoverEl) < 10) el = hoverEl;
     else if ((!el || el.classList.contains('big')) && !onFrame) {
@@ -1218,7 +1222,6 @@ async function start(userTap, tour, motionPerm, cal) {
   if (userTap) {
     try { await document.documentElement.requestFullscreen?.({navigationUI: 'hide'}); } catch {}
     if (S.vr) { try { await screen.orientation?.lock?.('landscape'); } catch {} }
-    if (!store.get('loc')) ctx.getLoc();
   }
   keepAwake();
   layout();
@@ -1231,7 +1234,8 @@ async function start(userTap, tour, motionPerm, cal) {
     return;
   }
   started = true;
-  await startCam();
+  if (perm.cam === 'no') { eye.classList.add('nocam'); toast('Camera blocked. Allow camera access to see the room'); }   // (asking again now would put a question on the screen)
+  else await startCam();
   layout();
   requestAnimationFrame(frame);
   const src = await head.start(motionPerm);
@@ -1250,8 +1254,36 @@ async function start(userTap, tour, motionPerm, cal) {
 }
 
 /* start screen */
+/* First allow, then start: every question the browser asks comes from the Allow button, while you can still see the
+   screen, and none after Start, when the phone is on its way into the box. (The weather asks for your location when you
+   open it.) A phone that has already said yes, and has nothing more to ask, goes straight to Start. */
+const perm = {cam: '', mot: '', motAns: null};   // '' not asked yet, 'ok', 'no'
+const asksMotion = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
+function permUI() {
+  const ready = started || !!(perm.cam && perm.mot), tried = !started && !!(perm.cam || perm.mot);
+  $('#allow').hidden = ready && !(perm.cam === 'no' && !started); $('#allow').textContent = tried ? 'Try again' : 'Allow camera and motion'; $('#perm').hidden = !tried;
+  for (const b of ['#go', '#tourBtn', '#calBtn']) $(b).hidden = !ready;
+  const row = (li, v, name, no) => { li.className = v; $('i', li).textContent = v === 'ok' ? '✓' : v ? '✕' : '…'; $('span', li).textContent = v === 'no' ? no : v ? name + ' allowed' : name; };
+  row($('#pCam'), perm.cam, 'Camera', 'Camera blocked: you won\'t see the room or use your hands. Tap Try again, or allow it in the browser\'s site settings');
+  row($('#pMot'), perm.mot, 'Motion', 'Motion blocked: the view can\'t follow your head. Reload the page and tap Allow');
+}
+async function allow() {
+  const m = perm.mot === 'ok' ? perm.motAns : askMotion();   // (first thing in the tap: see askMotion)
+  Promise.resolve(m).then(a => { perm.motAns = a; perm.mot = a === 'denied' ? 'no' : 'ok'; permUI(); });
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: S.res === 1080 ? 1920 : 1280}, height: {ideal: S.res === 1080 ? 1080 : 720}, frameRate: {ideal: 30, max: 30}}});
+    // Kept on until Start, so it needn't ask again; not for a camera picked in the settings, and not while the page is away.
+    if (S.camId || started || document.hidden) s.getTracks().forEach(t => t.stop()); else held = s;
+    perm.cam = 'ok';
+  } catch { perm.cam = 'no'; }
+  permUI();
+}
+addEventListener('visibilitychange', () => { if (document.hidden) { held?.getTracks().forEach(t => t.stop()); held = null; } });
+navigator.permissions?.query({name: 'camera'}).then(p => { if (p.state === 'granted' && (!asksMotion || 'RelativeOrientationSensor' in window))   // (Chrome's own sensors never ask)
+    { perm.cam = perm.mot = 'ok'; permUI(); } }).catch(() => {});
 const mVr = $('#mVr'), mHand = $('#mHand'), ipd = $('#ipd'), aRay = $('#aRay'), aLook = $('#aLook');
 function startUI() {
+  permUI();
   mVr.classList.toggle('sel', S.vr); mHand.classList.toggle('sel', !S.vr);
   aRay.classList.toggle('sel', S.aim === 'ray'); aLook.classList.toggle('sel', S.aim === 'look');
   mVr.disabled = !canVR; if (!canVR) $('small', mVr).textContent = 'Needs Chrome or Safari';
@@ -1270,7 +1302,7 @@ aRay.onclick = () => { S.aim = 'ray'; saveS(); startUI(); };
 aLook.onclick = () => { S.aim = 'look'; saveS(); startUI(); };
 $('#viewers').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { pickViewer(+v); startUI(); } };
 $('#lensY').oninput = e => { S.lensY = +e.target.value; saveS(); startUI(); };
-$('#calBtn').onclick = () => start(true, false, askMotion(), true);
+$('#calBtn').onclick = () => start(true, false, perm.motAns, true);
 ipd.oninput = () => { S.ipd = +ipd.value; saveS(); startUI(); };
 $('#saveStats').onclick = saveStats;
 $('#saveRec').onclick = saveRec;
@@ -1280,10 +1312,11 @@ $('#pickMedia').onchange = e => { ctx.addMedia(e.target.files); e.target.value =
 $('#pickAudio').onchange = e => { ctx.addAudio(e.target.files); e.target.value = ''; startUI(); };
 /* iPhone: Safari shows its motion-sensor prompt only when asked inside the tap itself, before anything is awaited
    (going full screen, the camera prompt…). So it's asked first thing in the tap, and the answer is passed on. */
-const askMotion = () => typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'
+const askMotion = () => asksMotion
   ? DeviceOrientationEvent.requestPermission().catch(() => 'denied') : null;
-$('#go').onclick = () => start(true, false, askMotion());
-$('#tourBtn').onclick = () => start(true, true, askMotion());
+$('#allow').onclick = allow;
+$('#go').onclick = () => start(true, false, perm.motAns);
+$('#tourBtn').onclick = () => start(true, true, perm.motAns);
 if (params.get('url') || params.get('text')) { const n = $('#shareNote'); n.hidden = false; n.textContent = 'Your shared link opens when you tap Start'; }
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });

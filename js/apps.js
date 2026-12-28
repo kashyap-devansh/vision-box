@@ -685,22 +685,25 @@ export function initApps(ctx) {
   acts.ext = gesture((el) => { if (!window.open(el.dataset.u, '_blank')) toast('Tap it with your finger to open it'); });
 
   /* ---------- weather ---------- */
-  function getLoc() {
+  /* ask: you've just asked for the weather, so the browser may ask you. Otherwise (the weather window coming back with
+     your layout) only if it's already allowed: no questions while you're putting the box on. */
+  async function getLoc(ask) {
     const c = store.get('loc');
-    if (c) return Promise.resolve(c);
+    if (c) return c;
+    if (!navigator.geolocation) return null;
+    const may = ask || await navigator.permissions?.query({name: 'geolocation'}).then(p => p.state === 'granted').catch(() => false);
+    if (!may) return null;
     return new Promise(r => {
-      if (!navigator.geolocation) return r(null);
       navigator.geolocation.getCurrentPosition(p => {
         const l = {lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3)};
         store.set('loc', l); r(l);
       }, () => r(null), {timeout: 10000, maximumAge: 3600e3});
     });
   }
-  ctx.getLoc = getLoc;
   let wxCache = null;
-  async function weatherData() {
+  async function weatherData(ask) {
     if (wxCache && Date.now() - wxCache.at < 15 * 60e3) return wxCache;
-    const loc = await getLoc();
+    const loc = await getLoc(ask);
     if (!loc) return null;
     const [wx, place] = await Promise.all([
       fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto`).then(r => r.json()),
@@ -710,19 +713,20 @@ export function initApps(ctx) {
     return wxCache;
   }
   let wxT = 0;
+  acts['wx.ask'] = () => { const w = wm.get('weather'); if (w) { w.body.querySelector('.wxC').textContent = 'Getting weather…'; fillWeather(w, true); } };
   function openWeather(o = {}) {
     const fresh = !wm.get('weather');
     const w = wm.open({...WIDGET, id: 'weather', cls: 'wxp', w: 352, ...o, onClose: () => clearInterval(wxT), html: `<div class="wx">
       <div class="wxTop"><b class="wxT">--°</b><span class="wxI">⛅</span></div>
       <div class="wxC">Getting weather…</div><div class="wxL"></div><div class="hrs"></div></div>`});
-    if (fresh) { fillWeather(w); clearInterval(wxT); wxT = setInterval(() => { wxCache = null; fillWeather(w); }, 15 * 60e3); }
+    if (fresh) { fillWeather(w, !restoring); clearInterval(wxT); wxT = setInterval(() => { wxCache = null; fillWeather(w); }, 15 * 60e3); }
     return w;
   }
-  async function fillWeather(w) {
+  async function fillWeather(w, ask) {
     const q = s => w.body.querySelector(s);
     try {
-      const data = await weatherData();
-      if (!data) { q('.wxC').textContent = 'Allow location to see the weather'; return; }
+      const data = await weatherData(ask);
+      if (!data) { q('.wxC').innerHTML = `<button data-act="wx.ask">Allow location</button> to see the weather`; return; }
       const {wx, place} = data, c = wx.current, d = wx.daily;
       const ico = code => WXE[(WX[code] || ['cloud'])[0]], txt = (WX[c.weather_code] || ['', 'Cloudy'])[1];
       q('.wxT').textContent = Math.round(c.temperature_2m) + '°';
@@ -878,6 +882,7 @@ export function initApps(ctx) {
     if (e.s) { w.s = e.s; w.dirty = true; }
     w.y.snap(w.fy); w.p.snap(w.fp);
   }
+  let restoring = false;
   function restoreLayout() {
     let L = store.get('layout');
     // Once: take away the extra windows earlier versions opened on their own (hand controls, clock, weather).
@@ -886,6 +891,7 @@ export function initApps(ctx) {
       if (Array.isArray(L)) { L = L.filter(e => !['info', 'clock', 'weather'].includes(e.k)); store.set('layout', L); }
     }
     if (!Array.isArray(L) || !L.length) return false;
+    restoring = true;
     for (const e of L) {
       let w = null;
       if (e.k === 'youtube') { if (e.v) { playYT(e.v); w = wm.get('yt'); } else w = openYT(); }
@@ -894,6 +900,7 @@ export function initApps(ctx) {
       else w = openApp(e.k);
       placeAt(w, e);
     }
+    restoring = false;
     return true;
   }
   // First time: just YouTube in front of you. Clock, weather and the hand-controls card are in the apps grid.

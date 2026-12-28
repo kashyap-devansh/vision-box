@@ -36,6 +36,7 @@ const TESTS = [
   {name: 'dock', url: N, w: 915, h: 412, script: 'dock'},
   {name: 'sizes', url: N, w: 915, h: 412, script: 'sizes'},
   {name: 'edges', url: N, w: 915, h: 412, script: 'edges'},
+  {name: 'allow', url: '', w: 915, h: 412, script: 'allow'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

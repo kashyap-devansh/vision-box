@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 25 / 44 done
+**Progress:** 26 / 44 done
 
 ---
 
@@ -200,10 +200,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: 🥽 User preference recorded.
   - So far: both are there to compare: Settings → **Fingertip cursor looks as far away as**: The window (as before) / Your finger (no shift between the eyes, like the hand in the camera picture; the button or window under it lights up either way). `test/stereo.mjs` checks the cursor's shift in both. **Left to do:** 🥽 try both for a few minutes, write down here which one you prefer, and make that the default.
 
-- [ ] **UX-04: Too many permission prompts at Start**
+- [x] **UX-04: Too many permission prompts at Start**
   - Fix: Split Start into two steps: "Allow camera & motion" with status ticks, then Start. Ask for location only when Weather is first opened.
   - Where: `js/main.js:1010-1036`, `js/apps.js:638-648`
   - Check: No prompt appears after Start is tapped.
+  - Done: first **Allow camera and motion**, with a tick for each, then Start. After Start nothing asks any more: the camera is handed over from the start screen, and the weather asks for your location when you open it (coming back with your layout, it shows an "Allow location" button instead). A phone that already said yes goes straight to Start. If the camera is refused it says so, offers "Try again", and Start still works. `test/allow.mjs`: the browser's questions are stood in for and written down with when they came. 📱 Still to do: once on a real iPhone and a real Android phone. (Also here: since UX-01 the smaller video cards pulled the cursor in, so you couldn't grab a window between them; fixed.)
 
 - [ ] **SEC-01: Location and searches go to other services without notice**
   - Fix: Round coordinates to 2 decimals and refresh them after 24 h. Add a privacy note. Consider `youtube-nocookie.com`.

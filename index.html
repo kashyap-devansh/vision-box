@@ -71,7 +71,6 @@
     <p class="lead">Your phone as a mini mixed-reality headset. Camera passthrough, hand tracking and floating screens, all in the browser.</p>
     <p class="safe" role="note"><b>Use it sitting down, with the space around you clear.</b> The camera picture is a little late and shows less than your eyes do. Take the headset off to walk, and stop if you feel unwell.</p>
     <ul class="tips">
-      <li>Allow camera, motion and location (for the weather)</li>
       <li>Keep your hand in front of the back camera, in good light</li>
       <li>Open your palm and hold it still for your apps</li>
     </ul>
@@ -104,6 +103,8 @@
     </div>
     <p class="small" id="mediaCount"></p>
 
+    <ul id="perm" hidden><li id="pCam"><i></i><span></span></li><li id="pMot"><i></i><span></span></li></ul>
+    <button id="allow" type="button" hidden>Allow camera and motion</button>
     <button id="go" type="button">Start</button>
     <button id="tourBtn" type="button" class="ghost">Start with tutorial</button>
     <p class="small" id="shareNote" hidden></p>

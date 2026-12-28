@@ -11,7 +11,7 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 
 1. Open the link above in **Chrome**.
 2. Tap **Install as app** on the start screen, or Chrome menu ⋮ → **Add to Home screen** / **Install app**.
-3. Open **VisionBox** from your home screen. Allow **camera**, **motion sensors** and **location** (for weather).
+3. Open **VisionBox** from your home screen. Tap **Allow camera and motion**, then **Start**: nothing asks for anything after that. (The weather asks for your location when you open it.)
 
 ## Using it
 
@@ -296,6 +296,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `dock` | Apps, snapshot and sound are in a dock low in front of you, within reach |
 | `sizes` | in a VR box windows open 36–40° wide, a little below eye level, with readable text |
 | `edges` | the darkened edge is centred on each lens; the camera picture fades out at its edges |
+| `allow` | every permission is asked for before Start, none after |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

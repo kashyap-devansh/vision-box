@@ -1,6 +1,6 @@
 /* Regression: the window controls with a fake hand. Run at 1280x720 (hand-held) or with VR=1 (two eyes). */
 import {at} from './hand.mjs';
-import {ok, boot, fakeHand} from './check.mjs';
+import {ok, until, boot, fakeHand} from './check.mjs';
 const OUT = process.env.OUT;
 export default async ({ev, shot, sleep}) => {
   await boot(ev, {vr: !!process.env.VR});
@@ -27,7 +27,8 @@ export default async ({ev, shot, sleep}) => {
   const y1 = await ev(`Y().y.t`);
   ok('window moved (' + (y0 - y1).toFixed(3) + ')', Math.abs(y1 - y0) > 0.05);
   await away();
-  // 3. pinch the frame (left edge) and move
+  // 3. pinch the frame (left edge) and move (the frame is narrow: wait until the window has stopped gliding)
+  await until(ev, `Y().y.idle && Y().p.idle && Y().d.idle && Y().sc.idle`, 6000); await sleep(200);
   b = await R('.win.framed:has(.ythome), .win.framed:has(.ytbox)');
   const fx = b.l + 6, fy = b.y;
   await feed(8, () => at(fx, fy, 'point', S));

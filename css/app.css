@@ -400,13 +400,17 @@ body.vr .vcard .me{font-size:20px}
 #start .card{width:min(440px,100%);display:flex;flex-direction:column;gap:14px;text-align:left}
 #start h1{font:700 46px/1.02 Inter,sans-serif;margin:0;letter-spacing:-.02em}
 #start h1 span{color:var(--acc)}
+#perm{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:15px;color:var(--sub)}
+#perm li{display:flex;gap:10px;align-items:baseline}
+#perm i{font-style:normal;width:1.1em;text-align:center}
+#perm .ok i{color:#3dff9a}#perm .no i{color:#ff8a94}
 #start .safe{margin:0;padding:12px 14px;border-radius:14px;background:rgba(255,190,60,.12);border:1px solid rgba(255,190,60,.45);color:#ffdf9e;font-size:15px;line-height:1.45}
 #start .lead{color:#c3cce0;margin:0;font-size:17px}
 #start .tips{margin:0;padding-left:20px;color:#c3cce0}
 #start .grp{display:flex;flex-direction:column;gap:8px}
 #start .lbl{font-size:15px;color:var(--dim);font-weight:600}
 #start button{font-size:17px;min-height:54px;padding:0 20px;border-width:1px}
-#start #go{width:100%;min-height:58px;font-size:19px;background:var(--acc);color:#fff;border:0}
+#start #go,#allow{width:100%;min-height:58px;font-size:19px;background:var(--acc);color:#fff;border:0}
 #start button:disabled{opacity:.5;cursor:default}
 #start .row{gap:8px}
 #start .row button{flex:1}
