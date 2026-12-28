@@ -1,1 +1,3 @@
 node_modules/
+# recordings and measurements saved from the phone
+visionbox-*.json

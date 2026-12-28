@@ -115,6 +115,7 @@ Items marked 🥽 also need a check in a real VR box.
   - Fix: With world landmarks, `on = d < 0.028 && r2 < 0.5` and `off = d > 0.05`. Add a 150 ms lockout after a release.
   - Where: `js/main.js:219` (and the matching line in `onHand2`, `js/main.js:279`)
   - Check: On recorded and labelled hand data, pinch precision is ≥97 % and recall ≥95 %.
+  - So far: the new rule is in, for both hands (`js/pinch.js`). `test/pinch.mjs`, made-up hands: tips that overlap in the picture but are 6 cm apart no longer pinch (they did), fingers bouncing while they open give one pinch instead of two, and a quick double pinch still counts as two. **Left to do:** 📱 real recordings. Settings → Measurements → **Record my pinches** says what to do for 2½ minutes (40 pinches, plus pointing in the ways that used to go wrong) and saves a file with only the points of the hand; then `node test/pinch-eval.mjs <files>` prints precision and recall, before and now, and passes at 97 % / 95 %. Two or three recordings, in different light, make the numbers worth trusting.
 
 - [ ] **OPT-02: The headset's lens geometry can't be set**
   - Problem: Lens spacing is set only as a % of screen width, labelled "Eye distance". There's no vertical lens offset.

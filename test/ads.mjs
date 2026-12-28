@@ -14,6 +14,7 @@ export default async ({ev, shot, sleep}) => {
       ytControls: /controls=0/.test(y.frame.src)}; })()`);
   const secs = s => s.timeline.split(' / ')[0].split(':').reduce((a, b) => a * 60 + +b, 0);
   let s;
+  await until(ev, `document.querySelector('.ytline .t1')?.textContent`, 3000);   // (the timeline is written a few times a second)
   s = await st();
   ok('playing: no ad card, both eyes on, our own timeline ' + JSON.stringify(s), !s.ad && !s.card && s.rightEyeCopy === 'visible' && s.ytControls && / 10:3[45]$/.test(s.timeline));
   if (OUT) await shot(OUT + 'ad_0.png');

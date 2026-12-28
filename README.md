@@ -230,7 +230,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 - **Open palm → apps:** an open palm (all four fingers out, thumb away from the index) that stays within a third of a palm's size for 0.45 s opens the apps grid (`palmRing`). While it (or the tutorial) is open, other windows fade back and pages from other sites in them are hidden, so both eyes match.
 - **Layout:** saved every 3 seconds and when you leave, relative to where you faced when the app started (`saveLayout` in `js/apps.js`).
 - **Tutorial:** `js/tour.js`.
-- **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds and a two-frame check so it doesn't flicker. The L / R badge comes from MediaPipe's handedness (right as-is on the back camera, swapped for a selfie camera).
+- **Hands:** MediaPipe Hand Landmarker in a Web Worker (`js/hands-worker.js`), fed small copies of camera frames. Pinch is measured in real centimetres (3D world landmarks), with two thresholds, a two-frame check and a short pause after letting go so it doesn't flicker (`js/pinch.js`). The L / R badge comes from MediaPipe's handedness (right as-is on the back camera, swapped for a selfie camera).
 - **App:** a PWA with offline cache (`sw.js`) and Android share target (`manifest.webmanifest`).
 
 ### Why not Python?
@@ -281,6 +281,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `predict` | head tracking keeps up with a simulated head, evenly, on a 120 Hz screen |
 | `cursor` | the fingertip cursor keeps up with the finger, without running ahead or wobbling |
 | `stamps` | hand results carry the camera's own times |
+| `pinch` | pointing isn't taken for a pinch; the pinch recorder and its scoring |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
@@ -290,6 +291,9 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `ads` | the ad card and our own timeline (skipped without YouTube) |
 | `motion` | iPhone motion permission asked inside the tap |
 | `look` | the + button is on screen and highlights |
+
+How well pinches are recognised on a real hand: on the phone, Settings → Measurements → **Record my pinches** (only the points of
+your hand are kept, never a picture), then `node test/pinch-eval.mjs visionbox-hands-….json`.
 
 The test browser is muted. What the checks are for is in [FIXES.md](FIXES.md).
 

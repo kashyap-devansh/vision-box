@@ -7,6 +7,8 @@ import {WM} from './wm.js';
 import {initApps} from './apps.js';
 import {Twins} from './twins.js';
 import {Telemetry, rowText} from './telemetry.js';
+import {PinchGate, RULE} from './pinch.js';
+import {Recorder} from './record.js';
 
 /* aim:      'ray'  = a line comes out of your hand and a dot shows where it points. Pinch to click.
              'look' = the dot in the middle of your view points (turn your head). Pinch anywhere to click.
@@ -249,22 +251,21 @@ acts['cam.next'] = () => nextCamera();
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 const PALM = [0, 1, 5, 9, 13, 17];
-const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0, pinchCount: 0, fistT: 0, fistDone: false,
-  px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0, side: 1,
+const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, gate: new PinchGate(), pinchCount: 0, fistT: 0, fistDone: false,
+  px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), side: 1,
   tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0,
   // The cursor: ok once there's a position; tip smooths it at camera speed and moves it at screen speed (js/util.js).
   ray: {pointing: false, pointN: 0, ok: false, tip: new TipFilter()},
   P: null, lab: null};   // the hand's 21 points on screen, and MediaPipe's Left/Right label
 const evq = [];
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 
 function onHand(lms, world, t, handed) {
   if (!lms) {
     if (hand.vis) {
       hand.vis = false;
-      if (hand.pinch) { hand.pinch = false; evq.push('up'); }
-      hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
+      if (hand.gate.lost(t)) { hand.pinch = false; evq.push('up'); }
+      hand.fx.reset(); hand.fy.reset(); hand.fistT = 0;
       hand.ray.tip.reset(); hand.ray.pointing = false; hand.ray.pointN = 0; hand.ray.ok = false;
     }
     hand.P = null;
@@ -273,29 +274,9 @@ function onHand(lms, world, t, handed) {
   if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
   const P = lms.map(p => ({x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}));
   if (!P.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return;   // a bad frame must not poison the filters
-  const palm = d2(P[0], P[9]) || 1;
-
-  // Pinch: thumb tip to index tip. In real centimetres (world landmarks) so it works near or far, and in the
-  // picture as a backup for when the hand is side-on. Two thresholds stop it flickering, and it must agree
-  // for two frames before it changes.
-  const r2 = d2(P[4], P[8]) / palm;
-  let on, off;
-  if (world) { const d = d3(world[4], world[8]); hand.pd = d; on = d < 0.03 || r2 < 0.2; off = d > 0.05 && r2 > 0.38; hand.ps = clamp((0.09 - d) / 0.06, 0, 1); }
-  else { hand.pd = r2; on = r2 < 0.3; off = r2 > 0.45; hand.ps = clamp((0.7 - r2) / 0.45, 0, 1); }
-
-  // Fist: all four fingertips curled in toward the wrist, and not pinching.
-  const W = world || lms;
-  const curled = [8, 12, 16, 20].every(i => d3(W[i], W[0]) < d3(W[i - 3], W[0]) * 1.08);
-  const fist = curled && !hand.pinch && performance.now() - hand.pinchEnd > 600 && (!world || d3(world[4], world[8]) > 0.03);
-
-  const want = fist ? false : hand.pinch ? !off : on;
-  if (want !== hand.pinch) {
-    if (++hand.flipN >= 2) {
-      hand.pinch = want; hand.flipN = 0;
-      evq.push(want ? 'down' : 'up');
-      if (want) hand.pinchCount++; else hand.pinchEnd = performance.now();
-    }
-  } else hand.flipN = 0;
+  // Pinch and fist: js/pinch.js
+  const turned = hand.gate.step(P, world, t), fist = hand.gate.fist;
+  if (turned) { hand.pinch = hand.gate.on; evq.push(turned); if (hand.pinch) hand.pinchCount++; }
 
   // Aim from the knuckles: they hardly move when you pinch, so the pointer doesn't jump.
   hand.x = hand.fx.filter((P[5].x + P[9].x) / 2, t);
@@ -317,9 +298,10 @@ function onHand(lms, world, t, handed) {
 const sideOf = lab => !lab ? '' : ((lab === 'Left') !== mirror) !== S.swapLR ? 'L' : 'R';
 /* Up to two hands. The cursor hand stays the same hand from frame to frame (the one nearest where it was);
    the other one only matters for two-hand resizing. */
-const hand2 = {vis: false, t: 0, pinch: false, flipN: 0, x: 0, y: 0, P: null};
+const hand2 = {vis: false, t: 0, pinch: false, gate: new PinchGate(RULE, false), x: 0, y: 0, P: null};
 let lastWrist = null;
 function onHands(list, t) {
+  if (rec.on) { rec.frame(list[0] || null, t); list = []; }   // recording: nothing you do with your hand clicks anything
   let a = list[0] || null, b = list[1] || null;
   if (a && b) {
     const dist = h => lastWrist ? Math.hypot(h.lms[0].x - lastWrist.x, h.lms[0].y - lastWrist.y) : (h.handed === 'Left' ? 0 : 1);
@@ -330,7 +312,7 @@ function onHands(list, t) {
   onHand(a?.lms || null, a?.world || null, t, a?.handed || null);
 }
 function onHand2(h, t) {
-  if (!h) { if (hand2.vis) { hand2.vis = false; hand2.pinch = false; hand2.flipN = 0; } hand2.P = null; return; }
+  if (!h) { if (hand2.vis) { hand2.vis = false; hand2.pinch = false; hand2.gate.lost(t); } hand2.P = null; return; }
   hand2.lab = h.handed;
   let {lms, world} = h;
   if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
@@ -338,16 +320,25 @@ function onHand2(h, t) {
   if (!F.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return;
   hand2.P = F;
   const P = [F[0], F[4], F[8], F[9]];
-  const r2 = d2(P[1], P[2]) / (d2(P[0], P[3]) || 1);
-  let on, off;
-  if (world) { const d = d3(world[4], world[8]); on = d < 0.03 || r2 < 0.2; off = d > 0.05 && r2 > 0.38; }
-  else { on = r2 < 0.3; off = r2 > 0.45; }
-  const want = hand2.pinch ? !off : on;
-  if (want !== hand2.pinch) { if (++hand2.flipN >= 2) { hand2.pinch = want; hand2.flipN = 0; } } else hand2.flipN = 0;
+  hand2.gate.step(F, world, t); hand2.pinch = hand2.gate.on;
   const x = (P[1].x + P[2].x) / 2, y = (P[1].y + P[2].y) / 2, k = hand2.vis ? 0.5 : 1;
   hand2.x += (x - hand2.x) * k; hand2.y += (y - hand2.y) * k;
   hand2.vis = true; hand2.t = performance.now();
 }
+/* Settings → Record my pinches (js/record.js) */
+const rec = new Recorder((text, ms) => { toast(text, ms, 2); if (/^PINCH/.test(text)) buzz(30); }, r => {
+  if (r) { toast('Recorded. Saving the file…', 3000, 2); saveRec(); } else toast('Recording stopped', 1500, 2);
+});
+function saveRec() {
+  if (!rec.rec) { toast('Nothing recorded yet'); return; }
+  saveFile(`visionbox-hands-${rec.rec.started.slice(0, 16).replace(/[T:]/g, '-')}.json`, JSON.stringify(rec.rec));
+}
+acts['rec.start'] = () => {
+  if (!hand.t || !hands.ready) { toast('Hand tracking has to be on. Hold your hand in front of the camera first'); return; }
+  wm.close(wm.get('settings')); hideRing(); toggleMenu(false);
+  rec.start([VW, VH]);
+};
+acts['rec.save'] = () => saveRec();
 const hands = new Hands(video, onHands);
 hands.numHands = S.twoHands ? 2 : 1;
 // The hand worker stopped answering or kept failing and is being restarted (js/hands.js): say so in the headset.
@@ -980,6 +971,7 @@ function localPt(e) { return {x: e.clientX - eyeX, y: e.clientY}; }
 addEventListener('pointerdown', e => {
   if (!document.body.classList.contains('running') || e.button === 2) return;
   e.preventDefault();
+  if (rec.on) { rec.stop(); return; }   // a tap ends a recording
   if (camLost && performance.now() - camTry > 3000) { retryCam(); return; }   // this tap only brings the camera back
   const direct = !S.vr || e.pointerType === 'mouse';
   if (direct) { touchPtr = {...localPt(e), down: true, t: performance.now()}; ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; const {el, win} = hitTest(); setHover(el, win); }
@@ -1011,6 +1003,7 @@ acts.exit = () => {
   hands.setOn(false); hand.vis = false; hand.P = null; hand2.vis = false; hand2.P = null;
   wakeLock?.release().catch(() => {}); wakeLock = null;
   tele.setOn(false);
+  rec.stop();
 };
 /* ---------- measurements (js/telemetry.js) ---------- */
 const statsEl = $('#stats');
@@ -1021,13 +1014,16 @@ function applyStats() {
   statsEl.hidden = !S.stats;
   if (S.stats) statsEl.textContent = 'Measuring… (every 10 s)';
 }
+function saveFile(name, text) {
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+  a.href = u; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
 function saveStats() {
   if (!tele.log?.rows.length) { toast('Nothing measured yet. Turn on Measurements and wait 10 seconds'); return; }
   const {vr, world, res, glass, twinWeb, hands, twoHands, depth} = S;
-  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([tele.json({vr, world, res, glass, twinWeb, hands, twoHands, depth})], {type: 'application/json'}));
-  a.href = u; a.download = `visionbox-${new Date(tele.log.started).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`;
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  saveFile(`visionbox-${new Date(tele.log.started).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`, tele.json({vr, world, res, glass, twinWeb, hands, twoHands, depth}));
   toast('Measurements saved to your downloads', 2500);
 }
 acts['stats.save'] = () => saveStats();
@@ -1148,6 +1144,7 @@ function startUI() {
   aRay.classList.toggle('sel', S.aim === 'ray'); aLook.classList.toggle('sel', S.aim === 'look');
   mVr.disabled = !canVR; if (!canVR) $('small', mVr).textContent = 'Needs Chrome or Safari';
   $('#saveStats').hidden = !tele.log?.rows.length;
+  $('#saveRec').hidden = !rec.rec;
   $('#vrOnly').hidden = !S.vr; ipd.value = S.ipd;
   $('#ipdVal').textContent = Math.round(S.ipd * 100) + '%';
   const n = ctx.mediaCount(), m = ctx.trackCount();
@@ -1159,6 +1156,7 @@ aRay.onclick = () => { S.aim = 'ray'; saveS(); startUI(); };
 aLook.onclick = () => { S.aim = 'look'; saveS(); startUI(); };
 ipd.oninput = () => { S.ipd = +ipd.value; saveS(); startUI(); };
 $('#saveStats').onclick = saveStats;
+$('#saveRec').onclick = saveRec;
 $('#addMedia').onclick = () => $('#pickMedia').click();
 $('#addMusic').onclick = () => $('#pickAudio').click();
 $('#pickMedia').onchange = e => { ctx.addMedia(e.target.files); e.target.value = ''; startUI(); };
@@ -1177,7 +1175,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {tele, acts, get cam() { return {stream: camStream, lost: camLost}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {tele, rec, acts, get cam() { return {stream: camStream, lost: camLost}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }
