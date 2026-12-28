@@ -408,6 +408,7 @@ body.vr .tip{position:static;flex:none;border-radius:14px;margin-top:10px}   /* 
 #perm li{display:flex;gap:10px;align-items:baseline}
 #perm i{font-style:normal;width:1.1em;text-align:center}
 #perm .ok i{color:#3dff9a}#perm .no i{color:#ff8a94}
+#fs{position:fixed;z-index:9;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--acc);color:#fff;border:0;font-size:17px;min-height:52px}
 #start .safe{margin:0;padding:12px 14px;border-radius:14px;background:rgba(255,190,60,.12);border:1px solid rgba(255,190,60,.45);color:#ffdf9e;font-size:15px;line-height:1.45}
 #start .lead{color:#c3cce0;margin:0;font-size:17px}
 #start .tips{margin:0;padding-left:20px;color:#c3cce0}

@@ -1038,7 +1038,8 @@ addEventListener('keydown', e => {
 /* ---------- core actions ---------- */
 acts.exit = () => {
   document.body.classList.remove('running');
-  $('#start').hidden = false;
+  $('#start').hidden = false; $('#fs').hidden = true; wasFull = false;
+  if (history.state?.vb) history.back();
   startUI();
   document.exitFullscreen?.().catch(() => {});
   // Nothing keeps running behind the start screen: camera, hand tracking, screen kept awake. start() turns them on again.
@@ -1216,11 +1217,32 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && running()) { keepAwake(); checkCam(); }
 });
 
+/* Full screen can end without you asking for it (Android: a swipe from the edge, a notification). The browser only lets a
+   tap bring it back, so there's a button for it. */
+let wasFull = false;
+const goFull = () => document.documentElement.requestFullscreen?.({navigationUI: 'hide'}).catch(() => {});
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  $('#fs').hidden = on || !wasFull || !running();
+  wasFull ||= on;
+});
+$('#fs').onclick = () => { goFull(); if (S.vr) screen.orientation?.lock?.('landscape').catch(() => {}); };
+/* Android's Back: opens the menu instead of leaving the app. With the menu open, Back goes to the start screen; from
+   there it leaves as usual. (Start adds a page to the browser's history; Back uses it up.) */
+const holdBack = () => { if (!history.state?.vb) history.pushState({vb: 1}, ''); };
+addEventListener('popstate', () => {
+  if (!running()) return;
+  if (!menuEl.hidden) return acts.exit();
+  toggleMenu(true);
+  holdBack();
+});
+
 async function start(userTap, tour, motionPerm, cal) {
   $('#start').hidden = true;
   document.body.classList.add('running');
   if (userTap) {
-    try { await document.documentElement.requestFullscreen?.({navigationUI: 'hide'}); } catch {}
+    holdBack();   // (in the tap itself: browsers skip history pages added without one)
+    await goFull();
     if (S.vr) { try { await screen.orientation?.lock?.('landscape'); } catch {} }
   }
   keepAwake();

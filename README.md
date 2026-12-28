@@ -63,6 +63,7 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   frames, hand and motion readings, battery and (where the browser tells) how hard the processor is pushed. It's
   kept on your phone and never sent anywhere; **Save as a file** there, or **Save measurements** on the start screen, gives you the JSON.
 
+- Android's **Back** opens the menu; Back again goes to the start screen. If full screen ends by itself, tap **Tap to return to full screen**.
 - If the phone can't keep up (busy, or slowed down by heat), VisionBox gives things up one at a time: frosted glass, the size of the
   picture the hand model gets, the right eye's copies of web pages, every second hand reading. The chip says **Lighter 1–5**; they come
   back when it runs smoothly again. Your settings aren't changed.
@@ -309,6 +310,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `allow` | every permission is asked for before Start, none after |
 | `privacy` | locations go out rounded to about 1 km; the privacy note is there |
 | `reader` | in a VR box the browser says what it can do, and opens in hand mode |
+| `back` | Back opens the menu, and full screen can be brought back |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

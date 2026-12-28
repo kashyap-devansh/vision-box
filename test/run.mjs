@@ -39,6 +39,7 @@ const TESTS = [
   {name: 'allow', url: '', w: 915, h: 412, script: 'allow'},
   {name: 'privacy', url: N, w: 915, h: 412, script: 'privacy'},
   {name: 'reader', url: N, w: 915, h: 412, script: 'reader'},
+  {name: 'back', url: '', w: 915, h: 412, script: 'back'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

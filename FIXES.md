@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 28 / 44 done
+**Progress:** 29 / 44 done
 
 ---
 
@@ -219,10 +219,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: The UI text matches what actually works.
   - Done: in a VR box it's called **Reader**, a strip under the page says you can read and scroll but not press links, and **Open in hand mode** in its top bar switches over with the page still open. Phone in hand it's "Browser" as before. The strip used to lie over the page, where only the left eye saw it; now it's under it, in both. README updated, with the 3200 px limit. `test/reader.mjs`: all of that.
 
-- [ ] **COMPAT-04: Fullscreen exit and the Android back gesture aren't handled**
+- [x] **COMPAT-04: Fullscreen exit and the Android back gesture aren't handled**
   - Fix: On `fullscreenchange` (no longer fullscreen), show "Tap to return to full screen". Push one history entry at Start and open the menu on `popstate`.
   - Where: `js/main.js`
   - Check: Back once opens the menu and doesn't leave the app.
+  - Done: Back opens the menu; Back again, with the menu open, goes to the start screen, and from there it leaves as usual. If full screen ends without you asking, a **Tap to return to full screen** button stands at the bottom until it's back. `test/back.mjs`: all of that with real clicks and the browser's own history. 📱 Still to do: Chrome on Android ignores history entries it thinks a page added by itself, so check there that Back works more than once in a session.
 
 - [ ] **ARCH-04: Interaction state is scattered across main.js**
   - Fix: Move interaction into `js/input.js` as an explicit state machine (Idle → Hover → Pressed → Click/Drag/Scroll/Grab/Resize/Draw → Idle, with cancel edges). Keep the existing heuristics.
