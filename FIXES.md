@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 23 / 44 done
+**Progress:** 24 / 44 done
 
 ---
 
@@ -187,10 +187,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Where: `css/app.css:33`, `js/main.js:119`
   - Check: 🥽 No hard edge.
 
-- [ ] **OPT-07: The right eye's vignette is off-centre**
+- [x] **OPT-07: The right eye's vignette is off-centre**
   - Fix: In `uiDepth()`, set the right vignette's `translate` to `${UI_DIS}px 0`.
   - Where: `js/main.js:106-110`, `index.html:57`
   - Check: Both vignettes are centred on their lens in a screenshot.
+  - Done: moved back by the controls' shift, and its layer reaches that much further, so there's no bright strip at the edge. `test/edges.mjs` measures it in a screenshot: centred in both eyes and equally dark on both sides (before: 15 px off, with one side not dark at all).
 
 - [ ] **OPT-05: The cursor's depth doesn't match the hand in the camera picture**
   - Fix: Try a cursor at zero depth with the window highlighting under it, against the current cursor at window depth. User-test both and keep the better one.

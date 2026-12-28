@@ -126,7 +126,9 @@ function copyEye(st, e, s) {
 function uiDepth() {
   UI_DIS = vrL && S.depth ? Math.round(focal() * MAX_DIS * S.depth) : 0;
   if (vrL) copyEye(stage2, eye2, vrL.T - UI_DIS);
-  hudR.style.cssText = `left:${eyeX + EYE_T - UI_DIS}px;width:${EW}px`;
+  // (its darkened edge belongs to the lens, not to the controls: in the middle of the eye, and over its full width)
+  hudR.style.cssText = `left:${eyeX + EYE_T - UI_DIS}px;width:${EW}px;overflow:visible;clip-path:inset(0 ${-UI_DIS}px 0 ${UI_DIS}px)`;
+  $('.vignette', hudR).style.translate = `${UI_DIS}px 0`;
   $('.xhair', hudR).style.translate = `${UI_DIS}px 0`;   // far away: right in the middle of the eye
 }
 
