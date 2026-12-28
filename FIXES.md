@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 33 / 44 done
+**Progress:** 34 / 44 done
 
 ---
 
@@ -225,10 +225,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: Back once opens the menu and doesn't leave the app.
   - Done: Back opens the menu; Back again, with the menu open, goes to the start screen, and from there it leaves as usual. If full screen ends without you asking, a **Tap to return to full screen** button stands at the bottom until it's back. `test/back.mjs`: all of that with real clicks and the browser's own history. 📱 Still to do: Chrome on Android ignores history entries it thinks a page added by itself, so check there that Back works more than once in a session.
 
-- [ ] **ARCH-04: Interaction state is scattered across main.js**
+- [x] **ARCH-04: Interaction state is scattered across main.js**
   - Fix: Move interaction into `js/input.js` as an explicit state machine (Idle → Hover → Pressed → Click/Drag/Scroll/Grab/Resize/Draw → Idle, with cancel edges). Keep the existing heuristics.
   - Where: `js/main.js:536-919`
   - Check: Existing tests pass, plus new state-machine tests on recorded hand data.
+  - Done: `js/input.js`, one state at a time (idle, hover, pressed, held, scroll, seek, drag, draw, resize) with a map of the allowed ways between them, instead of six loose variables in main.js. The limits (28 px, 45 px, 250 ms…) are the same. It knows nothing about hands or the page, so it's tested on its own. What was wrong before and isn't now: a cancelled touch, Exit, the page being hidden, or the window closing while you hold it all let go cleanly and never click; a second press during a drag no longer leaves the window stuck. Finding what's under the cursor, and point-and-hold, are still in main.js. `test/input.mjs`: each way through it, 200 000 random events with nothing ever left held, and the cut-short cases in the app. The hand data is made up: there are no recordings of real hands yet (see HND-01).
 
 - [x] **HND-05: The cursor can jump to your other hand**
   - Fix: Add a "dominant hand" setting. With two hands, pick by handedness label (accounting for mirroring), falling back to the hand nearest the last wrist position.

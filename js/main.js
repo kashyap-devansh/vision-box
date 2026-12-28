@@ -11,6 +11,7 @@ import {PinchGate, RULE} from './pinch.js';
 import {Recorder} from './record.js';
 import {Governor} from './governor.js';
 import {Light} from './light.js';
+import {Input} from './input.js';
 import * as sound from './sound.js';
 
 /* aim:      'ray'  = a line comes out of your hand and a dot shows where it points. Pinch to click.
@@ -507,6 +508,7 @@ function drawStrokes(c, lines) {
   c.globalAlpha = 1;
 }
 function setMode(m) {
+  input.cancel();
   mode = m; drawBar.hidden = m !== 'draw';
   document.body.classList.toggle('drawing', m === 'draw');
   toggleMenu(false); hideRing();
@@ -554,7 +556,7 @@ function fistBack(now, F) {   // F: a fist's points, when nothing else is going 
 function palmRing(now, handOn) {
   const dt = Math.min(0.3, (now - palm.now) / 1000); palm.now = now;   // (real time: the frame loop's own is capped, so holding still would take longer on a slow phone)
   const H1 = handOn ? hand.P : null, H2 = S.hands && hand2.vis && hand2.P && now - hand2.t < 300 ? hand2.P : null;
-  const busy = drag || two || stroke || pendGrab || mode === 'draw';
+  const busy = (input.active && input.state !== 'pressed') || mode === 'draw';
   const F = busy || calib ? null : H1 && hand.fistT ? H1 : H2 && isFistHand(H2) ? H2 : null;
   fistBack(now, F);
   // A fist (either hand) closes the ring and the menu.
@@ -657,8 +659,8 @@ ctx.handsState = () => ({on: S.hands, ready: hands.ready, loading: handsLoading,
 
 /* ---------- pointer: hand ray, look, touch or mouse ---------- */
 const ptr = {x: 0, y: 0, src: null};
-let hoverEl = null, hotWin = null, pressEl = null, pressAt = null, drag = null;
-const dwellAt = {x: 0, y: 0}, pressLast = {x: 0, y: 0}, afterClick = {on: false, x: 0, y: 0};
+let hoverEl = null, hotWin = null;
+const dwellAt = {x: 0, y: 0}, afterClick = {on: false, x: 0, y: 0};
 let dwellEl = null, dwellT = 0, dwellDone = null, pending = null, touchPtr = null;
 const DWELL = 1100, GAIN = 1.5, DEAD = 16;
 let lastP = -1, lastCls = '';
@@ -737,57 +739,39 @@ function setHover(el, win) {
   const aim = !el && win && win.classList.contains('framed') && mode === 'ui' ? win : null;
   if (aim !== aimWin) { aimWin?.classList.remove('aim'); aim?.classList.add('aim'); aimWin = aim; }
   hud.hot = !!el || !!aim;
+  input.hover(el || win);
 }
 
-function press() {
-  const el = hoverEl;
-  pressEl = el; pressAt = {x: ptr.x, y: ptr.y}; pressLast.x = ptr.x; pressLast.y = ptr.y;
-  if (!el && mode === 'draw') { startStroke(); return; }   // drawing: pinch (or touch) and move draws; the pen bar still clicks
-  if (!el) { grabLater(hotWin?.__win, false); return; }
-  if (el.hasAttribute('data-grab')) { const w = el.closest('.win').__win; drag = wm.beginDrag(w, ptr, ray); return; }
-  if (el.hasAttribute('data-seek')) { seekAt(el); drag = {move: () => seekAt(el)}; return; }
-  if (el.hasAttribute('data-scroll')) {
-    // a page: pinch and move up/down scrolls it; hold still or move sideways grabs the window instead
-    const w = el.closest('.win')?.__win;
-    if (grabLater(w, true)) return;
-    drag = beginScroll(el); return;
-  }
-  el.classList.add('press');
-}
-
-/* SK Vision: pinch on any part of a window (not a button) and hold or move to grab it; pinch twice to bring
-   it in front of you. Returns true when the double pinch was used. */
-let pendGrab = null;
-const lastTap = {w: null, t: 0};
-function grabLater(w, scroll) {
-  if (!w || w.kind === 'ui' || w.closing) return false;
-  const now = performance.now();
-  if (lastTap.w === w && now - lastTap.t < 450) {
-    lastTap.w = null; pendGrab = null;
-    toast(wm.toggleFront(w) ? 'In front of you. Pinch twice again to send it back' : 'Sent back', 1800);
-    buzz(12);
-    return true;
-  }
-  lastTap.w = w; lastTap.t = now;
-  pendGrab = {w, x: ptr.x, y: ptr.y, t: now, scroll, settle: Math.max(now, lockUntil) + 150};
-  return false;
-}
-function release(trusted) {
-  pendGrab = null;
-  if (stroke) { stroke = null; pressEl = null; return; }
-  if (drag) {
-    drag.end?.();
-    drag = null; pressEl = null; return;
-  }
-  const el = pressEl; pressEl = null;
-  el?.classList.remove('press');
-  // The button you pinched on is clicked when you let go, even if the cursor slid off it while your fingers closed
-  // and opened (they move the tip a little); only a clear move (a drag or scroll) cancels it.
-  // (Measured while the fingers were still closed: as they open, the cursor goes from the thumb tip back to the index tip.)
-  const q = ptr.src === 'ray' ? pressLast : ptr;
-  if (el && el.dataset.act && (el === hoverEl || (pressAt && Math.hypot(q.x - pressAt.x, q.y - pressAt.y) < 45))) return activate(el, trusted);
-  if (trusted && pending && performance.now() - pending.t < 10000) { const p = pending; pending = null; p.fn(p.el, {trusted}); }
-}
+/* What a press does (js/input.js decides; here is what each thing means on the page). SK Vision: pinch on any part of a
+   window (not a button) and hold or move to grab it; pinch twice to bring it in front of you. */
+const winOfEl = el => el?.closest?.('.win')?.__win || null;
+const movable = w => w && w.kind !== 'ui' && !w.closing ? w : null;
+const input = new Input(ptr, {
+  target() {
+    const el = hoverEl;
+    if (!el) return mode === 'draw' ? {kind: 'draw'} : {kind: 'window', win: movable(hotWin?.__win)};   // drawing: pinch (or touch) and move draws; the pen bar still clicks
+    if (el.hasAttribute('data-grab')) return {kind: 'grab', el, win: winOfEl(el)};
+    if (el.hasAttribute('data-seek')) return {kind: 'seek', el};
+    if (el.hasAttribute('data-scroll')) return {kind: 'scroll', el, win: movable(winOfEl(el))};   // a page: up / down scrolls it; hold still or go sideways grabs the window
+    return {kind: 'button', el};
+  },
+  drag(w, picked) {   // picked: by its content, not by its grab bar
+    if (picked) { w.prev = null; buzz(8); if (S.sounds) sound.play('grab'); }
+    const d = wm.beginDrag(w, ptr, ray);
+    return {move: () => d.move(ptr), end: () => d.end?.()};
+  },
+  scroll: beginScroll,
+  seek(el) { seekAt(el); return {move: () => seekAt(el)}; },
+  draw() { startStroke(); return {move: growStroke, end: () => { stroke = null; }}; },
+  resize: beginResize,
+  box: el => el.closest('[data-scroll]'),
+  has: w => !w.closing && wm.wins.has(w.id),
+  front(w) { toast(wm.toggleFront(w) ? 'In front of you. Pinch twice again to send it back' : 'Sent back', 1800); buzz(12); },
+  down: el => el.classList.add('press'), up: el => el.classList.remove('press'),
+  // The button you pinched on is clicked when you let go
+  click(el, trusted) { if (el.dataset.act) activate(el, trusted); },
+  miss(trusted) { if (trusted && pending && performance.now() - pending.t < 10000) { const p = pending; pending = null; p.fn(p.el, {trusted}); } },
+});
 
 function beginScroll(box, y0 = ptr.y) {
   const r = box.getBoundingClientRect();
@@ -868,10 +852,10 @@ function updatePointer(now, dt) {
   const handOn = S.hands && hand.vis && now - hand.t < 500;
   const useRay = S.aim === 'ray' || !S.vr || calib;   // (lining up: its buttons stay in place as you look around, so only a finger can reach them)
   // Tracking can drop a few frames. While you drag, hold the pointer still for a moment instead of jumping elsewhere.
-  const handDrag = drag && !handOn && (ptr.src === 'ray' || ptr.src === 'look');
+  const handDrag = (input.moving || input.state === 'draw') && !handOn && (ptr.src === 'ray' || ptr.src === 'look');
   const holding = handDrag && now - hand.t < 700;
   // Gone for longer: let go of the window right where it is, rather than letting it fly to wherever you look.
-  if (handDrag && !holding) { release(false); hand.moved = false; }
+  if (handDrag && !holding) { input.cancel(); hand.moved = false; }
   if (holding) { /* keep ptr */ }
   else if (touchPtr && (touchPtr.down || now - touchPtr.t < 1500)) { ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; }
   else if (handOn && useRay && hand.ray.ok) {
@@ -898,8 +882,8 @@ function updatePointer(now, dt) {
 
   if (ptr.src === 'ray' && now >= lockUntil) remember(now);
   if (!ptr.src) setHover(null, null);
-  else if (evq[0] === 'down' && ptr.src === 'ray' && !drag && !two) { /* a pinch: looked up below, where you pointed just before it */ }
-  else if (!drag && (Math.abs(ptr.x - hit.x) > 1.5 || Math.abs(ptr.y - hit.y) > 1.5 || now - hit.t > 120)) {
+  else if (evq[0] === 'down' && ptr.src === 'ray' && !input.active) { /* a pinch: looked up below, where you pointed just before it */ }
+  else if (!input.moving && (Math.abs(ptr.x - hit.x) > 1.5 || Math.abs(ptr.y - hit.y) > 1.5 || now - hit.t > 120)) {
     // Asking the page what's under the dot is not free: only when it moved, or a few times a second.
     hit.x = ptr.x; hit.y = ptr.y; hit.t = now;
     const {el, win} = hitTest(); setHover(el, win);
@@ -907,48 +891,22 @@ function updatePointer(now, dt) {
 
   while (evq.length) {
     const e = evq.shift();
-    if (two) continue;
-    if (ptr.src !== 'ray' && ptr.src !== 'look') continue;
-    if (e === 'down' && ptr.src === 'ray' && !drag) {
+    if (input.state === 'resize') continue;
+    if (ptr.src !== 'ray' && ptr.src !== 'look') { if (e === 'up' && ptr.src !== 'touch') input.cancel(); continue; }   // (the hand is gone: nothing is clicked)
+    if (e === 'down' && ptr.src === 'ray' && !input.active) {
       const b = before(now, 120);
       if (b) { ptr.x = b.x; ptr.y = b.y; lockAt = {x: b.x, y: b.y}; lockUntil = now + 220; const {el, win} = hitTest(); setHover(el, win); }
     }
-    if (e === 'down') press();
-    else { release(false); hand.moved = false; }
+    if (e === 'down') input.press(now, lockUntil);
+    else { input.release(false, hoverEl); hand.moved = false; }
   }
-  if (stroke) growStroke();
-  if (pressEl && hand.pinch && ptr.src === 'ray') { pressLast.x = ptr.x; pressLast.y = ptr.y; }
-
   twoHands(now, handOn);
-  if (pendGrab && !two) {
-    const g = pendGrab;
-    // closing the fingers shifts the pinch point a little: measure movement from where it settles
-    if (now < g.settle) { g.x = ptr.x; g.y = ptr.y; g.t0 = now; }
-    const dx = ptr.x - g.x, dy = ptr.y - g.y, m = Math.hypot(dx, dy), age = now - g.t;
-    let go = false;
-    if (g.scroll) {
-      if (m < 10 && now - (g.t0 || g.t) > 300) go = true;                          // held still on the page
-      else if (Math.abs(dx) > 24 && Math.abs(dx) > 2 * Math.abs(dy)) go = true;    // moved sideways
-      else if (Math.abs(dy) > 14) pendGrab = null;                                 // it's a scroll
-    } else go = !drag && (m > 18 || age > 250);
-    if (go) {
-      if (g.scroll) drag = null;   // stop scrolling, move the window instead
-      if (wm.wins.has(g.w.id)) { g.w.prev = null; drag = wm.beginDrag(g.w, ptr, ray); buzz(8); if (S.sounds) sound.play('grab'); }
-      pendGrab = null; lastTap.w = null;
-    }
-  }
-
-  // Pinch on a button inside a scroll list, then move: turn it into a scroll.
-  if (pressEl && !drag && pressAt && Math.abs(ptr.y - pressAt.y) > 28) {
-    const box = pressEl.closest('[data-scroll]');
-    if (box) { pressEl.classList.remove('press'); drag = beginScroll(box, pressAt.y); pressEl = box; }
-  }
-  drag?.move(ptr);
+  input.step(now, hand.pinch && ptr.src === 'ray');
 
   // Dwell: with no hand in view, hold the dot on a button to click it. Only once you've stopped using your
   // hand for a few seconds: a hand that just left the view must not leave the dot clicking things.
   checkArm();
-  const dwellOn = !drag && ptr.src === 'gaze' && S.dwellGaze && arm.on && (!S.hands || !hand.t || now - hand.t > 5000);
+  const dwellOn = !input.moving && ptr.src === 'gaze' && S.dwellGaze && arm.on && (!S.hands || !hand.t || now - hand.t > 5000);
   let p = 0;
   if (dwellOn && hoverEl?.dataset.act) {
     if (dwellEl !== hoverEl) { dwellEl = hoverEl; dwellT = now; }
@@ -958,7 +916,7 @@ function updatePointer(now, dt) {
   // Point and hold: index finger out, held STILL on a button, clicks it. About a second (keys a bit quicker), and
   // the time starts again if the finger moves, so sweeping across buttons never clicks one by accident.
   if (afterClick.on && Math.hypot(ptr.x - afterClick.x, ptr.y - afterClick.y) > 25) afterClick.on = false;
-  if (!dwellOn && !drag && !afterClick.on && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act && !hoverEl.classList.contains('big')) {
+  if (!dwellOn && !input.moving && !afterClick.on && ptr.src === 'ray' && hand.ray.pointing && !hand.pinch && hoverEl?.dataset.act && !hoverEl.classList.contains('big')) {
     if (dwellEl !== hoverEl || Math.hypot(ptr.x - dwellAt.x, ptr.y - dwellAt.y) > 20) { dwellEl = hoverEl; dwellT = now; dwellAt.x = ptr.x; dwellAt.y = ptr.y; }
     if (hoverEl !== dwellDone) {
       const need = hoverEl.classList.contains('key') ? 450 : 650;
@@ -1005,34 +963,27 @@ function updatePointer(now, dt) {
 
 /* Two hands: pinch with both and pull them apart or together to resize the window under the cursor,
    like on Vision Pro and Quest. */
-let two = null;
 const lastApp = {w: null, t: 0};
 const pinchPt = () => ({x: (hand.tx + hand.ix) / 2, y: (hand.ty + hand.iy) / 2});
 function twoHands(now, handOn) {
-  const both = handOn && hand.pinch && hand2.vis && hand2.pinch && now - hand2.t < 500;
-  if (both && !two) {
-    // Which window: the one under the cursor, or the app window it was on a moment ago, or the focused one.
-    const app = x => x && x.kind !== 'ui' && wm.wins.has(x.id) ? x : null;
-    const w = app((pressEl || hoverEl || hotWin)?.closest?.('.win')?.__win)
-      || (now - lastApp.t < 2500 ? app(lastApp.w) : null) || app(wm.active);
-    if (!w) return;
-    if (drag) { drag.end?.(); drag = null; }       // the first pinch may have grabbed something: let go of it
-    pressEl?.classList.remove('press'); pressEl = null; pressAt = null;
-    const p = pinchPt();
-    two = {w, d0: Math.max(40, Math.hypot(p.x - hand2.x, p.y - hand2.y)), s0: w.s, pct: 0};
-    w.el.classList.add('resizing');
-    buzz(10);
-  } else if (two && !both) {
-    two.w.el.classList.remove('resizing');
-    wm.savePref(two.w);
-    two = null;
-    hand.moved = false;
-  } else if (two) {
-    const p = pinchPt(), d = Math.hypot(p.x - hand2.x, p.y - hand2.y);
-    const sc = wm.scaleTo(two.w, two.s0 * d / two.d0);
-    const pct = Math.round(sc * 100 / 5) * 5;
-    if (pct !== two.pct) { two.pct = pct; toast(`Size ${pct}%`, 900); }
-  }
+  const both = handOn && hand.pinch && hand2.vis && hand2.pinch && now - hand2.t < 500, was = input.state === 'resize';
+  if (!both && !was) return;
+  const p = pinchPt(), d = both ? Math.hypot(p.x - hand2.x, p.y - hand2.y) : null;
+  // Which window: the one under the cursor, or the app window it was on a moment ago, or the focused one.
+  const app = x => x && x.kind !== 'ui' && wm.wins.has(x.id) ? x : null;
+  input.resize(d, was ? null : app(winOfEl(input.el || hoverEl || hotWin)) || (now - lastApp.t < 2500 ? app(lastApp.w) : null) || app(wm.active));
+  if (was && !both) hand.moved = false;
+}
+function beginResize(w, d) {
+  const d0 = Math.max(40, d), s0 = w.s; let pct = 0;
+  w.el.classList.add('resizing'); buzz(10);
+  return {
+    move(d) {
+      const n = Math.round(wm.scaleTo(w, s0 * d / d0) * 100 / 5) * 5;
+      if (n !== pct) { pct = n; toast(`Size ${pct}%`, 900); }
+    },
+    end() { w.el.classList.remove('resizing'); wm.savePref(w); },
+  };
 }
 
 /* Real touches. VR box: a tap anywhere = click where you point (works with the headset's button).
@@ -1053,7 +1004,7 @@ addEventListener('pointerdown', e => {
     back.tap = twice ? 0 : n;
     if (twice) { recenter(); return; }
   }
-  press();
+  input.press(performance.now(), lockUntil);
 }, {capture: true, passive: false});
 addEventListener('pointermove', e => {
   if (!document.body.classList.contains('running')) return;
@@ -1062,9 +1013,9 @@ addEventListener('pointermove', e => {
 addEventListener('pointerup', e => {
   if (!document.body.classList.contains('running') || e.button === 2) return;
   if (touchPtr) { touchPtr.down = false; touchPtr.t = performance.now(); }
-  release(true);
+  input.release(true, hoverEl);
 }, {capture: true});
-addEventListener('pointercancel', () => { if (touchPtr) touchPtr.down = false; if (drag) { drag.end?.(); drag = null; } });
+addEventListener('pointercancel', () => { if (touchPtr) touchPtr.down = false; input.cancel(); });
 addEventListener('keydown', e => {
   if (!document.body.classList.contains('running') || wm.get('kbd')) return;
   if (e.key === 'a' || e.key === 'Escape') toggleMenu();
@@ -1072,6 +1023,7 @@ addEventListener('keydown', e => {
 
 /* ---------- core actions ---------- */
 acts.exit = () => {
+  input.cancel(); evq.length = 0;
   document.body.classList.remove('running');
   $('#start').hidden = false; $('#fs').hidden = true; wasFull = false;
   if (history.state?.vb) history.back();
@@ -1249,6 +1201,7 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => {
   tele.reset(); gov.reset();
+  if (document.hidden) { input.cancel(); evq.length = 0; }
   if (document.visibilityState === 'visible' && running()) { keepAwake(); checkCam(); }
 });
 
@@ -1383,7 +1336,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {gov, tele, rec, acts, get cam() { return {stream: camStream, lost: camLost, t: cam.t}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {gov, tele, rec, acts, get cam() { return {stream: camStream, lost: camLost, t: cam.t}; }, get wake() { return wakeLock; },input, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, eyeY, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

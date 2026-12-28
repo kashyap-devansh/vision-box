@@ -22,7 +22,7 @@ export default async ({ev, shot, sleep}) => {
   await feed(6, () => at(b.x, b.y, 'point', S));
   await feed(6, () => at(b.x, b.y, 'pinch', S));
   await feed(12, i => at(b.x + i * 12, b.y, 'pinch', S));
-  ok('dragging by the grab handle', await ev(`!!__vb.drag`));
+  ok('dragging by the grab handle', await ev(`__vb.input.state === 'drag'`));
   await feed(6, () => at(b.x + 140, b.y, 'point', S));
   const y1 = await ev(`Y().y.t`);
   ok('window moved (' + (y0 - y1).toFixed(3) + ')', Math.abs(y1 - y0) > 0.05);
@@ -35,7 +35,7 @@ export default async ({ev, shot, sleep}) => {
   ok('frame shows the aim outline', await ev(`!!document.querySelector('.win.aim')`));
   await feed(6, () => at(fx, fy, 'pinch', S));
   await feed(14, i => at(fx - i * 8, fy, 'pinch', S));
-  ok('dragging by the frame', await ev(`!!__vb.drag`));
+  ok('dragging by the frame', await ev(`__vb.input.state === 'drag'`));
   await feed(6, () => at(fx - 110, fy, 'point', S));
   await away();
   // (the drags can leave the window low, its bar off the bottom of the screen: bring it back in front first)

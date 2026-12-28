@@ -213,6 +213,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** `js/wm.js` places each screen on a sphere around your head (three.js objects), with spring animations for every move, resize and fade. `js/flat.js` draws them.
 - **On-screen controls** (chip, menu, pen bar; phone in hand also Apps, 📸, 🔊: in a VR box those are a window, `dock()` in `js/wm.js`) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
+- **Pressing, dragging, scrolling** (`js/input.js`): one state machine (idle, hover, pressed, held, scroll, seek, drag, draw, resize); `js/main.js` tells it where the cursor is and what's under it.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
 - **Fingertip cursor** (`castRay` in `js/main.js`, `TipFilter` in `js/util.js`): the index fingertip, or the thumb tip while
   pinching. One filter at camera speed: heavy only while the finger rests (tracking jitter), next to none when it moves. Clicks use
@@ -318,6 +319,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `main-thread` | hands on the main thread, without the internet |
 | `recenter` | a held fist or a double tap brings everything back in front |
 | `hints` | covering the camera says so; dark says so; clicks can be heard |
+| `input` | what a press does, step by step, and that nothing is ever left held |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
