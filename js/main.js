@@ -1250,6 +1250,8 @@ async function start(userTap, tour, motionPerm, cal) {
   else await startCam();
   layout();
   requestAnimationFrame(frame);
+  // Motion readings that come late: the view follows your head after all. "Straight ahead" is where you look now.
+  head.onLate = () => { camera.quaternion.copy(head.q); camera.updateMatrixWorld(); wm.head(); acts.recenter(); toast('Motion sensor found: the view follows your head', 2500, 1); };
   const src = await head.start(motionPerm);
   camera.quaternion.copy(head.q); camera.updateMatrixWorld(); wm.head();
   if (head.denied) toast('Motion access was refused, so the view can\'t follow your head. Reload the page and tap Allow', 6000, 1);

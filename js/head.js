@@ -35,6 +35,7 @@ export class Head {
     this._w = new THREE.Vector3();
     this._d = new THREE.Quaternion();
     this.n = 0;          // motion-sensor readings so far
+    this.onLate = null;  // the first reading came after we'd said there's no motion sensor
   }
 
   /* Call after every new orientation (t: the sample's time, performance.now() clock). */
@@ -138,7 +139,7 @@ export class Head {
       if (a === 'denied') { this.denied = true; this.enableDesktop(); return this.src; }   // no motion readings will come
     }
     await new Promise(res => {
-      const to = setTimeout(res, 1200);
+      const to = setTimeout(res, 1200);   // (still listening after that: some phones take longer)
       addEventListener('deviceorientation', e => {
         if (e.alpha == null) return;
         const d = Math.PI / 180;
@@ -147,7 +148,11 @@ export class Head {
         this.q.setFromEuler(this._e).multiply(Q1).multiply(this._q0.setFromAxisAngle(ZEE, -o));
         this.n++;
         this.sample(e.timeStamp || performance.now());
-        if (this.src !== 'orientation') { this.src = 'orientation'; clearTimeout(to); res(); }
+        if (this.src !== 'orientation') {
+          const late = this.src === 'desktop';   // it had been given up on: the arrow keys and right-drag are off again
+          this.src = 'orientation'; clearTimeout(to); res();
+          if (late) this.onLate?.();
+        }
       });
     });
     if (this.src === 'none') this.enableDesktop();
@@ -166,7 +171,7 @@ export class Head {
     addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('pointerdown', e => { if (e.button === 2) drag = {x: e.clientX, y: e.clientY}; });
     addEventListener('pointermove', e => {
-      if (!drag) return;
+      if (!drag || this.src !== 'desktop') return;
       this.yaw += (e.clientX - drag.x) * 0.004; this.pitch += (e.clientY - drag.y) * 0.004;
       drag = {x: e.clientX, y: e.clientY};
     });

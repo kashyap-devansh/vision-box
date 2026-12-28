@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 35 / 44 done
+**Progress:** 36 / 44 done
 
 ---
 
@@ -267,9 +267,10 @@ Items marked 🥽 also need a check in a real VR box.
   - Where: `js/wm.js:54-57`, `js/main.js:546-549`
   - Done: left / right is taken from where you look, and kept as it was within 14° of straight up or down (for a dragged window too). `test/updown.mjs`: with a wobble of half a degree at the top the direction was off by up to 180° before, now by 2°.
 
-- [ ] **TRK-07: A late `deviceorientation` event leaves desktop mode switched on**
+- [x] **TRK-07: A late `deviceorientation` event leaves desktop mode switched on**
   - Fix: Keep listening, switch `src` on the first late event, and correct the toast.
   - Where: `js/head.js:52-63`
+  - Done: after 1.2 s without a reading it still goes to the arrow keys, but keeps listening: the first reading that comes switches the view to the motion sensor, puts the windows in front of where you look now, says "Motion sensor found", and turns the arrow keys and right-drag off. `test/late.mjs`: a phone with no sensor readings until long after Start.
 
 - [ ] **PERF-06: Arrays and vectors created every frame**
   - Fix: Reuse arrays, vectors and sets in the frame loop, window update and hit test.
