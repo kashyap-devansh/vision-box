@@ -5,6 +5,10 @@ import {FlatRenderer} from './flat.js';
 /* The right eye is a mirror copy of the left, but browsers can't mirror pages from other sites
    (YouTube, websites). For those, this draws a second copy of each embedded page in the right eye,
    at exactly the same spot. Everything else still comes from the mirror. */
+/* A copy nobody sees costs as much as one you do: a video is downloaded and decoded a second time, a page runs a second
+   time. So while its window is outside your view or faded back, the copy rests: a video after REST ms (paused), a web
+   page after REST_WEB ms (let go; it loads again when you look back, so not for a short glance away). */
+const REST = 2000, REST_WEB = 20000;
 export class Twins {
   constructor(container) {
     this.container = container;
@@ -13,6 +17,7 @@ export class Twins {
     container.appendChild(this.renderer.domElement);
     this.map = new Map(); // window -> {root, obj, items: Map(box -> {box, f})}
     this.on = true;
+    this.onRest = null;   // (window, resting) when a copy goes to rest, or is about to be seen again
     this.onFrame = null;  // (twinIframe, originalBox) when a twin page is created
   }
 
@@ -71,6 +76,7 @@ export class Twins {
       it.orig = f;
       const src = box.dataset.twinSrc || f.getAttribute('src');
       if (!f.__vbl) { f.__vbl = true; f.__src = f.src; f.addEventListener('load', () => { f.__ready = f.src; this.sync(w); }); }
+      if (t.restWeb && box.classList.contains('webview')) continue;
       // Wait until the original has loaded (or 4 s), so the app the user opened gets the whole connection first.
       if (src && it.f.dataset.src !== src && f.__ready !== f.src && !box.dataset.twinSrc) {
         if (!f.__t0 || f.__src !== f.src) { f.__t0 = performance.now(); f.__src = f.src; }
@@ -93,6 +99,29 @@ export class Twins {
     this.map.delete(w);
   }
 
+  /* Out of view: not drawn, or all of it more than a sixth of the view outside (so a copy wakes before you see it). */
+  away(w) {
+    const a = w.obj.userData.aff, u = w.obj.userData;
+    if (w.dimmed || !w.obj.visible || !a?.on) return true;
+    const hw = (Math.abs(a.a) * u.W + Math.abs(a.c) * u.H) / 2, hh = (Math.abs(a.b) * u.W + Math.abs(a.d) * u.H) / 2, m = this.W / 6;
+    return a.sx + hw < -m || a.sx - hw > this.W + m || a.sy + hh < -m || a.sy - hh > this.H + m;
+  }
+  rest(w, t) {
+    const now = performance.now();
+    if (!this.away(w)) {
+      t.awayT = 0;
+      if (t.rest) { t.rest = false; this.onRest?.(w, false); }
+      if (t.restWeb) { t.restWeb = false; this.sync(w); }
+      return;
+    }
+    t.awayT ||= now;
+    if (!t.rest && now - t.awayT > REST) { t.rest = true; this.onRest?.(w, true); }
+    if (!t.restWeb && now - t.awayT > REST_WEB) {
+      t.restWeb = true;
+      for (const [box, it] of t.items) if (box.classList.contains('webview')) { it.f.removeAttribute('src'); delete it.f.dataset.src; }
+    }
+  }
+
   get hasWeb() { return this.on && [...this.map.values()].some(t => [...t.items.keys()].some(b => b.classList.contains('webview'))); }
   get count() { return this.map.size; }
 
@@ -111,6 +140,7 @@ export class Twins {
       t.obj.quaternion.copy(w.obj.quaternion);
       t.obj.scale.copy(w.obj.scale);
       t.obj.visible = w.obj.visible;
+      this.rest(w, t);
       t.obj.userData.dx = -(w.obj.userData.dis || 0);   // the right eye sees it this much further left (its depth)
       if (t.root.style.zIndex !== w.el.style.zIndex) t.root.style.zIndex = w.el.style.zIndex;
       if (t.root.style.opacity !== w.el.style.opacity) t.root.style.opacity = w.el.style.opacity;

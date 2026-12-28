@@ -255,6 +255,17 @@ export function initApps(ctx) {
     f.parentElement?.classList.add('adwait');
     f.addEventListener('load', () => ytHello(f), {once: true});
   };
+  // The window is out of view: its copy is paused. Seen again: back to where the left eye's player is (covered while it seeks).
+  ctx.twins.onRest = (w, rest) => {
+    if (w.id !== 'yt') return;
+    yt.rest = rest;
+    if (!yt.twin?.isConnected || !yt.ready) return;
+    if (rest) { ytCmd('pauseVideo', [], 'twin'); return; }
+    sync.cmdAt = sync.last = performance.now(); sync.ds.length = 0;
+    cover(900);
+    ytCmd('seekTo', [ytNow() + 0.15, true], 'twin');
+    ytCmd(yt.playing ? 'playVideo' : 'pauseVideo', [], 'twin');
+  };
   /* Ads: the right eye's copy is a second YouTube player, and YouTube gives each player its own ads, so the eyes
      could show two different ads. A player showing an ad reports the ad's length instead of the video's, so while
      the two lengths disagree one of them is in an ad: the right eye's copy is covered (black) and not synced, until
@@ -311,6 +322,7 @@ export function initApps(ctx) {
      eye. Only far-off drifts (over half a second: the copy starts late, or got stuck) are fixed with a seek, at
      most every 2 s, and the copy is covered while it seeks. */
   const sync = {ds: [], rate: 1, last: 0, cmdAt: 0, log: []};
+  const cover = ms => { const box = yt.twin?.parentElement; box?.classList.add('seeking'); clearTimeout(sync.coverT); sync.coverT = setTimeout(() => box?.classList.remove('seeking'), ms); };
   const twinRate = r => {
     // (also resent when the copy says it plays at another speed: a reloaded player starts again at 1x)
     const off = yt.tRate != null && Math.abs(yt.tRate - r) > 1e-3 && performance.now() - (sync.rateAt || 0) > 1500;
@@ -319,6 +331,7 @@ export function initApps(ctx) {
     sync.log.push(['rate', r]); if (sync.log.length > 40) sync.log.splice(0, 20);
   };
   setInterval(() => {
+    if (yt.rest) { sync.ds.length = 0; yt.drift = null; if (yt.twin?.isConnected && yt.tState === 1 && performance.now() - sync.cmdAt > 1000) { ytCmd('pauseVideo', [], 'twin'); sync.cmdAt = performance.now(); } return; }
     if (!yt.frame || !yt.twin?.isConnected || !yt.ready || !yt.same || yt.ad) { sync.ds.length = 0; yt.drift = null; if (yt.twin?.isConnected) twinRate(1); return; }
     const now = performance.now();
     const main = yt.time + (yt.mState === 1 ? (now - yt.at) / 1000 : 0);
@@ -338,9 +351,7 @@ export function initApps(ctx) {
       if (now - sync.last < 2000) return;
       sync.last = now; sync.ds.length = 0;
       sync.log.push(['seek', Math.round(d * 1000)]);
-      const box = yt.twin.parentElement;
-      box?.classList.add('seeking');
-      clearTimeout(sync.coverT); sync.coverT = setTimeout(() => box?.classList.remove('seeking'), 400);
+      cover(400);
       ytCmd('seekTo', [main + 0.15, true], 'twin');   // (aimed a little ahead: the seek takes a moment)
       return;
     }
@@ -351,7 +362,7 @@ export function initApps(ctx) {
   }, 250);
   yt.sync = sync;   // (for tests)
   function openYT() {
-    const w = wm.open({id: 'yt', w: 1240, h: 720, onClose: () => { yt.frame = null; yt.id = null; setCinema(false); }});
+    const w = wm.open({id: 'yt', w: 1240, h: 720, onClose: () => { yt.frame = null; yt.id = null; yt.rest = false; setCinema(false); }});
     w.app = 'youtube';
     if (!yt.id) renderYTHome(w);
     return w;

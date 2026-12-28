@@ -291,6 +291,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `lens` | lining up with the lenses: every layer moves together and pointing still lands right |
 | `turn` | windows stay on what the camera sees when you turn, if its angle is set right |
 | `governor` | quality goes down step by step when the phone can't keep up, and comes back |
+| `rest` | the right eye's copy of a video or page rests while you can't see it |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

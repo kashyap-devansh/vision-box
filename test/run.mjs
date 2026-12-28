@@ -18,6 +18,7 @@ const TESTS = [
   {name: 'sync-push', url: N, w: 915, h: 412, script: 'sync', env: {PART: 'push'}, alone: true},
   {name: 'sync-drift', url: N, w: 915, h: 412, script: 'sync', env: {PART: 'drift'}, alone: true},
   {name: 'session', url: T, w: 915, h: 412, script: 'session'},
+  {name: 'rest', url: N, w: 915, h: 412, script: 'rest', alone: true},
   // (without the hand model: these feed the app a fake hand)
   {name: 'reg-handheld', url: N, w: 1280, h: 720, script: 'reg'},
   {name: 'reg-vr', url: N, w: 915, h: 412, script: 'reg', env: {VR: '1'}},

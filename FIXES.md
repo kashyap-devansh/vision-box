@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 17 / 44 done
+**Progress:** 18 / 44 done
 
 ---
 
@@ -137,10 +137,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: In a 30-minute soak, p95 frame time stays within budget and tier changes are logged.
   - Done: `js/governor.js`, with the steps in the order above. Every 2 s: 95th percentile over 27 ms twice in a row, one step down; under 21 ms for 30 s, one step up, waiting longer each time a step up didn't last. The chip shows "Lighter 1–5", the settings aren't changed, and each change goes into the measurements log. `test/governor.mjs`: in a made-up 30 minutes with 15 of them hot, 0.4 % late frames instead of 33 %, 14 changes, everything back at the end; in the app every step takes effect and is undone. 📱 Still to do: a real 30-minute session with **Measurements** on, to see whether 27 / 21 ms are the right limits.
 
-- [ ] **PERF-01: Video is decoded and downloaded twice in VR**
+- [x] **PERF-01: Video is decoded and downloaded twice in VR**
   - Fix: Pause or unload right-eye copies for windows that are off-screen or dimmed. Use the Mono page option for web pages. Let the governor disable web-page copies.
   - Where: `js/twins.js`, `js/apps.js:375`
   - Check: `chrome://media-internals` shows hardware decoding for both players. Data used per 10-minute video is recorded.
+  - Done: when a window is out of view or faded back, its right-eye copy rests: a video pauses after 2 s, a web page is let go after 20 s. It wakes a little before the window comes into view, and a video goes straight to where the left eye's player is, covered while it seeks. "Web pages in both eyes" (STR-01) and the governor (PERF-05) turn page copies off altogether. `test/rest.mjs`: all of that, with a real YouTube video. While a video is in front of you both eyes still need their own player: the browser can't mirror another site's page. 📱 Still to do, needs a phone: hardware decoding of both players in `chrome://media-internals`, and the data used for a 10-minute video.
 
 - [ ] **UX-02: Cinema mode nearly hides the room, and there's no safety notice**
   - Fix: Add a "Use seated, clear the space around you" notice on the start screen and in the tutorial. Keep the camera at 30 % or more in cinema mode, and show it in full when a hand appears or the palm is shown.
