@@ -197,7 +197,14 @@ export function initApps(ctx) {
     navWeb(w, url, true);
     return w;
   }
+  /* Only other sites' pages: one of our own, in there, would be let into everything VisionBox has (its settings, the
+     camera), because the page's frame may keep its own origin. */
+  function webOk(url) {
+    let u; try { u = new URL(url); } catch { return false; }
+    return /^https?:$/.test(u.protocol) && u.origin !== location.origin;
+  }
   function navWeb(w, url, push) {
+    if (!webOk(url)) { toast('That page can\'t be opened in here'); if (w.hist.length) return; url = 'https://en.m.wikipedia.org/wiki/Main_Page'; push = true; }
     const f = w.body.querySelector('iframe');
     const sp = w.body.querySelector('.splash'); sp?.classList.remove('gone');
     clearTimeout(w.spT); w.spT = setTimeout(() => sp?.classList.add('gone'), 9000);
@@ -249,11 +256,12 @@ export function initApps(ctx) {
   /* ---------- YouTube ---------- */
   const yt = {id: null, playing: false, time: 0, at: 0, muted: false, frame: null, ready: false, cinema: false,
     twin: null, tTime: 0, tAt: 0, tState: -1};
+  const YT = 'https://www.youtube.com';   // messages to the player go to YouTube and nobody else
   const ytHello = f => {
     let n = 0;
     const iv = setInterval(() => {
       if (++n > 25 || !f.isConnected) return clearInterval(iv);
-      f.contentWindow?.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), '*');
+      f.contentWindow?.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), YT);
     }, 400);
   };
   // Right-eye twin of the YouTube player: muted, kept in step with the real one.
@@ -444,8 +452,8 @@ export function initApps(ctx) {
   }
   function ytCmd(func, args = [], to = 'both') {
     const msg = JSON.stringify({event: 'command', func, args, id: 1, channel: 'widget'});
-    if (to !== 'twin') yt.frame?.contentWindow?.postMessage(msg, '*');
-    if (to !== 'main' && yt.twin?.isConnected && func !== 'unMute' && func !== 'mute') yt.twin.contentWindow?.postMessage(msg, '*');
+    if (to !== 'twin') yt.frame?.contentWindow?.postMessage(msg, YT);
+    if (to !== 'main' && yt.twin?.isConnected && func !== 'unMute' && func !== 'mute') yt.twin.contentWindow?.postMessage(msg, YT);
   }
   function ytUI() {
     const w = wm.get('yt'); if (!w) return;
@@ -517,8 +525,9 @@ export function initApps(ctx) {
 
   /* ---------- photos & videos ---------- */
   const media = [];
+  const fileKey = f => `${f.name}|${f.size}|${f.lastModified}`;
   function addMedia(files) {
-    for (const f of files) media.push({url: URL.createObjectURL(f), type: f.type.startsWith('video') ? 'video' : 'image', name: f.name});
+    for (const f of files) if (!media.some(m => m.key === fileKey(f))) media.push({key: fileKey(f), url: URL.createObjectURL(f), type: f.type.startsWith('video') ? 'video' : 'image', name: f.name});
     renderPhotos();
   }
   ctx.addMedia = addMedia;
@@ -552,6 +561,7 @@ export function initApps(ctx) {
         <button class="ib" data-act="view.prev" aria-label="Previous">${I['chevron-left']}</button>
         ${m.type === 'video' ? `<button class="ib" data-act="vid.back">${I.rewind}</button><button class="ib vPlay" data-act="vid.toggle">${I.pause}</button><button class="ib" data-act="vid.fwd">${I['fast-forward']}</button>
           <button class="seek" data-seek="vid"><b></b></button><span class="time">0:00</span>` : `<span class="name">${esc(m.name)}</span>`}
+        <button data-act="media.rm">Remove</button>
         <button class="ib" data-act="view.next" aria-label="Next">${I['chevron-right']}</button>
       </div>`;
     viewerVideo = w.body.querySelector('video');
@@ -567,6 +577,13 @@ export function initApps(ctx) {
       v.play().catch(() => {});
     }
   }
+  acts['media.rm'] = el => {   // out of VisionBox's list, and let go of; the file on the phone stays
+    const w = winOf(el), [m] = media.splice(w.i, 1);
+    viewerVideo?.pause(); viewerVideo = null;
+    if (media.length) openViewer(w.i % media.length); else wm.close(w);
+    if (m) URL.revokeObjectURL(m.url);
+    renderPhotos();
+  };
   acts['view.prev'] = el => openViewer((winOf(el).i - 1 + media.length) % media.length);
   acts['view.next'] = el => openViewer((winOf(el).i + 1) % media.length);
   acts['vid.toggle'] = () => viewerVideo && (viewerVideo.paused ? viewerVideo.play() : viewerVideo.pause());
@@ -587,7 +604,7 @@ export function initApps(ctx) {
   audio.addEventListener('play', musicUI);
   audio.addEventListener('pause', musicUI);
   function addAudio(files) {
-    for (const f of files) tracks.push({url: URL.createObjectURL(f), name: f.name.replace(/\.[^.]+$/, '')});
+    for (const f of files) if (!tracks.some(t => t.key === fileKey(f))) tracks.push({key: fileKey(f), url: URL.createObjectURL(f), name: f.name.replace(/\.[^.]+$/, '')});
     renderMusic();
   }
   ctx.addAudio = addAudio;
@@ -596,7 +613,7 @@ export function initApps(ctx) {
   function renderMusic() {
     const w = wm.get('music'); if (!w) return;
     w.body.innerHTML = `<div class="pad">
-      <div class="row"><h2>Music</h2><span class="spacer"></span><button data-act="music.add">${I.plus}Add</button></div>
+      <div class="row"><h2>Music</h2><span class="spacer"></span>${tracks.length ? '<button data-act="music.clear">Clear list</button>' : ''}<button data-act="music.add">${I.plus}Add</button></div>
       <div class="np"><span class="art">${I.music}</span><div><b>${cur >= 0 ? esc(tracks[cur].name) : 'Nothing playing'}</b><span class="sub">${tracks.length} songs</span></div></div>
       <div class="row ctl"><button class="ib" data-act="music.prev">${I['skip-back']}</button><button class="ib big mPlay" data-act="music.toggle">${I.play}</button><button class="ib" data-act="music.next">${I['skip-forward']}</button>
         <button class="seek" data-seek="music"><b></b></button><span class="time">0:00</span></div>
@@ -615,6 +632,11 @@ export function initApps(ctx) {
     renderMusic();
   }
   acts['music.add'] = gesture(() => $('#pickAudio').click());
+  acts['music.clear'] = () => {
+    audio.pause(); audio.removeAttribute('src'); audio.load(); cur = -1;
+    for (const t of tracks.splice(0)) URL.revokeObjectURL(t.url);
+    renderMusic();
+  };
   acts['music.play'] = el => playTrack(+el.dataset.i);
   acts['music.toggle'] = () => { if (cur < 0) return playTrack(0); audio.paused ? audio.play() : audio.pause(); };
   acts['music.next'] = () => playTrack((cur + 1) % tracks.length);
@@ -951,5 +973,5 @@ export function initApps(ctx) {
   const tourOpen = initTour(ctx, acts);
   function openTour() { const w = tourOpen(); w.app = 'tour'; return w; }
 
-  return {acts, openDefaults, openShared, openApp, openKeyboard, playYT, openTour, openHome, renderMenu, saveLayout, yt};
+  return {acts, openDefaults, openShared, openApp, openWeb, openKeyboard, playYT, openTour, openHome, renderMenu, saveLayout, yt};
 }

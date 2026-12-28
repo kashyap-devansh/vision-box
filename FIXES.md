@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 36 / 44 done
+**Progress:** 37 / 44 done
 
 ---
 
@@ -276,10 +276,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Fix: Reuse arrays, vectors and sets in the frame loop, window update and hit test.
   - Where: `js/main.js:354`, `js/main.js:582`, `js/main.js:1000`, `js/wm.js:268-273`
 
-- [ ] **SEC-02/03/04: Small security fixes**
+- [x] **SEC-02/03/04: Small security fixes**
   - Send YouTube messages to `'https://www.youtube.com'` instead of `'*'` (`js/apps.js:248`, `js/apps.js:390-391`).
   - Revoke object URLs for media (`js/apps.js:463`, `js/apps.js:532`).
   - Refuse, or drop `allow-same-origin` for, same-origin URLs in the browser (`js/apps.js:177-178`).
+  - Done: messages to the player are addressed to `https://www.youtube.com`. The browser opens only http(s) pages of other sites: VisionBox's own pages, `javascript:`, `data:` and `blob:` are refused, with a message, also when they come from a saved layout or a shared link. Photos have a **Remove** button and Music a **Clear list** button, which let go of the files (the ones on the phone stay); adding the same file twice adds it once. `test/security.mjs`.
 
 - [ ] **Explore: Bluetooth remote / gamepad input and a WebXR `immersive-ar` 6DoF mode**
   - Check: A short write-up of what works on which phones.

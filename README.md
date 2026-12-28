@@ -322,6 +322,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `input` | what a press does, step by step, and that nothing is ever left held |
 | `updown` | looking straight up or down doesn't swing the windows round |
 | `late` | motion readings that come late still take over |
+| `security` | pages of our own aren't opened inside, messages go to YouTube only, files are let go of |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
