@@ -21,6 +21,7 @@ const TESTS = [
   // (without the hand model: these feed the app a fake hand)
   {name: 'reg-handheld', url: N, w: 1280, h: 720, script: 'reg'},
   {name: 'reg-vr', url: N, w: 915, h: 412, script: 'reg', env: {VR: '1'}},
+  {name: 'redraw', url: N, w: 915, h: 412, script: 'redraw'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

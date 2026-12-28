@@ -21,6 +21,10 @@ import * as THREE from 'three';
    at its own shift with two CSS reflections (a mirror image of a mirror image is a straight copy), like the whole
    eye used to be copied, so it costs no extra drawing: the GPU shows the same layer twice. */
 const M = new THREE.Matrix4();
+/* When a window is re-drawn at a new size (the expensive part: all its text and pictures again). While its size is
+   changing the picture it already has is just scaled; it's drawn afresh once the size has held still (within 0.2%)
+   for SETTLE ms, or on the way if the picture gets more than FAR times too small or too big (blurry, or wasteful). */
+const SETTLE = 100, FAR = 1.25;
 
 export class FlatRenderer {
   constructor() {
@@ -56,7 +60,7 @@ export class FlatRenderer {
     si.appendChild(w); so.appendChild(si);
     this.domElement.appendChild(so);
     u.wrap = w; u.outer = so; u.inner = si; u.W = el.offsetWidth; u.H = el.offsetHeight; u.s = 0; u.dis = 0; u.rk = '';
-    u.ro = new ResizeObserver(es => { for (const e of es) { const b = e.borderBoxSize?.[0]; u.W = b ? b.inlineSize : el.offsetWidth; u.H = b ? b.blockSize : el.offsetHeight; u.s = 0; } });
+    u.ro = new ResizeObserver(es => { for (const e of es) { const b = e.borderBoxSize?.[0]; u.W = b ? b.inlineSize : el.offsetWidth; u.H = b ? b.blockSize : el.offsetHeight; u.fit = true; } });
     u.ro.observe(el);
     o.addEventListener('removed', () => { u.ro.disconnect(); so.remove(); u.wrap = null; });
     return w;
@@ -83,12 +87,18 @@ export class FlatRenderer {
     // One window pixel to the right / down, in screen pixels (window +y is up in the room, down in CSS).
     a.a = e[0] * k; a.b = -e[1] * k; a.c = -e[4] * k; a.d = e[5] * k;
     a.on = true;
-    // The size the window is drawn at, in steps of ~2% (re-drawn only when it really changes size or distance).
-    const raw = Math.sqrt(Math.abs(a.a * a.d - a.b * a.c)) || 1;
-    const sc = Math.exp(Math.round(Math.log(raw) * 50) / 50);
-    if (sc !== u.s) {
-      u.s = sc;
-      el.style.zoom = sc;
+    // The size the window is drawn at: its size seen straight on. (Off to the side it looks narrower; the matrix does
+    // that. If this followed it too, every window would be re-drawn as you turn your head.)
+    const raw = Math.hypot(e[0], e[1], e[2]) * k || 1;
+    if (!u.s0 || Math.abs(raw / u.s0 - 1) > 0.002) { u.s0 = raw; u.sT = now; }   // still changing
+    const off = u.s ? Math.max(raw / u.s, u.s / raw) : Infinity;
+    if (off > FAR || (off > 1.01 && now - u.sT > SETTLE)) {
+      u.s = +raw.toFixed(4); u.fit = true;
+      el.style.zoom = u.s;
+    }
+    const sc = u.s;
+    if (u.fit) {   // drawn at a new size, or its contents changed size
+      u.fit = false;
       wr.style.width = (u.W * sc).toFixed(1) + 'px'; wr.style.height = (u.H * sc).toFixed(1) + 'px';
     }
     const tf = `translate(${a.sx.toFixed(1)}px,${a.sy.toFixed(1)}px) translate(-50%,-50%) matrix(${(a.a / sc).toFixed(5)},${(a.b / sc).toFixed(5)},${(a.c / sc).toFixed(5)},${(a.d / sc).toFixed(5)},0,0)`;

@@ -9,6 +9,7 @@ const BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const IN_W = +(new URLSearchParams(location.search).get('inw')) || 480;   // the model looks at 224 px crops anyway; smaller frames copy and upload faster
 const STALL_MS = 1200;   // a frame with no answer for this long: the worker is stuck (a normal answer takes 20-80 ms)
+const FIRST_MS = 6000;   // ...but the first frame after loading the model takes seconds on a slow phone: that's not a crash
 const MAX_ERR = 30;      // this many failed frames in a row (about a second): restart
 
 export class Hands {
@@ -26,6 +27,7 @@ export class Hands {
     this.error = '';
     this.onStatus = null;       // (status) when it restarts, comes back, or gives up
     this.stalls = 0; this.errN = 0; this.restarts = 0; this.sentAt = 0;
+    this.warm = false;          // has answered since the model was loaded
   }
 
   /* Stop or go on reading the camera (the model stays loaded). */
@@ -80,7 +82,7 @@ export class Hands {
   }
 
   got(list, t, ms, err) {
-    this.busy = false;
+    this.busy = false; this.warm = true;
     this.stalls = 0;
     if (err) {   // the model failed on this frame
       if (++this.errN >= MAX_ERR) this.restart('model keeps failing: ' + err);
@@ -104,7 +106,7 @@ export class Hands {
     const step = async () => {
       if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(step); else requestAnimationFrame(step);
       // Watchdog: a frame sent long ago and never answered means the worker is stuck or gone.
-      if (this.busy && this.wk && performance.now() - this.sentAt > STALL_MS) {
+      if (this.busy && this.wk && performance.now() - this.sentAt > (this.warm ? STALL_MS : FIRST_MS)) {
         this.busy = false;
         if (++this.stalls >= 2) { this.restart('no answer from the hand worker'); return; }
       }
@@ -139,7 +141,7 @@ export class Hands {
     console.warn('Hand tracking restarting:', why);
     try { this.wk?.terminate(); } catch {}
     try { this.lm?.close?.(); } catch {}
-    this.wk = null; this.lm = null; this.ready = false; this.busy = false; this.stalls = 0; this.errN = 0;
+    this.wk = null; this.lm = null; this.ready = false; this.busy = false; this.warm = false; this.stalls = 0; this.errN = 0;
     this.status = 'restarting'; this.onStatus?.('restarting');
     try {
       if (this.restarts > 5) throw new Error(why);

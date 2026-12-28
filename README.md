@@ -276,6 +276,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 |---|---|
 | `reg-handheld`, `reg-vr` | window controls with a fake hand, one eye and two |
 | `stereo` | each window's shift between the eyes at its distance |
+| `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
 | `session` | Exit turns everything off, a lost camera comes back, the measurements log |

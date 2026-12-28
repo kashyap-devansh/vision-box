@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 8 / 44 done
+**Progress:** 9 / 44 done
 
 ---
 
@@ -30,6 +30,7 @@ Items marked 🥽 also need a check in a real VR box.
   - Where: `js/hands.js:186-245`, `js/hands-worker.js:278`
   - Check: A test terminates the worker and asserts that tracking comes back within 3 s.
   - Done: A watchdog treats a frame with no answer for 1.2 s as a stall; 2 stalls restart the model. Worker crashes (`onerror`) and 30 failed frames in a row also restart it. The worker now reports inference errors instead of hiding them. After 2 failed restarts it moves to the main thread, and after 5 it gives up and says so. The chip shows "Hands: restarting…" and a message tells you in the headset. `test/p0.mjs`: killed worker detected at 2.4 s, restarted at 2.5 s, frames answered again at 4.8 s (slower than the 3 s target, because the model's first frame after loading is slow in headless software rendering). The failing-model restart passes too.
+  - Later: on a slow computer (GitHub's test machine, or 2 cores) the model's first frame took so long that the watchdog restarted it again and again. The first frame after loading now gets 6 s.
 
 - [x] **STR-01: The two eyes show different YouTube frames and web page content**
   - Problem: The right eye gets a second, independent player or page. YouTube is resynced only every 1.5 s, and only when drift is over 0.2 s; web pages aren't synced at all.
@@ -77,11 +78,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: In Firefox, the VR box option is disabled with that message.
   - Done: without CSS reflections the VR box button is disabled and says "Needs Chrome or Safari", and the app runs in hand mode; picking VR box in the settings or the menu says the same. `test/compat.mjs` (Chromium made to answer "not supported"): passes. Still to look at in a real Firefox, which isn't installed here.
 
-- [ ] **PERF-03: Windows re-draw their whole content during size and distance changes**
+- [x] **PERF-03: Windows re-draw their whole content during size and distance changes**
   - Problem: `el.style.zoom` is rewritten at every ~2 % scale step while windows open, glide or are resized.
   - Fix: Leave zoom alone while springs are moving and absorb the difference in the CSS matrix. Commit the zoom when the springs settle, or when the error passes about 25 %.
   - Where: `js/flat.js:373-382`, `js/wm.js:279`
   - Check: With DevTools paint flashing on, pressing + / − paints only at the end of the glide.
+  - Done: while a window's size changes, the picture it already has is scaled; it's drawn afresh once, after the size has held still for 100 ms, or on the way if it gets more than 25 % off. Found along the way: the drawn size also followed how far off to the side a window is, so just turning your head re-drew every window; it no longer does. `test/redraw.mjs`, before → after: + or − 6 → 1 re-draws, four steps at once 10 → 3, turning your head 35° each way for 4 s 20 → 0. Page work per frame while turning (`test/pan.mjs`): 4.6 → 1.1 ms. Sizes on screen are unchanged all through the glide. (Counted as zoom changes, not with DevTools paint flashing.) 🥽 Still to look at: text is a little soft for the ~0.7 s of a glide.
 
 - [ ] **PERF-02: Hit testing forces layout every frame**
   - Problem: Style writes are followed by up to 17 `elementFromPoint` calls plus rect reads, and then more writes.
