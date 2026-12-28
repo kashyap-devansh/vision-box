@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 30 / 44 done
+**Progress:** 31 / 44 done
 
 ---
 
@@ -246,11 +246,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Fix: Soft click sounds with Web Audio. "More light helps" and "camera covered?" hints from the average brightness of a small copy of the frame in the worker.
   - Check: Covering the camera shows the hint within 3 s.
 
-- [ ] **ARCH-03: Main-thread fallback loads MediaPipe from a CDN**
+- [x] **ARCH-03: Main-thread fallback loads MediaPipe from a CDN**
   - Problem: It fails offline, and the version can differ from the vendored files.
   - Fix: Vendor `vision_bundle.mjs` and import it locally.
   - Where: `js/hands.js:154`, `js/hands.js:202`, `scripts/vendor.mjs`
   - Check: `?handsmain` works offline.
+  - Done: `vendor/mediapipe/vision_bundle.mjs` is copied from the same package as the worker's bundle by `scripts/vendor.mjs`, imported from there, and kept for offline use when the app is installed. Nothing is loaded from jsdelivr any more. `test/offline.mjs` (`?handsmain`, every other site cut off): hands are read, and every MediaPipe file comes from the site itself.
 
 ## P3: advanced and small items
 

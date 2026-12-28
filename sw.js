@@ -1,10 +1,10 @@
 /* Offline support.
    App files: network first, so updates arrive. vendor/ (libraries, hand model, font): cache first, they never change
    without a new file name or a new cache version. */
-const APP = 'vb-app-v53', LIB = 'vb-lib-v1';
+const APP = 'vb-app-v54', LIB = 'vb-lib-v1';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/main.js', 'js/util.js', 'js/head.js', 'js/hands.js', 'js/hands-worker.js', 'js/wm.js',
   'js/apps.js', 'js/twins.js', 'js/flat.js', 'js/icons.js', 'js/tour.js', 'js/ytfeed.js', 'js/telemetry.js', 'js/pinch.js', 'js/governor.js', 'js/record.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'vendor/three/three.module.min.js', 'vendor/three/CSS3DRenderer.js', 'vendor/inter/inter-latin-wght-normal.woff2'];
+  'vendor/three/three.module.min.js', 'vendor/three/CSS3DRenderer.js', 'vendor/mediapipe/vision_bundle.mjs', 'vendor/inter/inter-latin-wght-normal.woff2'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
@@ -12,7 +12,7 @@ self.addEventListener('activate', e => e.waitUntil(
 
 const cacheFirst = async (name, r) => {
   const c = await caches.open(name);
-  const m = await c.match(r);
+  const m = await c.match(r) || await caches.match(r);   // (or among the app files, kept when the app was installed)
   if (m) return m;
   const res = await fetch(r);
   if (res.ok) c.put(r, res.clone());
@@ -31,5 +31,4 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.match(r, {ignoreSearch: true}).then(m => m || caches.match('./'))));
     return;
   }
-  if (u.host === 'cdn.jsdelivr.net') e.respondWith(cacheFirst(LIB, r));
 });

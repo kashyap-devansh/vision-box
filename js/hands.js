@@ -6,7 +6,6 @@
    restarted (on the main thread after two failed tries); the status chip says so instead of just "Show your hand". */
 
 const BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
-const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const IN_W = +(new URLSearchParams(location.search).get('inw')) || 480;   // the model looks at 224 px crops anyway; smaller frames copy and upload faster
 const STALL_MS = 1200;   // a frame with no answer for this long: the worker is stuck (a normal answer takes 20-80 ms)
 const FIRST_MS = 6000;   // ...but the first frame after loading the model takes seconds on a slow phone: that's not a crash
@@ -74,7 +73,7 @@ export class Hands {
   }
 
   async loadMain() {
-    const {HandLandmarker} = await import(CDN);
+    const {HandLandmarker} = await import(BASE + 'vision_bundle.mjs');
     const files = {wasmLoaderPath: BASE + 'vision_wasm_internal.js', wasmBinaryPath: BASE + 'vision_wasm_internal.wasm'};
     const opts = delegate => ({baseOptions: {modelAssetPath: BASE + 'hand_landmarker.task', delegate}, runningMode: 'VIDEO', numHands: this.numHands,
       minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5});

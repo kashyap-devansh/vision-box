@@ -14,6 +14,7 @@ cp('three/examples/jsm/renderers/CSS3DRenderer.js', 'vendor/three/CSS3DRenderer.
 
 // MediaPipe hand tracking: the classic-script build runs inside a Web Worker. SIMD wasm only (every current phone has it).
 cp('@mediapipe/tasks-vision/vision_bundle.cjs', 'vendor/mediapipe/vision_bundle.js');
+cp('@mediapipe/tasks-vision/vision_bundle.mjs', 'vendor/mediapipe/vision_bundle.mjs');   // (the same as a module, for the main thread when workers can't run it)
 cp('@mediapipe/tasks-vision/wasm/vision_wasm_internal.js', 'vendor/mediapipe/vision_wasm_internal.js');
 cp('@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm', 'vendor/mediapipe/vision_wasm_internal.wasm');
 
