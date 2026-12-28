@@ -629,14 +629,21 @@ function ray(x, y) {
    - sticky: the button you're on stays chosen until the cursor is clearly off it (10 px), so it never flickers
      between two neighbouring buttons;
    - magnetic: just beside a small button (up to ~26 px away, nothing pressable right under the cursor), that button is
-     chosen. Found by asking the page what's at 16 points around the cursor. */
+     chosen. Found from the outlines of the buttons around, then checked to really be visible there (not under
+     another window, not scrolled away).
+   Reading outlines and asking what's at a point is cheap as long as nothing on the page was changed since it was last
+   drawn; otherwise the browser has to work out all styles and positions again first. So this runs before anything
+   else in the frame (see frame()). */
 const ACT = '[data-act],[data-seek]';
-const AROUND = [];
-for (const r of [13, 26]) for (let i = 0; i < 8; i++) AROUND.push([Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r]);
 const MAGNET = 26;
 function actAt(x, y) { const e = document.elementFromPoint(eyeX + x, y); return {e, a: e?.closest?.(ACT) || null}; }
-function gapTo(el) {   // screen pixels from the cursor to the element's box (0 inside)
-  const r = el.getBoundingClientRect(), x = eyeX + ptr.x, y = ptr.y;
+/* Is this button really what you'd touch there? Asked a little inside its edge nearest to the cursor. */
+function showsAt(el, r) {
+  const x = clamp(eyeX + ptr.x, r.left, r.right), y = clamp(ptr.y, r.top, r.bottom);
+  return actAt(x + ((r.left + r.right) / 2 - x) * 0.3 - eyeX, y + ((r.top + r.bottom) / 2 - y) * 0.3).a === el;
+}
+function gapTo(el, r = el.getBoundingClientRect()) {   // screen pixels from the cursor to the element's box (0 inside)
+  const x = eyeX + ptr.x, y = ptr.y;
   return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
 }
 function hitTest() {
@@ -650,21 +657,20 @@ function hitTest() {
     const inScope = c => !scope || scope.contains(c);
     // Small buttons only (big targets are easy to hit), and not when the cursor is on a window's glass frame:
     // that's where you pinch to grab it.
-    const small = c => { const r = c.getBoundingClientRect(); return Math.min(r.width, r.height) <= 80; };
+    const small = (c, r = c.getBoundingClientRect()) => Math.min(r.width, r.height) <= 80;
     const onFrame = e === win0;
     if (!onFrame && hoverEl && hoverEl !== el && hoverEl.isConnected && hoverEl.matches(ACT) && inScope(hoverEl) && small(hoverEl) && gapTo(hoverEl) < 10) el = hoverEl;
     else if ((!el || el.classList.contains('big')) && !onFrame) {
-      let best = null, bd = MAGNET;
-      const seen = new Set();
-      for (const [dx, dy] of AROUND) {
-        const c = actAt(ptr.x + dx, ptr.y + dy).a;
-        if (!c || seen.has(c) || c === el || c.classList.contains('big')) continue;
-        seen.add(c);
-        if (!inScope(c)) continue;
-        if (!small(c)) continue;   // (so you can still pinch the space between video cards to grab the window)
-        const d = gapTo(c); if (d < bd) { bd = d; best = c; }
+      const near = [];
+      for (const root of scope ? [scope] : [space, uiEl]) for (const c of root.querySelectorAll(ACT)) {
+        if (c === el || c.classList.contains('big')) continue;
+        const r = c.getBoundingClientRect();
+        if (!r.width || !small(c, r)) continue;   // hidden, or big (so you can still pinch the space between video cards to grab the window)
+        const d = gapTo(c, r); if (d < MAGNET) near.push({c, r, d});
       }
-      if (best) el = best;
+      near.sort((a, b) => a.d - b.d);
+      const best = near.slice(0, 3).find(n => showsAt(n.c, n.r));
+      if (best) el = best.c;
     }
   }
   if (!el) el = e?.closest?.('[data-grab],[data-scroll]') || null;
@@ -862,31 +868,11 @@ function updatePointer(now, dt) {
     ptr.src = handOn ? 'look' : 'gaze';
   } else ptr.src = null;
 
-  // The fingertip cursor: a ring on your index tip (on your thumb tip while pinching) that fills while you point
-  // and hold, cyan over something you can press.
-  const fing = ptr.src === 'ray' && handOn;
-  const showCur = fing || ptr.src === 'touch' && S.vr || ptr.src === 'look' && hand.moved && hand.pinch;
-  const cls = `${showCur ? 'on' : ''} ${fing ? 'fing' : ''} ${fing && hud.hot ? 'hot' : ''} ${hand.pinch && handOn ? 'pinch' : ''}`;
-  const rcls = `${ptr.src === 'gaze' || ptr.src === 'look' ? 'on' : ''} ${ptr.src === 'look' ? 'hand' : ''} ${ptr.src === 'look' && hand.pinch ? 'pinch' : ''}`;
-  if (cls + rcls !== lastCls) {
-    lastCls = cls + rcls;
-    for (const c of cursors) c.className = 'cursor ' + cls;
-    for (const r of reticles) r.className = 'reticle ' + rcls;
-  }
-  // The right eye's cursor (and the gaze ring) sits at the depth of what it's on (a window, the controls, or the
-  // room far away), so your eyes see it on the window, not floating in front of it or behind it.
-  const cdis = UI_DIS - (hotWin?.__win ? (hotWin.__win.obj.userData.dis || 0) : hoverEl && uiEl.contains(hoverEl) ? UI_DIS : 0);
-  if (showCur) {
-    cursors[0].style.transform = `translate3d(${ptr.x}px,${ptr.y}px,0)`;
-    cursors[1].style.transform = `translate3d(${ptr.x + cdis}px,${ptr.y}px,0)`;
-  }
-  const rt = cdis ? `${cdis}px 0` : '';
-  if (reticles[1].style.translate !== rt) reticles[1].style.translate = rt;
-
   palmRing(dt, now, handOn);
 
   if (ptr.src === 'ray' && now >= lockUntil) remember(now);
   if (!ptr.src) setHover(null, null);
+  else if (evq[0] === 'down' && ptr.src === 'ray' && !drag && !two) { /* a pinch: looked up below, where you pointed just before it */ }
   else if (!drag && (Math.abs(ptr.x - hit.x) > 1.5 || Math.abs(ptr.y - hit.y) > 1.5 || now - hit.t > 120)) {
     // Asking the page what's under the dot is not free: only when it moved, or a few times a second.
     hit.x = ptr.x; hit.y = ptr.y; hit.t = now;
@@ -954,6 +940,26 @@ function updatePointer(now, dt) {
       if (p >= 1) { activate(hoverEl, false); dwellDone = hoverEl; buzz(8); p = 0; }
     }
   } else if (!dwellOn) { dwellEl = null; if (hoverEl !== dwellDone) dwellDone = null; }
+  // The fingertip cursor: a ring on your index tip (on your thumb tip while pinching) that fills while you point
+  // and hold, cyan over something you can press.
+  const fing = ptr.src === 'ray' && handOn;
+  const showCur = fing || ptr.src === 'touch' && S.vr || ptr.src === 'look' && hand.moved && hand.pinch;
+  const cls = `${showCur ? 'on' : ''} ${fing ? 'fing' : ''} ${fing && hud.hot ? 'hot' : ''} ${hand.pinch && handOn ? 'pinch' : ''}`;
+  const rcls = `${ptr.src === 'gaze' || ptr.src === 'look' ? 'on' : ''} ${ptr.src === 'look' ? 'hand' : ''} ${ptr.src === 'look' && hand.pinch ? 'pinch' : ''}`;
+  if (cls + rcls !== lastCls) {
+    lastCls = cls + rcls;
+    for (const c of cursors) c.className = 'cursor ' + cls;
+    for (const r of reticles) r.className = 'reticle ' + rcls;
+  }
+  // The right eye's cursor (and the gaze ring) sits at the depth of what it's on (a window, the controls, or the
+  // room far away), so your eyes see it on the window, not floating in front of it or behind it.
+  const cdis = UI_DIS - (hotWin?.__win ? (hotWin.__win.obj.userData.dis || 0) : hoverEl && uiEl.contains(hoverEl) ? UI_DIS : 0);
+  if (showCur) {
+    cursors[0].style.transform = `translate3d(${ptr.x}px,${ptr.y}px,0)`;
+    cursors[1].style.transform = `translate3d(${ptr.x + cdis}px,${ptr.y}px,0)`;
+  }
+  const rt = cdis ? `${cdis}px 0` : '';
+  if (reticles[1].style.translate !== rt) reticles[1].style.translate = rt;
   const pp = clamp(p, 0, 1);
   if (pp !== lastP) {
     lastP = pp;
@@ -1099,8 +1105,11 @@ function frame(now) {
   else if (ang > 0.0018) camera.quaternion.slerp(head.q, 1 - Math.exp(-dt * 20));
   camera.updateMatrixWorld();
   wm.head();
-  wm.update(dt);
+  // First everything that reads the page (what's under the cursor, window sizes), then what changes it. The other way
+  // round, each read makes the browser redo styles and layout in the middle of the frame.
+  if (S.vr) twins.measure(wm.wins.values(), now);
   updatePointer(now, dt);
+  wm.update(dt);
   cssRender();
   twins.render(camera, [...wm.wins.values(), ...wm.dying], []);   // (the on-screen controls are drawn above the copies now)
   drawHud(now);

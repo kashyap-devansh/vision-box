@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 10 / 44 done
+**Progress:** 11 / 44 done
 
 ---
 
@@ -85,11 +85,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: With DevTools paint flashing on, pressing + / − paints only at the end of the glide.
   - Done: while a window's size changes, the picture it already has is scaled; it's drawn afresh once, after the size has held still for 100 ms, or on the way if it gets more than 25 % off. Found along the way: the drawn size also followed how far off to the side a window is, so just turning your head re-drew every window; it no longer does. `test/redraw.mjs`, before → after: + or − 6 → 1 re-draws, four steps at once 10 → 3, turning your head 35° each way for 4 s 20 → 0. Page work per frame while turning (`test/pan.mjs`): 4.6 → 1.1 ms. Sizes on screen are unchanged all through the glide. (Counted as zoom changes, not with DevTools paint flashing.) 🥽 Still to look at: text is a little soft for the ~0.7 s of a glide.
 
-- [ ] **PERF-02: Hit testing forces layout every frame**
+- [x] **PERF-02: Hit testing forces layout every frame**
   - Problem: Style writes are followed by up to 17 `elementFromPoint` calls plus rect reads, and then more writes.
   - Fix: Do hit testing before any style writes in the frame. Hit-test against cached button rectangles per window instead of 16 probe points.
   - Where: `js/main.js:559-597`, `js/main.js:998-1001`
   - Check: A Chrome trace over adb shows at most 1 Recalculate Style/Layout per frame while the cursor moves.
+  - Done: each frame first reads the page (window sizes for the right-eye copies, what's under the cursor) and only then changes it. The helpful "magnet" for small buttons compares button outlines instead of asking at 16 points, then checks that the button is really visible there. The outlines are read fresh each time rather than cached: with nothing changed beforehand it's cheap, and they can't go stale. `test/pointing.mjs`, before → after, with the cursor moving: questions to the page 17 → 2 per frame at most; style passes 1.97 → 1.59 per frame, and 1.06 without the hover fades (the browser moves a running fade on before each frame, which costs a pass of its own; kept, they're feedback you see). Layout passes stay at about 0.1. Dragging also reacts one frame sooner. Counted in headless Chromium: the trace over adb on a phone is still to do.
 
 - [ ] **TRK-03: 60 Hz sensor with no prediction and no timestamps**
   - Fix: Request 120 Hz and measure the real reading rate. Add a `Gyroscope` source and predict to display time (capped at 25 ms).

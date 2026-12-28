@@ -125,10 +125,11 @@ export class Twins {
     this.renderer.render(this.scene, camera);
   }
 
-  // Window sizes, read from the page at most twice a second (reading them every frame forces layout).
-  box(w) {
-    const now = performance.now(), c = w.__box;
-    if (c && now - c.t < 500) return c;
+  /* Window sizes, read from the page at most twice a second, at the start of a frame (reading them after something
+     on the page was changed forces layout). */
+  measure(wins, now) { if (this.on && this.map.size) for (const w of wins) if (!w.__box || now - w.__box.t > 500) this.read(w, now); }
+  box(w) { return w.__box || this.read(w, performance.now()); }
+  read(w, now) {
     const W = w.el.offsetWidth, H = w.el.offsetHeight, pc = w.el.querySelector(':scope > .pctl');
     const parts = [[0, 0, W, H]];   // the whole glass frame
     if (pc?.offsetWidth) parts.push([pc.offsetLeft, pc.offsetTop, pc.offsetLeft + pc.offsetWidth, pc.offsetTop + pc.offsetHeight]);   // − / + above it

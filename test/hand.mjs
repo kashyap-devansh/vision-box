@@ -19,3 +19,10 @@ export function at(x, y, pose = 'point', S = 78) {
   return `(() => { const L = ${JSON.stringify(pts)}.map(([x, y]) => ({...__vb.toLm(x - __vb.eye().eyeX, y), z: 0}));
     __vb.onHands([{lms: L, handed: 'Right'}], performance.now()); return 1; })()`;
 }
+/* Page code that puts the same hand in the page as __at(x, y, pose, S), for tests that move it every drawn frame. */
+export const install = `(() => { const POSE = ${JSON.stringify(POSE)};
+  window.__at = (x, y, pose = 'point', S = 78) => {
+    const L = {...POSE.base, ...POSE[pose]}, tip = L[pose === 'pinch' ? 4 : 8], pts = [];
+    for (let i = 0; i < 21; i++) pts.push({...__vb.toLm(x + (L[i][0] - tip[0]) * S - __vb.eye().eyeX, y + (L[i][1] - tip[1]) * S), z: 0});
+    __vb.onHands([{lms: pts, handed: 'Right'}], performance.now());
+  }; return 1; })()`;
