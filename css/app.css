@@ -36,6 +36,10 @@ body.vr.running{background:#000}
 /* Cinema mode dims the room, but you can always make it out; with a hand up it's shown as it is. */
 body.cinema #cam{filter:brightness(.38) saturate(.7)}
 body.cinema.handup #cam{filter:none;transition-duration:.2s}
+/* VR box: the camera picture fades into the black around it instead of ending in a hard line. Painted over the picture
+   (a mask on it would cost the phone an extra drawing step for every camera frame). The box is the picture's own. */
+body.vr #eye:not(.nocam)::after{content:"";position:absolute;pointer-events:none;left:var(--camX,0);top:var(--camY,0);width:var(--camW,100%);height:var(--camH,100%);
+  background:linear-gradient(#000,transparent 6%,transparent 94%,#000),linear-gradient(90deg,#000,transparent 6%,transparent 94%,#000);outline:2px solid #000}
 #eye.nocam{background:radial-gradient(120% 80% at 50% 0%,#12324a 0%,#05070c 60%)}
 #eye.nocam #cam{display:none}
 #space>div{position:absolute;inset:0}

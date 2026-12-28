@@ -34,8 +34,9 @@ export default async ({ev, sleep}) => {
 
   /* The recorder, five times as fast */
   await ev(`window.__saved = []; URL.createObjectURL = (o => b => { b.text().then(t => __saved.push(t)); return o(b); })(URL.createObjectURL.bind(URL)); HTMLAnchorElement.prototype.click = () => {}; 1`);
+  // (a camera result every 16 ms whatever the drawing speed: on a busy computer, drawn frames are too few for pinches this fast)
   await ev(`window.__cue = 0; (function go() { const c = __vb.rec.cur?.cues.at(-1)?.kind; const h = __hand(c === 'pinch' ? .015 : .07, true);
-    if (__vb.rec.on || !__cue++) requestAnimationFrame(go);
+    if (__vb.rec.on || !__cue++) setTimeout(go, 16);
     __vb.onHands([{lms: h.p.map(p => ({x: p.x / 1280, y: p.y / 720, z: 0})), world: h.w, handed: 'Right'}], performance.now()); })(); __vb.rec.start([1280, 720], 5); 1`);
   await sleep(4000);
   ok('HND-01 recording: the cue is on the screen and the hand clicks nothing (' + await ev(`document.querySelector('.toast').textContent`) + ')', await ev(`__vb.rec.on && document.querySelector('.toast').classList.contains('show') && !__vb.hand.vis`));

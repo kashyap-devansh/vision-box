@@ -149,6 +149,7 @@ function updateFov() {
   camera.updateProjectionMatrix();
   // Where the camera picture sits in the eye: your fingertip can only be seen (and point) inside it, so the
   // on-screen buttons are laid out inside it (css: --camT / --camB).
+  for (const [k, v] of [['X', vOX], ['Y', vOY], ['W', VW * vScale], ['H', VH * vScale]]) eye.style.setProperty('--cam' + k, v.toFixed(1) + 'px');   // (its edges fade out: css)
   document.body.style.setProperty('--camT', Math.max(0, Math.round(vOY)) + 'px');
   document.body.style.setProperty('--camB', Math.max(0, Math.round(EH - vOY - VH * vScale)) + 'px');
   uiDepth();

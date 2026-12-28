@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 24 / 44 done
+**Progress:** 25 / 44 done
 
 ---
 
@@ -129,7 +129,7 @@ Items marked 🥽 also need a check in a real VR box.
   - Fix: Add a world-scale calibration: two room-locked markers 30° apart; the user adjusts until they stay on real objects while turning.
   - Where: `js/main.js:17`, `js/main.js:116-129`
   - Check: 🥽 A marker over a real object stays put during ±45° head turns.
-  - Done: Settings → **Check by turning**. There are two things that can be wrong, so it has two steps. First the camera's angle: two rings stay at one place in the room, 30° apart; turn, stop, and see if they're still on the same things (1° steps, "Markers here" puts them in front of you again). Then the world size: turn slowly and adjust until the room stands still (2 % steps, kept per headset). `test/turn.mjs`, a made-up camera of 74°: with the angle set right the ring is 0.0 px off after turning 8–20°, at world sizes of 45, 60 and 80 %; 8° wrong and it's 13–16 px off after 20°. While you're still turning, the rings run a little ahead because the camera picture is late: that's TRK-02. The angle is kept for the phone, not for each of its cameras: check again after Switch camera. 🥽 Still to do: set both in the headset, and check that a ring stays on a real object over ±45°.
+  - Done: Settings → **Check by turning**. There are two things that can be wrong, so it has two steps. First the camera's angle: two rings stay at one place in the room, 30° apart; turn, stop, and see if they're still on the same things (1° steps, "Rings" puts them in front of you again). Then the world size: turn slowly and adjust until the room stands still (2 % steps, kept per headset). `test/turn.mjs`, a made-up camera of 74°: with the angle set right the ring is 0.0 px off after turning 8–20°, at world sizes of 45, 60 and 80 %; 8° wrong and it's 13–16 px off after 20°. While you're still turning, the rings run a little ahead because the camera picture is late: that's TRK-02. The angle is kept for the phone, not for each of its cameras: check again after Switch camera. 🥽 Still to do: set both in the headset, and check that a ring stays on a real object over ±45°.
 
 - [x] **PERF-05: Nothing reduces quality when the phone slows down or heats up**
   - Fix: Add a governor that steps through quality tiers based on p95 frame time over 2 s windows, with hysteresis. Tiers: glass off → hand input 384 px → web-page twins paused → inference every 2nd frame → suggest Look + pinch. Show the tier in the chip.
@@ -182,10 +182,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: Measured width is about 38°. 🥽 Window edges readable without moving your head.
   - Done, for the VR box (phone in hand keeps the big sizes, and switching between the two resizes open windows): windows open at most 38° wide with their middle 7° below eye level; YouTube is as high as a 16:9 video needs. Titles and text are 1° high; small print (channel, views) is 0.85°. The player's buttons fit in one row there, and messages are smaller. The dock moved down to 32° to stay clear. A window you've resized or placed yourself stays as it was. `test/sizes.mjs`: all of that, measured from what's drawn. To press a window's own control bar you now look down about 3°, because it lies just under the camera picture. 🥽 Still to do: are the window's edges readable without moving your head?
 
-- [ ] **OPT-04: Black bands above and below the camera picture**
+- [x] **OPT-04: Black bands above and below the camera picture**
   - Fix: Feather the camera picture's edges with a gradient mask (about 6 %). Offer the ultrawide camera during setup.
   - Where: `css/app.css:33`, `js/main.js:119`
   - Check: 🥽 No hard edge.
+  - Done: in a VR box the picture fades to black over 6 % on each side you can see. It's painted over the picture: a mask on the video would cost an extra drawing step per camera frame. The turning check now has a **Camera** button (the tutorial already had one) to try the ultrawide; which camera is the widest can't be read from the browser, so you pick it by eye. `test/edges.mjs` measures the fading in both eyes: brightness steps of 26 of 255 at most, and at a smaller world size the sides fade as well. 🥽 Still to do: does any hard edge show through the lenses?
 
 - [x] **OPT-07: The right eye's vignette is off-centre**
   - Fix: In `uiDepth()`, set the right vignette's `translate` to `${UI_DIS}px 0`.
