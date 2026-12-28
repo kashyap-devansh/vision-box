@@ -104,6 +104,7 @@ export class Hands {
     const v = this.video;
     let lastT = -1;
     const step = async () => {
+      this.frameT = performance.now();   // the camera picture on screen now
       if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(step); else requestAnimationFrame(step);
       // Watchdog: a frame sent long ago and never answered means the worker is stuck or gone.
       if (this.busy && this.wk && performance.now() - this.sentAt > (this.warm ? STALL_MS : FIRST_MS)) {

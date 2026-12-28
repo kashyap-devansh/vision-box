@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 12 / 44 done
+**Progress:** 13 / 44 done
 
 ---
 
@@ -98,10 +98,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: Log readings per second. 🥽 No judder when panning on a 120 Hz phone.
   - Done: the orientation sensor and a new `Gyroscope` source are asked for 120 readings a second (the browser may give fewer: the **Measurements** log shows the real rate as `sensor`). While you turn, the view is moved on by your turning speed to when the frame will be seen, 25 ms at most; held still, nothing is predicted. Without a gyroscope the speed comes from the last ~35 ms of orientation readings. `test/predict.mjs`, simulated 60 Hz sensor on a 120 Hz screen: at a steady 60°/s the view is 1.25° behind without prediction, 0.00° with it, and it moves evenly every frame instead of every other one; fast swings 2.29° → 0.13° (0.32° without a gyroscope); after a dead stop from 100°/s it overshoots 1.3° (2.5°) for a moment. 🥽 Still to check: no judder on a 120 Hz phone, no visible overshoot when you stop. The camera picture isn't predicted, so windows run slightly further ahead of the room than before: that's TRK-02.
 
-- [ ] **HND-02: The cursor has two layers of smoothing and no prediction**
+- [x] **HND-02: The cursor has two layers of smoothing and no prediction**
   - Fix: Use one time-aware One Euro filter at camera rate, then bounded linear extrapolation (at most 33 ms) at display rate. Remove the four unused `OneEuro` filters on `hand.ray`.
   - Where: `js/main.js:190`, `js/main.js:204`, `js/main.js:723-749`
   - Check: In the synthetic-hand test, a 100 px step reaches 90 % in under 60 ms (camera latency excluded).
+  - Done: one filter (`TipFilter` in `js/util.js`) instead of a blend plus a glide; the unused filters are gone. Between two camera results the cursor moves on at the finger's speed, 33 ms at most. An earlier version of the app predicted further and the cursor sat off the finger, so this one never goes past the finger in the camera picture on screen, and a jump or a stop isn't carried on. `test/cursor.mjs`, simulated at 30 camera results a second, the camera's own delay left out (before → after): 90 % of a 100 px jump after 67 → 33 ms, without going past it; at 400 px/s 20.2 → 5.2 px behind; wobble of a resting finger 0.51 → 0.56 px; 9 px past a stop from 600 px/s, for a moment. 🥽 Still to check: the cursor stays on your finger when you move fast, and small buttons are as easy to hold as before.
 
 - [ ] **HND-03: Hand timestamps come from the callback, not the camera**
   - Fix: Use `metadata.captureTime` from `requestVideoFrameCallback` (fall back to `now`), kept strictly increasing.

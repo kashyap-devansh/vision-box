@@ -195,11 +195,12 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 - **Windows:** `js/wm.js` places each screen on a sphere around your head (three.js objects), with spring animations for every move, resize and fade. `js/flat.js` draws them.
 - **On-screen controls** (chip, menu, Apps button, pen bar, 📸 🔊) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
-- **Fingertip cursor** (`castRay` in `js/main.js`): the index fingertip, or the thumb tip while pinching. Light
-  smoothing only when the finger is nearly still (tracking jitter), none when it moves, then glided at 60 fps. Clicks use where the cursor was 120 ms before the pinch closed. Earlier
-  versions used a 3D pointing ray and then a 2x-gain "Quest" cursor; both felt detached from the hand.
-- **No prediction:** earlier versions led the cursor ahead of a fast-moving hand to hide camera delay; it made
-  the cursor sit off your finger, so it's gone.
+- **Fingertip cursor** (`castRay` in `js/main.js`, `TipFilter` in `js/util.js`): the index fingertip, or the thumb tip while
+  pinching. One filter at camera speed: heavy only while the finger rests (tracking jitter), next to none when it moves. Clicks use
+  where the cursor was 120 ms before the pinch closed. Earlier versions used a 3D pointing ray and then a 2x-gain "Quest" cursor;
+  both felt detached from the hand.
+- **Prediction, kept short:** between two camera results the cursor moves on at your finger's speed, 33 ms at most and never past
+  the finger in the camera picture you're looking at. (An earlier version led further, to hide the camera's delay; the cursor sat off your finger.)
 - **No flicker: windows are flat layers** (`js/flat.js`, replacing three.js's `CSS3DRenderer`). With CSS3D, every
   window is a plane in one browser 3D scene: the phone depth-sorts them every frame, re-draws them as you turn and
   keeps huge layers in GPU memory, which flickered and left little GPU for hand tracking. Now each window is a plain
@@ -278,6 +279,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `stereo` | each window's shift between the eyes at its distance |
 | `pointing` | finding what the cursor is on forces no extra layout, and picks the right button |
 | `predict` | head tracking keeps up with a simulated head, evenly, on a 120 Hz screen |
+| `cursor` | the fingertip cursor keeps up with the finger, without running ahead or wobbling |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

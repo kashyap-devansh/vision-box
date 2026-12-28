@@ -21,7 +21,7 @@ const wait = new Map();
 const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; wait.set(i, {res, rej}); ws.send(JSON.stringify({id: i, method, params})); });
 try {
   let tgt;
-  for (let i = 0; i < 50 && !tgt; i++) {
+  for (let i = 0; i < 150 && !tgt; i++) {
     await sleep(200);
     // (the browser picks a free port and writes it to its profile, so several can run at once)
     try { const port = fs.readFileSync(path.join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]; tgt = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page'); } catch {}

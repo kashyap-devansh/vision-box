@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {FlatRenderer, localToScreen, screenToLocal} from './flat.js';
-import {$, toast, store, clamp, OneEuro} from './util.js';
+import {$, toast, store, clamp, OneEuro, TipFilter} from './util.js';
 import {Head} from './head.js';
 import {Hands} from './hands.js';
 import {WM} from './wm.js';
@@ -98,7 +98,6 @@ function layout() {
   handc.width = Math.max(1, Math.round(W * DPR)); handc.height = Math.max(1, Math.round(H * DPR));
   hudDrawn = true;
   updateFov();
-  hand.ray.dc = null;
 }
 let vrL = null;
 function copyEye(st, e, s) {
@@ -131,7 +130,6 @@ function updateFov() {
   const shown = (EH / vScale) / VH;                  // eye height, in camera heights
   camera.fov = 2 * Math.atan(tanV * shown) * 180 / Math.PI;
   camera.updateProjectionMatrix();
-  hand.ray.dc = null;
   // Where the camera picture sits in the eye: your fingertip can only be seen (and point) inside it, so the
   // on-screen buttons are laid out inside it (css: --camT / --camB).
   document.body.style.setProperty('--camT', Math.max(0, Math.round(vOY)) + 'px');
@@ -254,10 +252,8 @@ const PALM = [0, 1, 5, 9, 13, 17];
 const hand = {vis: false, t: 0, x: 0, y: 0, pinch: false, flipN: 0, pinchEnd: 0, pinchCount: 0, fistT: 0, fistDone: false,
   px0: 0, py0: 0, moved: false, fx: new OneEuro(0.9, 0.004), fy: new OneEuro(0.9, 0.004), pd: 0, side: 1,
   tx: 0, ty: 0, ix: 0, iy: 0, seenAt: 0,
-  // The ray, worked out at camera speed (15-30 times a second)…
-  ray: {pointing: false, pointN: 0, ok: false, on: false, ox: 0, oy: 0, ex: 0, ey: 0, ay: new OneEuro(0.8, 2), ap: new OneEuro(0.8, 2), fx: new OneEuro(0.7, 0.005), fy: new OneEuro(0.7, 0.005), bx: 0, by: 0, z: 0.4, rawY: 0, rawP: 0, O: null},
-  // …and drawn at screen speed (60 a second), gliding toward it.
-  draw: {ox: 0, oy: 0, ex: 0, ey: 0, tx: 0, ty: 0, ix: 0, iy: 0, init: false},
+  // The cursor: ok once there's a position; tip smooths it at camera speed and moves it at screen speed (js/util.js).
+  ray: {pointing: false, pointN: 0, ok: false, tip: new TipFilter()},
   P: null, lab: null};   // the hand's 21 points on screen, and MediaPipe's Left/Right label
 const evq = [];
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -269,7 +265,7 @@ function onHand(lms, world, t, handed) {
       hand.vis = false;
       if (hand.pinch) { hand.pinch = false; evq.push('up'); }
       hand.fx.reset(); hand.fy.reset(); hand.fistT = 0; hand.flipN = 0;
-      hand.ray.ay.reset(); hand.ray.ap.reset(); hand.ray.fx.reset(); hand.ray.fy.reset(); hand.ray.pointing = false; hand.ray.pointN = 0; hand.ray.lt = 0; hand.ray.ok = false; hand.draw.init = false;
+      hand.ray.tip.reset(); hand.ray.pointing = false; hand.ray.pointN = 0; hand.ray.ok = false;
     }
     hand.P = null;
     return;
@@ -788,7 +784,7 @@ function activate(el, trusted) {
 /* The cursor sits ON your fingertip, like SK Vision: when you point (index out, other fingers curled) it's the tip
    of your index finger; otherwise it's between your thumb and index tips, which is where a pinch closes. No
    mapping, no calibration: what your finger is on is what you click, and the cursor is always at the front of
-   your hand. Light, quick smoothing (most of the way each frame) so it keeps up with your finger. */
+   your hand. Smoothed only while the finger rests, so it keeps up with it (TipFilter in js/util.js). */
 function castRay(P, world, t) {
   const r = hand.ray, size = d2(P[0], P[9]) || 1, pd = d2(P[4], P[8]) / size;
   const ext = (tip, mid) => d2(P[0], P[tip]) > d2(P[0], P[mid]) * 1.12;
@@ -801,34 +797,13 @@ function castRay(P, world, t) {
   // you get.
   const tip = hand.pinch ? P[4] : P[8];
   const px = clamp(tip.x, 6, EW - 6), py = clamp(tip.y, 6, EH - 6);
-  r.bx = r.ox = P[0].x; r.by = r.oy = P[0].y;
-  if (!r.ok || !Number.isFinite(r.ex)) { r.ex = px; r.ey = py; }
-  else {
-    // Steady when the finger is nearly still (tracking wobbles a few pixels), none once it really moves.
-    const m = Math.hypot(px - r.ex, py - r.ey), k = Math.min(1, 0.22 + m / 26);
-    r.ex += (px - r.ex) * k; r.ey += (py - r.ey) * k;
-  }
-  r.on = true;
+  r.tip.push(px, py, t, performance.now());
   r.ok = true;
 }
 const lerp2 = (a, b, k) => ({x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k});
 const focal = () => (EH / 2) / Math.tan(camera.fov * Math.PI / 360);
 ctx.mirror = () => mirror;
 ctx.calibrateRay = () => true;
-
-/* Glide the drawn ray toward the latest camera result every frame, so it moves smoothly at 60 fps even
-   though the camera only updates 15-30 times a second. Far moves catch up faster than small jitters. */
-function glideRay(dt) {
-  const r = hand.ray, g = hand.draw;
-  if (!g.init) { Object.assign(g, {ox: r.ox, oy: r.oy, ex: r.ex, ey: r.ey, tx: hand.tx, ty: hand.ty, ix: hand.ix, iy: hand.iy, init: true}); return; }
-  const dist = Math.hypot(r.ex - g.ex, r.ey - g.ey);
-  const ke = 1 - Math.exp(-dt * (24 + Math.min(40, dist * 0.25)));   // fills in between hand frames, little lag
-  const kh = 1 - Math.exp(-dt * 22);
-  g.ex += (r.ex - g.ex) * ke; g.ey += (r.ey - g.ey) * ke;
-  g.ox += (r.ox - g.ox) * kh; g.oy += (r.oy - g.oy) * kh;
-  g.tx += (hand.tx - g.tx) * kh; g.ty += (hand.ty - g.ty) * kh;
-  g.ix += (hand.ix - g.ix) * kh; g.iy += (hand.iy - g.iy) * kh;
-}
 
 /* Clicks happen where you pointed just before your fingers closed: pinching moves the hand a little,
    and the click must not land on the button next door. */
@@ -840,7 +815,6 @@ let lockUntil = 0, lockAt = null;
 function updatePointer(now, dt) {
   const handOn = S.hands && hand.vis && now - hand.t < 500;
   const useRay = S.aim === 'ray' || !S.vr;
-  if (handOn && useRay && hand.ray.ok) glideRay(dt);
   // Tracking can drop a few frames. While you drag, hold the pointer still for a moment instead of jumping elsewhere.
   const handDrag = drag && !handOn && (ptr.src === 'ray' || ptr.src === 'look');
   const holding = handDrag && now - hand.t < 700;
@@ -848,11 +822,11 @@ function updatePointer(now, dt) {
   if (handDrag && !holding) { release(false); hand.moved = false; }
   if (holding) { /* keep ptr */ }
   else if (touchPtr && (touchPtr.down || now - touchPtr.t < 1500)) { ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; }
-  else if (handOn && useRay && hand.ray.ok && hand.ray.on) {
-    const g = hand.draw;
+  else if (handOn && useRay && hand.ray.ok) {
+    const g = hand.ray.tip.at(performance.now(), hands.frameT ? hands.frameT - hand.ray.tip.t : Infinity);
     // Right after a pinch the dot holds still for a moment (unless you clearly move), so clicks don't slip.
-    if (now < lockUntil && lockAt && Math.hypot(g.ex - lockAt.x, g.ey - lockAt.y) < 40) { ptr.x = lockAt.x; ptr.y = lockAt.y; }
-    else { lockUntil = 0; ptr.x = clamp(g.ex, 0, EW - 1); ptr.y = clamp(g.ey, 0, EH - 1); }
+    if (now < lockUntil && lockAt && Math.hypot(g.x - lockAt.x, g.y - lockAt.y) < 40) { ptr.x = lockAt.x; ptr.y = lockAt.y; }
+    else { lockUntil = 0; ptr.x = clamp(g.x, 0, EW - 1); ptr.y = clamp(g.y, 0, EH - 1); }
     ptr.src = 'ray';
   }
   // Look + pinch only (Settings → Point with): the ring in the middle of your view points. With the fingertip

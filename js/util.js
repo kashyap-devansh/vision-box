@@ -56,3 +56,34 @@ export class OneEuro {
     return this.x;
   }
 }
+
+/* The fingertip cursor: smoothing at camera speed, movement at screen speed.
+   push(): one camera result. A One Euro filter over both axes together: heavy while the finger rests (tracking wobbles
+   a few pixels), next to none once it moves.
+   at(): where to draw it now. Between two camera results it moves on at the finger's speed, for LEAD ms at most and
+   never past `room` ms (how much newer the camera picture on screen is than the one this result came from), so it
+   doesn't run ahead of the finger you see. The speed counts only as far as the last two steps agree: a sudden jump or
+   a stop isn't carried on. */
+const LEAD = 33;
+const agree = (now, before) => now * before <= 0 ? 0 : Math.abs(now) < Math.abs(before) ? now * now / before : before;   // slowing down: expect it to go on slowing
+export class TipFilter {
+  constructor(minCutoff = 1, beta = 0.02, dCutoff = 3) { this.minCutoff = minCutoff; this.beta = beta; this.dCutoff = dCutoff; this.reset(); }
+  reset() { this.on = false; this.x = this.y = this.dx = this.dy = this.sx = this.sy = this.vx = this.vy = 0; this.t = this.came = 0; }
+  /* t: when the picture was taken; came: when its result arrived (both performance.now() clock) */
+  push(x, y, t, came) {
+    if (!this.on) { this.reset(); this.on = true; this.x = x; this.y = y; this.t = t; this.came = came; return; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000), kd = OneEuro.alpha(this.dCutoff, dt);
+    this.dx += kd * ((x - this.x) / dt - this.dx); this.dy += kd * ((y - this.y) / dt - this.dy);
+    const k = OneEuro.alpha(this.minCutoff + this.beta * Math.hypot(this.dx, this.dy), dt);
+    const mx = k * (x - this.x), my = k * (y - this.y);
+    this.x += mx; this.y += my;
+    const sx = mx / dt, sy = my / dt;
+    this.vx = agree(sx, this.sx); this.vy = agree(sy, this.sy);
+    this.sx = sx; this.sy = sy; this.t = t; this.came = came;
+  }
+  at(now, room = Infinity) {
+    const ms = clamp(Math.min(now - this.came, room), 0, LEAD), v = Math.hypot(this.vx, this.vy);
+    const k = clamp((v - 40) / 80, 0, 1) * ms / 1000;   // (below 40 px/s it's wobble, not movement)
+    return {x: this.x + this.vx * k, y: this.y + this.vy * k};
+  }
+}
