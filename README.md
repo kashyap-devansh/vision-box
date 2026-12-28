@@ -193,7 +193,9 @@ buttons) sit in front, worked out in 3D (`holes` in `js/twins.js`). Before this,
 in front of a web page showed in the left eye only, and the eyes disagreed, which looks like flicker in VR.
 - **No lens correction:** the curve of the VR box lenses isn't corrected, so the edges of the view may look a bit bent.
 - **Flat view:** one phone camera means no real depth. Use it sitting down, not walking around.
-- **Clicking inside websites:** pinches can't click links inside websites (browsers don't allow it). Use the ▲ ▼ buttons or pinch-drag to scroll, and the address bar to type. In **In hand** mode you can touch websites directly.
+- **Websites in a VR box are for reading:** pinches can't press links or fill in forms inside other sites' pages (browsers don't allow it), so the
+  Browser is called **Reader** there. Scroll with ▲ ▼ or by pinching and dragging, type an address in the bar. A page is shown down to 3200 px (about
+  five screens); what's below that can't be reached. **Open in hand mode** switches over, and there you touch the page itself.
 - **Picking files:** choosing photos, videos or music needs a real tap on the screen, so do it on the start screen or tap the screen when asked.
 
 ## How it works
@@ -306,6 +308,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `edges` | the darkened edge is centred on each lens; the camera picture fades out at its edges |
 | `allow` | every permission is asked for before Start, none after |
 | `privacy` | locations go out rounded to about 1 km; the privacy note is there |
+| `reader` | in a VR box the browser says what it can do, and opens in hand mode |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

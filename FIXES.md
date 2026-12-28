@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 27 / 44 done
+**Progress:** 28 / 44 done
 
 ---
 
@@ -212,11 +212,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: Requests carry 2-decimal coordinates. The note is visible.
   - Done: the location is rounded to 2 decimals before it's kept or sent (one kept by an earlier version too), and looked up again after 24 h if that needs no question. "What leaves your phone" is on the start screen, in short in the settings, and in the README. `youtube-nocookie.com` was considered and left out: people signed in to YouTube (Premium: no ads) would lose that, and on that address too YouTube sets cookies once you press play. `test/privacy.mjs` watches the requests.
 
-- [ ] **INT-02: The web browser can't be used in VR**
+- [x] **INT-02: The web browser can't be used in VR**
   - Problem: Links and forms inside other sites' pages can't be pressed, and pages are cut at 3200 px.
   - Fix: Call it a "Reader" in VR, add an "Open in hand mode" button, and update the README.
   - Where: `js/apps.js:164-180`, `css/app.css:268`
   - Check: The UI text matches what actually works.
+  - Done: in a VR box it's called **Reader**, a strip under the page says you can read and scroll but not press links, and **Open in hand mode** in its top bar switches over with the page still open. Phone in hand it's "Browser" as before. The strip used to lie over the page, where only the left eye saw it; now it's under it, in both. README updated, with the 3200 px limit. `test/reader.mjs`: all of that.
 
 - [ ] **COMPAT-04: Fullscreen exit and the Android back gesture aren't handled**
   - Fix: On `fullscreenchange` (no longer fullscreen), show "Tap to return to full screen". Push one history entry at Start and open the menu on `popstate`.

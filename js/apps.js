@@ -83,7 +83,7 @@ export function initApps(ctx) {
       html: `<div class="lhead"><button class="search" data-act="home.search">${I.search}<span>Search the web or type a website</span></button>
         <button class="cbtn" data-act="home.more" aria-label="More">${I['ellipsis-vertical'] || '⋯'}</button>
         <button class="cbtn" data-act="home" aria-label="Close">${I.x}</button></div>
-        <div class="grid">${APPS.map(a => `<button class="app" data-act="app" data-app="${a.id}">${appIcon(a)}<span class="lbl">${esc(a.name)}</span></button>`).join('')}</div>`});
+        <div class="grid">${APPS.map(a => `<button class="app" data-act="app" data-app="${a.id}">${appIcon(a)}<span class="lbl">${esc(nameOf(a))}</span></button>`).join('')}</div>`});
   }
   const toggleHome = () => { const w = wm.get('home'); if (w) wm.close(w); else openHome(); };
   acts.app = el => { wm.close(wm.get('home')); ctx.toggleMenu?.(false); openApp(el.dataset.app); };
@@ -115,7 +115,7 @@ export function initApps(ctx) {
       <h3>Type</h3>
       <div class="row"><button data-act="menu.search">Website or search</button><button data-act="yt.type">Play a YouTube link</button></div>
       <h3>All apps</h3>
-      <div class="row">${APPS.filter(a => a.id !== 'tour' && a.id !== 'settings').map(a => `<button data-act="app" data-app="${a.id}">${mi(a)}${esc(a.name)}</button>`).join('')}</div>
+      <div class="row">${APPS.filter(a => a.id !== 'tour' && a.id !== 'settings').map(a => `<button data-act="app" data-app="${a.id}">${mi(a)}${esc(nameOf(a))}</button>`).join('')}</div>
       <div class="row"><button data-act="menu.close">Close menu</button></div>`;
   }
   ctx.renderMenu = renderMenu;
@@ -164,6 +164,13 @@ export function initApps(ctx) {
   }
 
   /* ---------- browser ---------- */
+  /* In a VR box a website can be read and scrolled, not used: browsers don't let one page press things inside another
+     site's page. So it's called what it is there, with a way to where it does work: phone in hand, touched directly. */
+  const nameOf = a => a.id === 'browser' && ctx.S.vr ? 'Reader' : a.name;
+  acts['web.hand'] = el => {
+    const w = winOf(el); ctx.S.vr = false; ctx.saveS(); ctx.apply('vr'); wm.focus(w);
+    toast('Take the phone out of the box: now you can touch the page. Settings → Mode brings the VR box back', 6000);
+  };
   function openWeb(url, o = {}) {
     const fresh = !wm.get(o.id || 'web');
     const w = wm.open({id: o.id || 'web', w: o.w || 1000, h: 720, html: `
@@ -172,18 +179,19 @@ export function initApps(ctx) {
         <button class="ib" data-act="web.reload" aria-label="Reload">${I['rotate-cw']}</button>
         <button class="url" data-act="web.type"><span></span></button>
         ${o.noScroll ? '' : `<button class="ib" data-act="web.up" aria-label="Scroll up">${I['chevron-up']}</button><button class="ib" data-act="web.down" aria-label="Scroll down">${I['chevron-down']}</button>`}
+        <button class="vronly" data-act="web.hand">Open in hand mode</button>
       </div>
       <div class="webview" data-scroll data-twin>
         <iframe ${o.noScroll ? 'style="height:100%"' : ''} allow="autoplay; encrypted-media; fullscreen; clipboard-write"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"></iframe>
       </div>
-      <div class="tip">Blank page? That site doesn't allow being opened inside other apps.</div>
+      <div class="tip"><span class="vronly">Here you can read and scroll. To press links or fill in forms: Open in hand mode. </span>Blank page? That site doesn't allow being opened inside other apps.</div>
       <div class="splash"><div class="sico"></div><div class="sname"></div><i class="spin"></i></div>`});
     if (fresh) {
       const f = w.body.querySelector('iframe'), sp = w.body.querySelector('.splash');
       f.addEventListener('load', () => { if (f.src && f.src !== 'about:blank') sp.classList.add('gone'); });
       const a = appOf(o.id === 'web' ? 'browser' : o.id === 'maps' ? 'maps' : (o.id || '').replace('app:', ''));
-      if (a) { sp.querySelector('.sico').innerHTML = appIcon(a, 'ico big'); sp.querySelector('.sname').textContent = a.name; }
+      if (a) { sp.querySelector('.sico').innerHTML = appIcon(a, 'ico big'); sp.querySelector('.sname').textContent = nameOf(a); }
     }
     if (fresh) { w.hist = []; w.title = o.title; w.app = o.id === 'web' ? 'browser' : o.id === 'maps' ? 'maps' : o.id?.replace('app:', ''); }
     navWeb(w, url, true);

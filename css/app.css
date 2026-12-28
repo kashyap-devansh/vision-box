@@ -301,6 +301,10 @@ body.vr .vcard .me{font-size:20px}
 .vcard .me{font:500 17px/1.3 Inter,sans-serif;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- web ---------- */
+.vronly{display:none}
+body.vr .vronly{display:inline-flex}
+body.vr .tip .vronly{display:inline}
+body.vr .tip{position:static;flex:none;border-radius:14px;margin-top:10px}   /* under the page: over it, the right eye's own copy of the page would hide it */
 .tbar.web{padding:0 0 14px}
 .webview{background:#fff;border-radius:18px}
 .webview iframe{display:block;width:100%;height:3200px;border:0;background:#fff}
