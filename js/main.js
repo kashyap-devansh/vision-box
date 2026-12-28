@@ -17,7 +17,7 @@ import {Governor} from './governor.js';
              through the lenses). Lower shows more of the camera picture, so things look their real size.
    handLines: draw lines over your hands (SK Vision's skeleton). Off: you see just your hand and the cursor.
    swapLR:   swap the L / R labels on your hands. */
-const UI_M = 1.1;   // how far away the on-screen controls look in a VR box (metres)
+const MAX_DIS = Math.tan(Math.PI / 180);   // the largest shift between the eyes: 1 degree (twice that for "Exaggerated")
 const DEF = {vr: true, ipd: 0.46, lensY: 0, viewer: 0, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
   twinWeb: true, glass: false, camLock: false, stats: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
@@ -82,7 +82,7 @@ function layout() {
     const er = left + w;
     // Two reflections = a copy shifted by s. The first mirror image lands off-screen.
     // The room (camera) is copied straight across (s = T: far away). The on-screen controls are copied a little
-    // less far, so they float in front of the windows, at about UI_M metres.
+    // less far, so they float in front of the windows.
     vrL = {W, H, T, w, left, er};
     EW = w; eyeX = left; EYE_T = T; EH = H;
     const ipdM = S.depth ? 0.063 * S.depth : 0;
@@ -90,7 +90,7 @@ function layout() {
     // Windows: each one gets its own copy at its own depth (js/flat.js). Clipped to the two eyes.
     space.style.cssText = `left:${left}px;width:${w}px;height:${H}px`;
     wst.style.clipPath = `path("M${left} 0H${left + w}V${H}H${left}ZM${left + T} 0H${left + T + w}V${H}H${left + T}Z")`;
-    renderer.stereo = {T, ipd: ipdM};
+    renderer.stereo = {T, ipd: ipdM, cap: MAX_DIS * (S.depth || 1)};
   } else {
     for (const e of [stage, stage2]) e.style.cssText = `width:${W}px`;
     for (const e of [eye, eye2]) e.style.cssText = `left:0;width:${W}px;height:${H}px`;
@@ -120,10 +120,10 @@ function copyEye(st, e, s) {
   st.style.cssText = `width:${er + (o + s) / 2}px;-webkit-box-reflect:right 0px`;
   e.style.cssText = `left:${left}px;width:${w}px;height:${H}px;-webkit-box-reflect:right ${o}px`;
 }
-/* The on-screen controls and messages float in front of the windows, at about UI_M metres (needs the camera's
+/* The on-screen controls and messages float in front of the windows: at the largest shift, which no window goes past (needs the camera's
    angle, so it's redone whenever that changes). */
 function uiDepth() {
-  UI_DIS = vrL && S.depth ? Math.round(focal() * 0.063 * S.depth / UI_M) : 0;
+  UI_DIS = vrL && S.depth ? Math.round(focal() * MAX_DIS * S.depth) : 0;
   if (vrL) copyEye(stage2, eye2, vrL.T - UI_DIS);
   hudR.style.cssText = `left:${eyeX + EYE_T - UI_DIS}px;width:${EW}px`;
   $('.xhair', hudR).style.translate = `${UI_DIS}px 0`;   // far away: right in the middle of the eye

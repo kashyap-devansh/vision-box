@@ -44,10 +44,10 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   at a real place in 3D and draws a separate picture for each eye from that eye's position. The small left-right
   shift of a window between the two pictures (binocular disparity, bigger the nearer it is) is what your eyes use to
   judge distance. VisionBox now does the same for every window: its right-eye copy is shifted by
-  `focal length x eye distance (63 mm) / depth`, so a window 3 m away shifts ~7 px and one brought to 1.7 m ~12 px
-  (on a 915 px wide phone). The camera picture stays at no shift (the room looks far away, as it is); the on-screen
-  buttons and messages float in front at ~1.1 m; the cursor takes the depth of whatever it's on, so it sits *on*
-  the window. Settings → **3D depth (VR box)**: Off / Normal / Strong. (Quest also has a depth sensor and head
+  `focal length x eye distance (63 mm) / depth`, levelling off at 1° (about 6 px on a 915 px wide phone; more than that
+  strains the eyes behind these lenses): a window 3 m away shifts 4 px, one brought to 1.7 m 5 px. The camera picture stays at no shift (the room looks far away, as it is); the on-screen
+  buttons and messages float in front, at the full 1°; the cursor takes the depth of whatever it's on, so it sits *on*
+  the window. Settings → **3D depth (VR box)**: Off / Normal / Exaggerated (up to 2°, may tire your eyes). (Quest also has a depth sensor and head
   position tracking, for placing windows on real walls and for parallax when you move; a phone in a box only
   knows which way you turn, so those two aren't possible here.)
 - **Open palm, hold still** (either hand), or the **Apps** button (bottom right; in a VR box, look down a little): your **apps grid** opens in front

@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 21 / 44 done
+**Progress:** 22 / 44 done
 
 ---
 
@@ -169,10 +169,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: 🥽 The dock is reachable by fingertip and comfortable over a 10-minute session.
   - Done: in a VR box 📸, Apps and 🔊 are in a dock (`dock()` in `js/wm.js`), 1.6 m away and 28° below straight ahead. Not 20°: there it would lie on the control bar of the window in front of you. It stays put for small turns, comes along for big ones, and also when you lie back. It's away while the apps grid, the keyboard, the menu, drawing or lining up is on. Messages are the only thing you read that is stuck to the view, now a little below the middle; the small status line stays above the picture. Phone in hand: as before. `test/dock.mjs`: all of that, and opening Apps from it with a fingertip. 🥽 Still to do: is it comfortable over 10 minutes, and easy to reach?
 
-- [ ] **OPT-06: Strong depth and the 1.1 m HUD strain the eyes**
+- [x] **OPT-06: Strong depth and the 1.1 m HUD strain the eyes**
   - Fix: Move the HUD depth to about 1.6–2 m. Cap any element's disparity at about 1° (≈6 px). Rename "Strong" to "Exaggerated (may tire eyes)".
   - Where: `js/main.js:16`, `js/main.js:69`, `js/main.js:107`, settings in `js/apps.js`
   - Check: 🥽 Comfort check; measured shifts stay within the cap.
+  - Done: the shift between the eyes levels off at 1° (6 px here): YouTube 4 px, a widget 5, the controls 6. A plain cut-off at 1° would have put everything nearer than 3.6 m at one depth; this way nearer still looks nearer. The controls and messages are at exactly 1° instead of the 1.6–2 m written above (which would be about 2°): nothing goes past them, so they never seem to be behind a window they're drawn on. "Strong" is now "Exaggerated (may tire eyes)", up to 2°. `test/stereo.mjs`: every window's shift, as near as it goes. 🥽 Still to do: is it more comfortable, and is there still enough depth?
 
 - [ ] **UX-01: The main window is too big and opens at eye height**
   - Problem: YouTube spans about 50° of a ≈63° eye view (measured).

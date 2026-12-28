@@ -26,12 +26,17 @@ const M = new THREE.Matrix4();
    for SETTLE ms, or on the way if the picture gets more than FAR times too small or too big (blurry, or wasteful). */
 const SETTLE = 100, FAR = 1.25;
 
+/* The shift between the eyes, kept comfortable. Your eyes can't focus nearer than the lenses make the screen look, so
+   the more they have to turn in for something, the more it strains them. The shift levels off towards `cap` px: nearer
+   still looks nearer, but nothing goes past it. */
+export const soften = (px, cap) => cap ? cap * (1 - Math.exp(-px / cap)) : px;
+
 export class FlatRenderer {
   constructor() {
     this.domElement = document.createElement('div');
     this.domElement.className = 'flat';
     this.W = 1; this.H = 1;
-    this.stereo = null;   // {T: eye centre to eye centre (px), ipd: eye distance in metres (0 = no depth)}
+    this.stereo = null;   // {T: eye centre to eye centre (px), ipd: eye distance in metres (0 = no depth), cap: largest shift, as tan of an angle}
   }
 
   setSize(w, h) { this.W = w; this.H = h; }
@@ -108,7 +113,7 @@ export class FlatRenderer {
 
 FlatRenderer.prototype.depth = function (u, z, f) {
   const st = this.stereo;
-  const dis = st?.ipd ? Math.round(f * st.ipd / Math.max(z, 0.2)) : 0;
+  const dis = st?.ipd ? Math.round(soften(f * st.ipd / Math.max(z, 0.2), f * (st.cap || 0))) : 0;
   u.dis = dis;
   // Right-eye copy at T - dis. The inner mirror image lands G px right of the eye (off both eyes); the outer
   // element reaches to the second mirror line and reflects at its own edge (Chrome only draws the copy of a copy

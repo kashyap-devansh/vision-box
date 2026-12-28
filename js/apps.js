@@ -794,7 +794,7 @@ export function initApps(ctx) {
       <div class="srow"><span>Lenses</span><button data-act="cal.open">Line up with the lenses</button><button data-act="cal.turn">Check by turning</button></div>
       ${num('ipd', 'Lens spacing', Math.round(S.ipd * 1000) / 10 + '%')}
       ${num('lensY', 'Picture height', ctx.lensText())}
-      ${seg('depth', '3D depth (VR box)', [[0, 'Off'], [1, 'Normal'], [2, 'Strong']])}
+      ${seg('depth', '3D depth (VR box)', [[0, 'Off'], [1, 'Normal'], [2, 'Exaggerated (may tire eyes)']])}
       ${num('fov', 'Camera angle', S.fov + '°')}
       <div class="srow"><span>Camera</span><button data-act="cam.next">${I['switch-camera']}Switch camera</button></div>
       ${seg('res', 'Camera quality', [[720, '720p'], [1080, '1080p']])}
