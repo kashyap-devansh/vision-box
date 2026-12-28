@@ -2,6 +2,21 @@
    Classic worker: MediaPipe loads its wasm with importScripts(). */
 var exports = {}, module = {exports};   // the CommonJS build writes to these
 let lm = null;
+/* How bright the picture is and how much that varies, twice a second (the same as measure() in js/light.js, which a
+   classic worker can't import). */
+let small = null, lightAt = 0;
+function light(bmp) {
+  const now = performance.now();
+  if (now - lightAt < 500) return null;
+  lightAt = now;
+  try {
+    small = small || new OffscreenCanvas(16, 12).getContext('2d', {willReadFrequently: true});
+    small.drawImage(bmp, 0, 0, 16, 12);
+    const d = small.getImageData(0, 0, 16, 12).data; let s = 0, q = 0;
+    for (let i = 0; i < d.length; i += 4) { const y = 0.3 * d[i] + 0.6 * d[i + 1] + 0.1 * d[i + 2]; s += y; q += y * y; }
+    const n = d.length / 4, m = s / n; return [m, Math.sqrt(Math.max(0, q / n - m * m))];
+  } catch (err) { return null; }
+}
 
 onmessage = async e => {
   const d = e.data;
@@ -31,6 +46,7 @@ onmessage = async e => {
     const t0 = performance.now();
     let r = null, fail = '';
     try { r = lm.detectForVideo(d.bmp, d.t); } catch (err) { fail = String(err && err.message || err) || 'error'; }
+    const li = light(d.bmp);
     d.bmp.close();
     if (fail) { postMessage({type: 'res', t: d.t, ms: performance.now() - t0, list: [], err: fail}); return; }   // told, not hidden: the page restarts us
     // Up to two hands: one moves the cursor, both together resize windows.
@@ -38,6 +54,6 @@ onmessage = async e => {
     if (r && r.landmarks) for (let i = 0; i < r.landmarks.length; i++) list.push({
       lms: r.landmarks[i], world: r.worldLandmarks && r.worldLandmarks[i] || null,
       handed: r.handedness && r.handedness[i] && r.handedness[i][0] && r.handedness[i][0].categoryName || null});
-    postMessage({type: 'res', t: d.t, ms: performance.now() - t0, list});
+    postMessage({type: 'res', t: d.t, ms: performance.now() - t0, list, light: li});
   }
 };

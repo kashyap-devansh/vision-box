@@ -5,6 +5,8 @@
    Watchdog: if the worker stops answering (it crashed, ran out of memory, lost its GPU) or keeps failing, it is
    restarted (on the main thread after two failed tries); the status chip says so instead of just "Show your hand". */
 
+import {measure} from './light.js';
+
 const BASE = new URL('../vendor/mediapipe/', import.meta.url).href;
 const IN_W = +(new URLSearchParams(location.search).get('inw')) || 480;   // the model looks at 224 px crops anyway; smaller frames copy and upload faster
 const STALL_MS = 1200;   // a frame with no answer for this long: the worker is stuck (a normal answer takes 20-80 ms)
@@ -25,6 +27,7 @@ export class Hands {
     this.inW = 0; this.every = 1; this.k = 0;   // a smaller picture, fewer of them: when the phone can't keep up
     this.status = '';           // '' | 'restarting' | 'error'
     this.error = '';
+    this.onLight = null;        // (brightness, how much it varies: 0 to 255), twice a second
     this.onStatus = null;       // (status) when it restarts, comes back, or gives up
     this.stalls = 0; this.errN = 0; this.restarts = 0; this.sentAt = 0;
     this.warm = false;          // has answered since the model was loaded
@@ -59,7 +62,7 @@ export class Hands {
       const to = setTimeout(() => { wk.terminate(); rej(new Error('timeout')); }, 45000);
       wk.onmessage = e => {
         const d = e.data;
-        if (d.type === 'res') return wk === this.wk && this.got(d.list, d.t, d.ms, d.err);
+        if (d.type === 'res') { if (wk !== this.wk) return; if (d.light && this.on) this.onLight?.(...d.light); return this.got(d.list, d.t, d.ms, d.err); }
         if (d.type === 'ready') {
           clearTimeout(to); this.delegate = d.delegate; this.wk = wk;
           wk.onerror = e => { e.preventDefault?.(); if (wk === this.wk) this.restart('worker error: ' + (e.message || 'crashed')); };
@@ -136,6 +139,7 @@ export class Hands {
         } catch { this.busy = false; }
       } else if (this.lm) {
         let r = null, err = '';
+        if (sent - (this.lightAt || 0) > 500) { this.lightAt = sent; try { this.onLight?.(...measure(v)); } catch {} }
         try { r = this.lm.detectForVideo(v, t); } catch (e) { err = String(e?.message || e); }
         const list = (r?.landmarks || []).map((lms, i) => ({lms, world: r.worldLandmarks?.[i] || null, handed: r.handedness?.[i]?.[0]?.categoryName || null}));
         this.got(list, t, performance.now() - sent, err);

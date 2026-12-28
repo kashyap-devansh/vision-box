@@ -10,6 +10,8 @@ import {Telemetry, rowText} from './telemetry.js';
 import {PinchGate, RULE} from './pinch.js';
 import {Recorder} from './record.js';
 import {Governor} from './governor.js';
+import {Light} from './light.js';
+import * as sound from './sound.js';
 
 /* aim:      'ray'  = a line comes out of your hand and a dot shows where it points. Pinch to click.
              'look' = the dot in the middle of your view points (turn your head). Pinch anywhere to click.
@@ -19,7 +21,7 @@ import {Governor} from './governor.js';
    swapLR:   swap the L / R labels on your hands. */
 const MAX_DIS = Math.tan(Math.PI / 180);   // the largest shift between the eyes: 1 degree (twice that for "Exaggerated")
 const DEF = {vr: true, ipd: 0.46, lensY: 0, viewer: 0, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
-  twinWeb: true, glass: false, camLock: false, curAt: 'window', mainHand: 'R', stats: false, res: 720, camId: ''};
+  twinWeb: true, glass: false, camLock: false, curAt: 'window', mainHand: 'R', sounds: true, stats: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
   JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
@@ -381,6 +383,8 @@ acts['rec.save'] = () => saveRec();
 const hands = new Hands(video, onHands);
 hands.numHands = S.twoHands ? 2 : 1;
 // The hand worker stopped answering or kept failing and is being restarted (js/hands.js): say so in the headset.
+const light = new Light(k => toast(k === 'covered' ? 'The camera sees nothing: is the front cover of the box still on?' : 'More light helps: it\'s too dark to find your hand well', 5000));
+hands.onLight = (mean, spread) => { if (running() && !camLost && !calib) light.see(mean, spread, hand.vis && performance.now() - hand.t < 1000, performance.now()); };
 hands.onStatus = st => {
   if (st === 'restarting') { onHands([], performance.now()); toast('Hand tracking stopped. Restarting it…', 4000); }
   else if (st === 'ok') toast('Hand tracking is back', 1800);
@@ -818,7 +822,7 @@ function activate(el, trusted) {
   if (!fn) return;
   el.classList.add('flash');
   setTimeout(() => el.classList.remove('flash'), 220);
-  buzz(8);
+  buzz(8); if (S.sounds) sound.play('click');
   if (fn.gesture && !trusted) {
     pending = {fn, el, t: performance.now()};
     toast('Tap the screen (or the headset button) to confirm');
@@ -929,7 +933,7 @@ function updatePointer(now, dt) {
     } else go = !drag && (m > 18 || age > 250);
     if (go) {
       if (g.scroll) drag = null;   // stop scrolling, move the window instead
-      if (wm.wins.has(g.w.id)) { g.w.prev = null; drag = wm.beginDrag(g.w, ptr, ray); buzz(8); }
+      if (wm.wins.has(g.w.id)) { g.w.prev = null; drag = wm.beginDrag(g.w, ptr, ray); buzz(8); if (S.sounds) sound.play('grab'); }
       pendGrab = null; lastTap.w = null;
     }
   }
@@ -1037,6 +1041,7 @@ function localPt(e) { return {x: e.clientX - eyeX, y: e.clientY - eyeY}; }
 addEventListener('pointerdown', e => {
   if (!document.body.classList.contains('running') || e.button === 2) return;
   e.preventDefault();
+  sound.wake();
   if (rec.on) { rec.stop(); return; }   // a tap ends a recording
   if (camLost && performance.now() - camTry > 3000) { retryCam(); return; }   // this tap only brings the camera back
   const direct = !S.vr || e.pointerType === 'mouse';
@@ -1271,6 +1276,7 @@ async function start(userTap, tour, motionPerm, cal) {
   $('#start').hidden = true;
   document.body.classList.add('running');
   if (userTap) {
+    sound.wake();
     holdBack();   // (in the tap itself: browsers skip history pages added without one)
     await goFull();
     if (S.vr) { try { await screen.orientation?.lock?.('landscape'); } catch {} }

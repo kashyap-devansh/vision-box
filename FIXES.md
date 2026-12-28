@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 32 / 44 done
+**Progress:** 33 / 44 done
 
 ---
 
@@ -243,9 +243,10 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: 🥽 After 15 minutes, a recenter puts windows back in front.
   - Done: a fist held still for a second, or two quick taps with the headset's button, brings everything back in front of you, arranged as it was; the saved layout stays right as well. A fist that moves, or one that closes your apps, doesn't do it. Open palm and fist now go by the clock: they went by capped frame times, so on a slow phone you had to hold still longer. The magnetometer correction was left out: indoors, and next to a headset's magnets, the compass is often further off than the drift it would correct. `test/recenter.mjs`: all of that. 🥽 Still to do: after 15 minutes of use, does it put the windows back in front, and does it ever happen when you didn't mean it?
 
-- [ ] **Audio clicks and tracking hints**
+- [x] **Audio clicks and tracking hints**
   - Fix: Soft click sounds with Web Audio. "More light helps" and "camera covered?" hints from the average brightness of a small copy of the frame in the worker.
   - Check: Covering the camera shows the hint within 3 s.
+  - Done: a soft tick (under 0.1 s, made with Web Audio) when a button is clicked and a lower one when a window is picked up; Settings → **Click sounds**. Twice a second the hand worker looks at how bright a 16 x 12 copy of the camera picture is: all black for 0.7 s and it asks whether the box's front cover is still on; dark for 4 s with no hand found and it says more light helps; each at most every 45 s. `test/hints.mjs`, with a camera picture the test controls: covering it is said within 3 s, an ordinary room says nothing. 📱 Still to do: are the limits right for a real camera at night, and are the ticks pleasant?
 
 - [x] **ARCH-03: Main-thread fallback loads MediaPipe from a CDN**
   - Problem: It fails offline, and the version can differ from the vendored files.
