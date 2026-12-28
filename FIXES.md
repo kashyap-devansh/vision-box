@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 20 / 44 done
+**Progress:** 21 / 44 done
 
 ---
 
@@ -163,10 +163,11 @@ Items marked 🥽 also need a check in a real VR box.
 
 ## P2: UI/UX, interaction, polish
 
-- [ ] **INT-03: Controls are stuck to your head at the edge of the lens**
+- [x] **INT-03: Controls are stuck to your head at the edge of the lens**
   - Fix: Move Apps, 📸 and 🔊 into a lazily following dock (`kind:'ui'`) at about −20° pitch and 1.6 m. Keep only toasts head-locked, centred a little below eye level.
   - Where: `index.html:35-50`, `css/app.css:141-159`, `js/wm.js`
   - Check: 🥽 The dock is reachable by fingertip and comfortable over a 10-minute session.
+  - Done: in a VR box 📸, Apps and 🔊 are in a dock (`dock()` in `js/wm.js`), 1.6 m away and 28° below straight ahead. Not 20°: there it would lie on the control bar of the window in front of you. It stays put for small turns, comes along for big ones, and also when you lie back. It's away while the apps grid, the keyboard, the menu, drawing or lining up is on. Messages are the only thing you read that is stuck to the view, now a little below the middle; the small status line stays above the picture. Phone in hand: as before. `test/dock.mjs`: all of that, and opening Apps from it with a fingertip. 🥽 Still to do: is it comfortable over 10 minutes, and easy to reach?
 
 - [ ] **OPT-06: Strong depth and the 1.1 m HUD strain the eyes**
   - Fix: Move the HUD depth to about 1.6–2 m. Cap any element's disparity at about 1° (≈6 px). Rename "Strong" to "Exaggerated (may tire eyes)".

@@ -17,9 +17,8 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 
 1. On the start screen pick **VR box** or **In hand**, and how you want to point: **Fingertip cursor** (default) or **Look + pinch**.
    With the fingertip cursor, your hand's cursor is the only one: no ring in the middle of your view in a VR box
-   (that ring is only there in Look + pinch mode). In a VR box the 📸 🔊 (left) and **Apps** (right) buttons
-   stand at the sides, just inside the camera picture, where your fingertip can reach them, beside the window in
-   front of you rather than on its buttons.
+   (that ring is only there in Look + pinch mode). In a VR box the 📸, **Apps** and 🔊 buttons
+   are in a small dock low in front of you: look down a little to reach them. It turns with you.
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
 4. The first time you get just **YouTube** in front of you (clock, weather and the hand-controls card are in the
@@ -51,12 +50,12 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   the window. Settings → **3D depth (VR box)**: Off / Normal / Strong. (Quest also has a depth sensor and head
   position tracking, for placing windows on real walls and for parallax when you move; a phone in a box only
   knows which way you turn, so those two aren't possible here.)
-- **Open palm, hold still** (either hand), or the **Apps** button (bottom right; in a VR box, on the right): your **apps grid** opens in front
+- **Open palm, hold still** (either hand), or the **Apps** button (bottom right; in a VR box, look down a little): your **apps grid** opens in front
   of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
 - **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
   hand controls, clock and weather, show/hide hands, swap left/right, reset layout, sound test, VR box / in hand,
   settings, tutorial.
-- **📸** (bottom left; in a VR box, on the left) takes a snapshot of the room with your screens, drawings and hand. **🔊** turns YouTube's sound on.
+- **📸** (bottom left; in a VR box, look down a little) takes a snapshot of the room with your screens, drawings and hand. **🔊** turns YouTube's sound on.
 - The **chip** at the top left shows the screen's frames per second, whether your hand is seen (L / R) with hand
   readings per second, and whether motion is on. Hand readings can't go past the camera's 30 a second.
 
@@ -199,7 +198,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   (as `#stage` does); an eye-sized outer element with a large reflection gap shows nothing.
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** `js/wm.js` places each screen on a sphere around your head (three.js objects), with spring animations for every move, resize and fade. `js/flat.js` draws them.
-- **On-screen controls** (chip, menu, Apps button, pen bar, 📸 🔊) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
+- **On-screen controls** (chip, menu, pen bar; phone in hand also Apps, 📸, 🔊: in a VR box those are a window, `dock()` in `js/wm.js`) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
 - **Fingertip cursor** (`castRay` in `js/main.js`, `TipFilter` in `js/util.js`): the index fingertip, or the thumb tip while
   pinching. One filter at camera speed: heavy only while the finger rests (tracking jitter), next to none when it moves. Clicks use
@@ -294,6 +293,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `rest` | the right eye's copy of a video or page rests while you can't see it |
 | `safety` | the safety notice, and cinema mode never hides the room |
 | `camlock` | windows can be drawn for the moment the camera picture was taken |
+| `dock` | Apps, snapshot and sound are in a dock low in front of you, within reach |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

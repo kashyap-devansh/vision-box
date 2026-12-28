@@ -47,10 +47,11 @@ export default async ({ev, sleep, send, shot}) => {
   }
   ok(`OPT-02 the cursor is drawn on the fingertip (${c.x.toFixed(1)}, ${c.y.toFixed(1)} px off) and lights up the + under it (${c.on})`, Math.hypot(c.x, c.y) < 1.5 && c.on === 'win.bigger');
   await ev(`__vb.onHands([], performance.now()); 1`); await sleep(700);
-  const m = await box('#menuBtn');
+  await ev(`__vb.head.pitch = -18 * Math.PI / 180; 1`); await sleep(1500);
+  const m = await box('.dock [data-act="menu"]');
   for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: m.x, y: m.y, button: 'left', clickCount: 1});
   ok('OPT-02 a click lands on the button under it (Apps)', await until(ev, `__vb.ring.on`, 2000));
-  await ev(`__vb.ctx.hideRing(); 1`);
+  await ev(`__vb.ctx.hideRing(); __vb.head.pitch = 0; 1`); await sleep(500);
 
   /* Headsets */
   const now = () => ev(`[__vb.S.viewer, __vb.S.ipd, __vb.S.lensY, __vb.S.world]`);

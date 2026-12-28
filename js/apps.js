@@ -851,7 +851,7 @@ export function initApps(ctx) {
     clock: 'clock', weather: 'weather', info: 'info'};
   const keyOf = w => KEYS[w.id] || (w.id?.startsWith('app:') ? w.id.slice(4) : null);
   function saveLayout() {
-    if (!wm.wins.size) return;
+    if (![...wm.wins.values()].some(w => w.kind !== 'ui')) return;
     const L = [];
     for (const w of wm.wins.values()) {
       const k = keyOf(w); if (!k || w.closing || w.kind === 'ui') continue;

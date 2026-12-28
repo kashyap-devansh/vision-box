@@ -153,6 +153,7 @@ function updateFov() {
 addEventListener('resize', () => setTimeout(layout, 50));
 
 /* ---------- camera ---------- */
+const DOCK = `<button data-act="snap" aria-label="Snapshot">📸</button><button class="apps" data-act="menu">Apps</button><button data-act="sound" aria-label="Sound on">🔊</button>`;
 const running = () => document.body.classList.contains('running');
 let camStream = null, mirror = false;
 let camN = 0;          // counts starts and stops: a camera that arrives after a newer one, or after Exit, is let go
@@ -567,6 +568,7 @@ acts.snap = () => {
   // Pages from other sites can't be copied into a picture, so each screen is drawn as a glass card with its name.
   const wins = [...wm.wins.values()].filter(w => w.obj.visible).sort((a, b) => (+a.el.style.zIndex || 0) - (+b.el.style.zIndex || 0));
   for (const w of wins) {
+    if (w.dock) continue;
     const hw = w.el.offsetWidth / 2, hh = w.el.offsetHeight / 2;
     const q = [[-hw, hh], [hw, hh], [hw, -hh], [-hw, -hh]].map(([a, b]) => localToScreen(w.obj, a, b));
     if (q.some(p => !p || !Number.isFinite(p[0]))) continue;
@@ -1178,6 +1180,7 @@ function frame(now) {
   else if (ang > 0.0018) camera.quaternion.slerp(view, 1 - Math.exp(-dt * 20));
   camera.updateMatrixWorld();
   wm.head();
+  wm.dock(S.vr && running() && !calib && mode !== 'draw' && menuEl.hidden && $('#shot').hidden && !ring.on && !wm.get('kbd'), DOCK);
   // First everything that reads the page (what's under the cursor, window sizes), then what changes it. The other way
   // round, each read makes the browser redo styles and layout in the middle of the frame.
   if (S.vr) twins.measure(wm.wins.values(), now);

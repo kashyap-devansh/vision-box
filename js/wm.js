@@ -22,6 +22,7 @@ const FOLLOW_ZONE = 0.19;             // how far a window that follows you may d
 const isMain = w => w.kind === 'tile' || w.kind === 'float';
 const D = 1.6;                      // distance to windows
 export const TILE_H = 720;
+const DOCK_P = -0.49;               // the dock: 28° below straight ahead, whichever way you look
 const WIDTHS = [620, 800, 1000, 1240, 1520];
 const GAP = 0.04;                   // radians between tiles
 const SLIDE = 0.45;                 // how far a workspace slides when you switch
@@ -158,6 +159,18 @@ export class WM {
   }
   angW(w) { return 2 * Math.atan(w.pw * w.s * PX * MAIN_BIG / 2 / (D * (w.dk || 1) * this.distK * FAR * MAIN_FAR)); }
 
+  /* VR box: Apps, snapshot and sound, floating low in front of you. Stuck to the view they'd be at the lens's edge, where
+     it's least sharp, and always in the way. */
+  dock(show, html) {
+    let w = this.wins.get('dock');
+    if (!w) {
+      if (!show) return;
+      w = this.open({id: 'dock', kind: 'ui', cls: 'dock', chrome: false, w: 430, dist: 1.28, lazy: 0.3, html});
+      w.dock = true; w.fy = this.yaw; w.fp = DOCK_P; w.y.snap(w.fy); w.p.snap(w.fp);
+    }
+    w.minimised = !show;
+  }
+
   setDistK(k) {
     if (k === this.distK) return;
     this.distK = k;
@@ -252,7 +265,9 @@ export class WM {
     }
     for (const w of this.wins.values()) {
       if (!w.sticky || w.dragging) continue;
-      const ty = this.yaw + w.oy, tp = clamp(this.pitch + w.op, -1.3, 1.3);
+      // The dock turns with you but stays low in the room, so you look down to it and up again to your windows.
+      // (Lying back, or bent far forward, it comes along: never more than 45° under or 20° above where you look.)
+      const ty = this.yaw + w.oy, tp = w.dock ? clamp(DOCK_P, this.pitch - 0.8, this.pitch + 0.35) : clamp(this.pitch + w.op, -1.3, 1.3);
       const dy = angDiff(ty, w.fy), dp = tp - w.fp;
       const zone = w.lazy || FOLLOW_ZONE;
       if (!w.chasing && (Math.abs(dy) > zone || Math.abs(dp) > zone * 0.8)) w.chasing = true;

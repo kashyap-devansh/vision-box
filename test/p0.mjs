@@ -41,9 +41,11 @@ export default async ({ev, sleep}) => {
 
   // ...without covering the buttons of the window in front of you (YouTube's home, then a playing video)
   const covers = () => ev(`(() => {
-    const hud = [...document.querySelectorAll('#ui > [data-act]')].filter(b => b.offsetParent).map(b => [b.id, b.getBoundingClientRect()]), out = [];
+    const hud = [...document.querySelectorAll('#ui > [data-act], .dock [data-act]')].filter(b => b.offsetParent).map(b => [b.id || b.dataset.act, b.getBoundingClientRect()]), out = [];
     for (const b of __vb.wm.get('yt').el.querySelectorAll('[data-act],[data-grab],[data-seek]')) {
-      const r = b.getBoundingClientRect(); if (!r.width) continue;
+      const q = b.getBoundingClientRect(), sc = b.closest('[data-scroll]')?.getBoundingClientRect(); if (!q.width) continue;
+      const r = {left: q.left, right: q.right, top: Math.max(q.top, sc?.top ?? -1e9), bottom: Math.min(q.bottom, sc?.bottom ?? 1e9)};   // (the part you see)
+      if (r.bottom <= r.top) continue;
       for (const [id, h] of hud) if (r.left < h.right && r.right > h.left && r.top < h.bottom && r.bottom > h.top) out.push(id + ' covers ' + (b.dataset.act || 'grab/seek'));
     }
     return out.join(', ');
@@ -56,14 +58,16 @@ export default async ({ev, sleep}) => {
 
   // End to end: a fingertip (only where the camera can see it) points at Apps and holds still: the apps grid opens.
   const {at} = await import('./hand.mjs');
-  const b = await ev(`(() => { const r = document.querySelector('#menuBtn').getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`);
+  // (in the dock, so look down a little)
+  await ev(`__vb.head.pitch = -18 * Math.PI / 180; 1`); await sleep(1500);
+  const b = await ev(`(() => { const r = document.querySelector('.dock [data-act="menu"]').getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`);
   const lm = await ev(`__vb.toLm(${b.x} - __vb.eye().eyeX, ${b.y})`);
   ok(`INT-01 Apps button is where a camera can see a fingertip (norm ${lm.x.toFixed(2)}, ${lm.y.toFixed(2)})`, lm.x >= 0 && lm.x <= 1 && lm.y >= 0 && lm.y <= 1);
   await ev(`__vb.hands.onResult = () => {}; __vb.setMirror(false); 1`);
   // (held until it opens, 8 s at most: on a slow computer drawing few frames a second, the hold takes longer to fill)
   for (const t0 = Date.now(); Date.now() - t0 < 8000 && !await ev(`__vb.ring.on`);) { await ev(at(b.x, b.y, 'point', 78)); await sleep(33); }
   ok('INT-01 point and hold on Apps opens the apps grid', await ev(`__vb.ring.on`));
-  await ev(`__vb.ctx.hideRing(); __vb.onHands([], performance.now()); 1`); await sleep(300);
+  await ev(`__vb.ctx.hideRing(); __vb.onHands([], performance.now()); __vb.head.pitch = 0; 1`); await sleep(600);
 
   /* TRK-01: turning at a steady 30°/s, the view keeps up with the motion sensor (no smoothing lag); held still with
      tiny sensor jitter, the picture doesn't move at all. (Headless has no motion sensor: the desktop look controls

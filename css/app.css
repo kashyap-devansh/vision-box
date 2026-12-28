@@ -88,9 +88,8 @@ body.vr .reticle.on{display:block}
 
 .toast{position:absolute;left:50%;top:130px;transform:translateX(-50%);width:max-content;max-width:88%;padding:10px 16px;border-radius:14px;
   background:rgba(0,0,0,.75);font-size:15px;line-height:1.35;text-align:center;opacity:0;transition:opacity .3s}
-body.vr .toast{top:24%}
+body.vr:not(.calib) .toast{top:56%}   /* a little below eye level, in the sharp middle of the lens */
 body.drawing .toast{top:200px}
-body.vr.drawing .toast{top:42%}
 .toast.show{opacity:1}
 
 /* ---------- buttons (SK Vision pills) ---------- */
@@ -175,15 +174,13 @@ body.vr #stats{left:12%;top:calc(var(--camT,0px) + 4px)}
 #menuBtn{position:absolute;right:14px;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass);min-height:60px!important;padding:0 26px!important}
 .hudb{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass)!important;min-height:60px!important;width:62px;padding:0!important;font-size:24px!important}
 #shotBtn{left:14px}#sndBtn{left:88px}
-/* VR box: the buttons stand at the sides, just inside the camera picture (--camT, set by main.js): your fingertip
-   can only point where the camera sees it, and a window in front of you leaves a free strip on each side, so they
-   don't cover its buttons (at the bottom of a narrow eye they sat on the windows' control bars; along the top
-   they were above the camera picture, out of the fingertip's reach). The status chip, never pressed, goes above. */
+/* VR box: these are in a dock low in front of you instead (wm.js, dock()), where your fingertip and the middle of the
+   lens can reach them. Nothing you press is stuck to your head. */
 body.vr #chip{left:12%;top:max(4px,calc(var(--camT,0px) - 34px))}
-body.vr #menuBtn,body.vr .hudb{top:calc(var(--camT,0px) + 8px);bottom:auto;width:10.5%;min-width:40px;min-height:44px!important;padding:0!important}
-body.vr #menuBtn{right:1%;font-size:13px!important}
-body.vr .hudb{font-size:19px!important}
-body.vr #shotBtn{left:1%}body.vr #sndBtn{left:1%;top:calc(var(--camT,0px) + 60px)}
+body.vr #menuBtn,body.vr .hudb{display:none}
+.win.dock>.panel{display:flex;flex-direction:row;gap:12px;padding:12px}
+.win.dock button{min-height:88px;font-size:34px;padding:0;flex:1}
+.win.dock button.apps{flex:2;font-size:28px}
 #menu{position:absolute;left:12px;right:12px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 82px));top:max(56px,env(safe-area-inset-top));max-width:520px;margin:auto auto 0;
   max-height:calc(100% - 150px);display:flex;flex-direction:column;background:var(--glass);border:1px solid var(--line);border-radius:26px;padding:16px}
 body.vr #menu{left:9%;right:9%;top:calc(var(--camT,0px) + 4px);bottom:calc(var(--camB,0px) + 4px);max-height:none;background:rgba(18,20,28,.94)}
