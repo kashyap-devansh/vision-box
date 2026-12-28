@@ -311,6 +311,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `privacy` | locations go out rounded to about 1 km; the privacy note is there |
 | `reader` | in a VR box the browser says what it can do, and opens in hand mode |
 | `back` | Back opens the menu, and full screen can be brought back |
+| `hands2` | with both hands in view the cursor stays on the hand you chose |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

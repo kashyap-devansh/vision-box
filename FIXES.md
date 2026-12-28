@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 29 / 44 done
+**Progress:** 30 / 44 done
 
 ---
 
@@ -230,10 +230,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Where: `js/main.js:536-919`
   - Check: Existing tests pass, plus new state-machine tests on recorded hand data.
 
-- [ ] **HND-05: The cursor can jump to your other hand**
+- [x] **HND-05: The cursor can jump to your other hand**
   - Fix: Add a "dominant hand" setting. With two hands, pick by handedness label (accounting for mirroring), falling back to the hand nearest the last wrist position.
   - Where: `js/main.js:258-267`
   - Check: With both hands visible, the cursor stays on the chosen hand.
+  - Done: Settings → **Pointing hand, when both are in view** (Right unless you change it), told by the model's left / right label. A label that is wrong for a moment, or the same on both hands, doesn't move the cursor: it stays with the hand nearest to where its wrist was until the label says otherwise 5 times in a row, and never changes hands during a pinch. `test/hands2.mjs`: all of that, with both hands coming and going. With "Two hands" off (the default) the model only ever reports one hand, so there is nothing to choose from. 📱 Still to do: check that Left and Right are the right way round on your phone; if not, use "Swap left / right hand labels", which this follows.
 
 - [ ] **TRK-04: Windows slowly creep away from the room**
   - Problem: The relative sensor's yaw drifts over minutes and is never corrected.

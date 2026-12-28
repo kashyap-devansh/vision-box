@@ -822,6 +822,7 @@ export function initApps(ctx) {
       ${seg('curAt', 'Fingertip cursor looks as far away as (VR box)', [['window', 'The window'], ['hand', 'Your finger']])}
       ${tog('handLines', 'Show hand lines')}
       ${tog('twoHands', 'Two hands (resize with both; slower tracking)')}
+      ${seg('mainHand', 'Pointing hand, when both are in view', [['L', 'Left'], ['R', 'Right']])}
       ${tog('swapLR', 'Swap left / right hand labels')}
       ${tog('dwellGaze', 'Look + pinch: with no hand, look at a button to click')}
       <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>

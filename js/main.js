@@ -19,7 +19,7 @@ import {Governor} from './governor.js';
    swapLR:   swap the L / R labels on your hands. */
 const MAX_DIS = Math.tan(Math.PI / 180);   // the largest shift between the eyes: 1 degree (twice that for "Exaggerated")
 const DEF = {vr: true, ipd: 0.46, lensY: 0, viewer: 0, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
-  twinWeb: true, glass: false, camLock: false, curAt: 'window', stats: false, res: 720, camId: ''};
+  twinWeb: true, glass: false, camLock: false, curAt: 'window', mainHand: 'R', stats: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
   JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
@@ -330,13 +330,22 @@ const sideOf = lab => !lab ? '' : ((lab === 'Left') !== mirror) !== S.swapLR ? '
    the other one only matters for two-hand resizing. */
 const hand2 = {vis: false, t: 0, pinch: false, gate: new PinchGate(RULE, false), x: 0, y: 0, P: null};
 let lastWrist = null;
+/* Two hands in view: the cursor belongs to the hand you've chosen (Settings → Pointing hand), told by the model's left /
+   right label. The label can be wrong for a moment, and says nothing when both hands get the same one, so the cursor
+   stays with the hand it's on (the one nearest to where its wrist was) until the label has said otherwise SURE times in
+   a row, and never changes hands in the middle of a pinch. */
+const SURE = 5;
+let otherN = 0;
 function onHands(list, t) {
   if (rec.on) { rec.frame(list[0] || null, t); list = []; }   // recording: nothing you do with your hand clicks anything
   let a = list[0] || null, b = list[1] || null;
   if (a && b) {
-    const dist = h => lastWrist ? Math.hypot(h.lms[0].x - lastWrist.x, h.lms[0].y - lastWrist.y) : (h.handed === 'Left' ? 0 : 1);
-    if (dist(b) < dist(a)) [a, b] = [b, a];
-  }
+    const mine = h => sideOf(h.handed) === S.mainHand, apart = sideOf(a.handed) !== sideOf(b.handed) && a.handed && b.handed;
+    const dist = h => Math.hypot(h.lms[0].x - lastWrist.x, h.lms[0].y - lastWrist.y);
+    if (lastWrist ? dist(b) < dist(a) : apart && mine(b)) [a, b] = [b, a];
+    otherN = apart && mine(b) && !hand.pinch ? otherN + 1 : 0;
+    if (otherN >= SURE) { [a, b] = [b, a]; otherN = 0; }
+  } else otherN = 0;
   lastWrist = a ? {x: a.lms[0].x, y: a.lms[0].y} : null;
   onHand2(b, t);
   onHand(a?.lms || null, a?.world || null, t, a?.handed || null);
