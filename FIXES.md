@@ -261,6 +261,7 @@ Items marked 🥽 also need a check in a real VR box.
 - [ ] **OPT-01: No correction for lens distortion or colour fringing**
   - Fix: Prototype a WebGL layer for the camera picture with a distortion mesh (k1, k2) and per-colour scaling, behind a flag. Measure, then decide.
   - Check: 🥽 A grid stays straight across the view.
+  - So far: the trial is in, off unless the page is opened with `?lens` (or `?lens=k1,k2,colour`; without numbers, those of the Cardboard v2 viewer): the camera picture goes through WebGL, bent the other way, with a small size difference per colour, once per camera picture. Hands, windows, pointing and air drawings go through the same bend, so everything stays on its spot. Without WebGL, or if it's taken away, it's the plain picture. `test/bend.mjs`: a grid, put through the lens's formula, is straight within 0.2 px (10 px without). **Left to do:** 🥽 is a door frame or a grid really straight in your box, and which numbers fit it? 📱 Compare the frame rate with and without it (Settings → Record measurements). Then decide: a setting, or out again. Windows only move and shrink to match, they aren't bent themselves (a web page can't be).
 
 - [x] **TRK-05: Unstable yaw when looking straight up or down**
   - Fix: Take yaw from the forward vector and hold the last value when `|f.y| > 0.97`.

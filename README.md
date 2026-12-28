@@ -213,6 +213,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
   Pages from other sites aren't copied by the reflection, so the right eye gets a second copy of just those (`js/twins.js`).
 - **Windows:** `js/wm.js` places each screen on a sphere around your head (three.js objects), with spring animations for every move, resize and fade. `js/flat.js` draws them.
 - **On-screen controls** (chip, menu, pen bar; phone in hand also Apps, 📸, 🔊: in a VR box those are a window, `dock()` in `js/wm.js`) are normal HTML inside the left eye, so the mirror copies them to the right eye and the hand cursor can press them.
+- **Lens correction, a trial** (`js/lens.js`): open the page with `?lens` (or `?lens=k1,k2,colour`, as it is `0.34,0.55,0.006`, the Cardboard v2 lens) and the camera picture is drawn bent the other way, so the lenses straighten it.
 - **Pressing, dragging, scrolling** (`js/input.js`): one state machine (idle, hover, pressed, held, scroll, seek, drag, draw, resize); `js/main.js` tells it where the cursor is and what's under it.
 - **Head tracking:** `RelativeOrientationSensor` (gyroscope), falling back to `deviceorientation` (`js/head.js`).
 - **Fingertip cursor** (`castRay` in `js/main.js`, `TipFilter` in `js/util.js`): the index fingertip, or the thumb tip while
@@ -324,6 +325,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `late` | motion readings that come late still take over |
 | `security` | pages of our own aren't opened inside, messages go to YouTube only, files are let go of |
 | `garbage` | how much memory each frame uses up |
+| `bend` | the trial lens correction (?lens): a grid comes out straight, and everything stays on its spot |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

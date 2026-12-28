@@ -33,7 +33,7 @@ export default async ({ev, sleep, shot}) => {
     window.__last = () => { press('viewer', 'media.rm'); return c.mediaCount(); };
     c.addAudio([new File([b], 's.mp3', {lastModified: 1}), new File([b], 't.mp3', {lastModified: 1})]); c.addAudio([new File([b], 's.mp3', {lastModified: 1})]); const songs = c.trackCount(); __vb.apps.openApp('music'); await wait(200); press('music', 'music.clear');
     return {n, left, gone, kept, first: off[0] === u, songs, after: c.trackCount(), off: off.length}; })()`);
-  await shot('security-viewer.png');
+  if (process.env.OUT) await shot(process.env.OUT + 'security-viewer.png');
   ok(`SEC-03 the same file twice is one (${r.n} photos, ${r.songs} songs)`, r.n === 2 && r.songs === 2);
   ok('SEC-03 a photo removed: let go of, the next one is shown', r.left === 1 && r.gone && r.kept && r.first);
   ok('SEC-03 music cleared: let go of', r.after === 0 && r.off === 3);

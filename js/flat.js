@@ -89,8 +89,10 @@ export class FlatRenderer {
     const k = f / D;
     a.sx = this.W / 2 + f * cx / -cz + (u.dx || 0);
     a.sy = this.H / 2 - f * cy / -cz;
+    let sq = 1;   // ?lens: where the bent camera picture has this spot, and how much smaller things are there
+    if (this.lens?.on) { sq = this.lens.shrink(a.sx - (u.dx || 0), a.sy); a.sx = this.W / 2 + (a.sx - (u.dx || 0) - this.W / 2) * sq + (u.dx || 0); a.sy = this.H / 2 + (a.sy - this.H / 2) * sq; }
     // One window pixel to the right / down, in screen pixels (window +y is up in the room, down in CSS).
-    a.a = e[0] * k; a.b = -e[1] * k; a.c = -e[4] * k; a.d = e[5] * k;
+    a.a = e[0] * k * sq; a.b = -e[1] * k * sq; a.c = -e[4] * k * sq; a.d = e[5] * k * sq;
     a.on = true;
     // The size the window is drawn at: its size seen straight on. (Off to the side it looks narrower; the matrix does
     // that. If this followed it too, every window would be re-drawn as you turn your head.)

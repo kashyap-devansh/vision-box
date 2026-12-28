@@ -34,14 +34,16 @@ body.vr.running{background:#000}
 #eye2{position:absolute;top:0;overflow:hidden;pointer-events:none}
 #cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;transition:filter .7s var(--ease);opacity:.999}
 /* Cinema mode dims the room, but you can always make it out; with a hand up it's shown as it is. */
-body.cinema #cam{filter:brightness(.38) saturate(.7)}
-body.cinema.handup #cam{filter:none;transition-duration:.2s}
+#lens{position:absolute;left:0;top:0;width:100%;height:100%;transition:filter .7s var(--ease)}   /* ?lens: the bent picture, over the plain one */
+body.cinema #cam,body.cinema #lens{filter:brightness(.38) saturate(.7)}
+body.cinema.handup #cam,body.cinema.handup #lens{filter:none;transition-duration:.2s}
 /* VR box: the camera picture fades into the black around it instead of ending in a hard line. Painted over the picture
    (a mask on it would cost the phone an extra drawing step for every camera frame). The box is the picture's own. */
 body.vr #eye:not(.nocam)::after{content:"";position:absolute;pointer-events:none;left:var(--camX,0);top:var(--camY,0);width:var(--camW,100%);height:var(--camH,100%);
   background:linear-gradient(#000,transparent 6%,transparent 94%,#000),linear-gradient(90deg,#000,transparent 6%,transparent 94%,#000);outline:2px solid #000}
 #eye.nocam{background:radial-gradient(120% 80% at 50% 0%,#12324a 0%,#05070c 60%)}
-#eye.nocam #cam{display:none}
+#eye.nocam #cam,#eye.nocam #lens{display:none}
+body.vr #eye:has(#lens:not([hidden]))::after{display:none}   /* (it fades its own edges) */
 #space>div{position:absolute;inset:0}
 #twins{position:fixed;top:var(--lensY,0px);overflow:hidden;pointer-events:none}
 #twins *{pointer-events:none!important}

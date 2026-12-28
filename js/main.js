@@ -12,6 +12,7 @@ import {Recorder} from './record.js';
 import {Governor} from './governor.js';
 import {Light} from './light.js';
 import {Input} from './input.js';
+import {Lens} from './lens.js';
 import * as sound from './sound.js';
 
 /* aim:      'ray'  = a line comes out of your hand and a dot shows where it points. Pinch to click.
@@ -155,8 +156,13 @@ function updateFov() {
   for (const [k, v] of [['X', vOX], ['Y', vOY], ['W', VW * vScale], ['H', VH * vScale]]) eye.style.setProperty('--cam' + k, v.toFixed(1) + 'px');   // (its edges fade out: css)
   document.body.style.setProperty('--camT', Math.max(0, Math.round(vOY)) + 'px');
   document.body.style.setProperty('--camB', Math.max(0, Math.round(EH - vOY - VH * vScale)) + 'px');
+  lens?.set({W: EW, H: EH, x: vOX, y: vOY, w: VW * vScale, h: VH * vScale, f: focal(), mirror, vr: S.vr, dpr: Math.min(devicePixelRatio || 1, 1.5)});
   uiDepth();
 }
+/* ?lens: a trial of undoing the bend of the box's lenses (js/lens.js) */
+const lens = params.has('lens') ? new Lens($('#lens'), video, params.get('lens')) : null;
+renderer.lens = twins.renderer.lens = lens;
+const onEye = p => { const q = {x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}; return lens ? lens.bend(q) : q; };   // a point of the camera picture (0 to 1), in the eye
 addEventListener('resize', () => setTimeout(layout, 50));
 
 /* ---------- camera ---------- */
@@ -259,6 +265,7 @@ const cam = {t: 0, age: 0};
 function camFrame(now, meta) {
   video.requestVideoFrameCallback(camFrame);
   const c = meta.captureTime, n = performance.now();
+  lens?.draw();
   cam.t = c > 0 && c <= n + 1 && n - c < 1000 ? c : n;
   cam.age = cam.age * 0.9 + (n - cam.t) * 0.1;
 }
@@ -305,7 +312,7 @@ function onHand(lms, world, t, handed) {
     return;
   }
   if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
-  const P = lms.map(p => ({x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}));
+  const P = lms.map(onEye);
   if (!P.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return;   // a bad frame must not poison the filters
   // Pinch and fist: js/pinch.js
   const turned = hand.gate.step(P, world, t), fist = hand.gate.fist;
@@ -358,7 +365,7 @@ function onHand2(h, t) {
   hand2.lab = h.handed;
   let {lms, world} = h;
   if (mirror) { lms = lms.map(p => ({...p, x: 1 - p.x})); if (world) world = world.map(p => ({...p, x: -p.x})); }
-  const F = lms.map(p => ({x: p.x * VW * vScale + vOX, y: p.y * VH * vScale + vOY}));
+  const F = lms.map(onEye);
   if (!F.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))) return;
   hand2.P = F;
   const P = [F[0], F[4], F[8], F[9]];
@@ -456,7 +463,10 @@ const strokes = [];
 const pen = {c: ACC, line: false};
 let stroke = null;
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3();
-function rayDir(x, y) { return new THREE.Vector3(x / EW * 2 - 1, 1 - y / EH * 2, 0.5).unproject(camera).normalize(); }
+function rayDir(x, y) {
+  if (lens) ({x, y} = lens.straight({x, y}));
+  return new THREE.Vector3(x / EW * 2 - 1, 1 - y / EH * 2, 0.5).unproject(camera).normalize();
+}
 function onWin(w, x, y) {   // the screen point (x, y) on the window, in its own pixels
   const l = screenToLocal(w.obj, x, y);
   return l ? new THREE.Vector3(l[0], l[1], 0) : null;
@@ -471,6 +481,7 @@ function strokeScr(s, v, out = [0, 0]) {
   tv.copy(v).project(camera);
   if (tv.z > 1) return null;
   out[0] = (tv.x + 1) / 2 * EW; out[1] = (1 - tv.y) / 2 * EH;
+  if (lens) { const k = lens.shrink(out[0], out[1]); out[0] = EW / 2 + (out[0] - EW / 2) * k; out[1] = EH / 2 + (out[1] - EH / 2) * k; }
   return out;
 }
 function startStroke() {
@@ -603,8 +614,9 @@ acts.snap = () => {
   const x = cv.getContext('2d'); x.scale(DPR, DPR);
   x.fillStyle = '#05070c'; x.fillRect(0, 0, EW, EH);
   if (video.videoWidth && !eye.classList.contains('nocam')) {
-    x.save(); if (mirror) { x.translate(2 * vOX + VW * vScale, 0); x.scale(-1, 1); }
-    x.drawImage(video, vOX, vOY, VW * vScale, VH * vScale); x.restore();
+    if (lens?.on) { lens.draw(); x.drawImage(lens.cv, 0, 0, EW, EH); }
+    else { x.save(); if (mirror) { x.translate(2 * vOX + VW * vScale, 0); x.scale(-1, 1); }
+    x.drawImage(video, vOX, vOY, VW * vScale, VH * vScale); x.restore(); }
   }
   // Pages from other sites can't be copied into a picture, so each screen is drawn as a glass card with its name.
   const wins = [...wm.wins.values()].filter(w => w.obj.visible).sort((a, b) => (+a.el.style.zIndex || 0) - (+b.el.style.zIndex || 0));
@@ -673,6 +685,7 @@ const hit = {x: -1, y: -1, t: 0};
 
 let rayYaw = 0;
 function ray(x, y) {
+  if (lens) ({x, y} = lens.straight({x, y}));
   v3.set(x / EW * 2 - 1, -(y / EH * 2 - 1), 0.5).unproject(camera).normalize();
   return {yaw: rayYaw = yawOf(v3.x, v3.y, v3.z, rayYaw), pitch: Math.asin(clamp(v3.y, -1, 1))};
 }
@@ -1101,7 +1114,8 @@ function drawMarks() {
     const see = on && mv.z < -0.1;
     m.classList.toggle('on', see);
     // the same place in both eyes, like the camera picture (far away)
-    if (see) m.style.transform = `translate(${(EW / 2 + focal() * mv.x / -mv.z + (i > 1 ? UI_DIS : 0)).toFixed(1)}px,${(EH / 2 - focal() * mv.y / -mv.z).toFixed(1)}px)`;
+    const x = focal() * mv.x / -mv.z, y = -focal() * mv.y / -mv.z, k = see && lens ? lens.shrink(EW / 2 + x, EH / 2 + y) : 1;
+    if (see) m.style.transform = `translate(${(EW / 2 + x * k + (i > 1 ? UI_DIS : 0)).toFixed(1)}px,${(EH / 2 + y * k).toFixed(1)}px)`;
   });
 }
 const cq = new THREE.Quaternion();
@@ -1343,7 +1357,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {gov, tele, rec, acts, get cam() { return {stream: camStream, lost: camLost, t: cam.t}; }, get wake() { return wakeLock; },input, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {lens, onEye, ray, gov, tele, rec, acts, get cam() { return {stream: camStream, lost: camLost, t: cam.t}; }, get wake() { return wakeLock; },input, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, eyeY, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }
