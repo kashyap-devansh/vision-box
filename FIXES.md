@@ -286,3 +286,4 @@ Items marked 🥽 also need a check in a real VR box.
 
 - [ ] **Explore: Bluetooth remote / gamepad input and a WebXR `immersive-ar` 6DoF mode**
   - Check: A short write-up of what works on which phones.
+  - So far: the write-up is `docs/remotes-and-webxr.md`, from documentation and others' reports. In short: a remote in gamepad mode is worth supporting (`js/input.js` can take its presses); WebXR isn't: not on iPhone at all, and on Android it's one picture for holding in the hand, without web pages in it. **Left to do:** 📱 open `test/remote.html` on a phone, press every button of a remote in each of its modes, and add what arrives to the write-up.

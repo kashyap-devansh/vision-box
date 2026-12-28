@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Remote test</title>
+<style>body{font:16px/1.5 system-ui;margin:16px;background:#111;color:#eee}pre{white-space:pre-wrap}</style>
+<h1>Remote test</h1><p>Pair the remote, then press every button and move the stick. What this page gets is listed below, newest first. Nothing is sent anywhere.</p><pre id="o"></pre>
+<script>
+const lines = [], say = t => { lines.unshift(t); lines.length = Math.min(lines.length, 60); o.textContent = lines.join('\n'); };
+for (const n of ['keydown', 'keyup']) addEventListener(n, e => { say(`${n}  key "${e.key}"  code "${e.code}"  number ${e.keyCode}`); if (e.key !== 'F5') e.preventDefault(); });
+for (const n of ['pointerdown', 'wheel']) addEventListener(n, e => say(`${n}  ${e.pointerType || ''} button ${e.button}`));
+let moved = 0; addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && e.timeStamp - moved > 500) { moved = e.timeStamp; say(`mouse moves  ${e.movementX}, ${e.movementY}`); } });
+addEventListener('gamepadconnected', e => say(`gamepad found: ${e.gamepad.id}, ${e.gamepad.buttons.length} buttons, ${e.gamepad.axes.length} axes`));
+const was = {};
+(function look() {
+  for (const g of navigator.getGamepads?.() || []) if (g) {
+    g.buttons.forEach((b, i) => { const k = `${g.index}b${i}`; if (!!was[k] !== b.pressed) { was[k] = b.pressed; say(`gamepad button ${i} ${b.pressed ? 'down' : 'up'}`); } });
+    g.axes.forEach((a, i) => { const k = `${g.index}a${i}`, v = Math.round(a * 2) / 2; if ((was[k] || 0) !== v) { was[k] = v; say(`gamepad axis ${i}: ${v}`); } });
+  }
+  requestAnimationFrame(look);
+})();
+</script></html>
