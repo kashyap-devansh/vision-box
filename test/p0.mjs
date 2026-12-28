@@ -2,14 +2,10 @@
    Prints PASS / FAIL per check and exits non-zero if any fails.
    VR box:  node test/cdp.mjs "http://127.0.0.1:8000/?test" 915 412 test/p0.mjs
    Needs hand tracking to load (no &nohands): the worker check kills the hand worker and waits for it to come back. */
-let failed = 0;
-const ok = (name, v) => { console.log((v ? 'PASS ' : 'FAIL ') + name); if (!v) { failed++; process.exitCode = 1; } };
+import {ok, boot} from './check.mjs';
 
 export default async ({ev, sleep}) => {
-  for (let i = 0; i < 50 && !(await ev('location.protocol').catch(() => '')).startsWith('http'); i++) await sleep(200);
-  await sleep(500);
-  await ev(`localStorage.clear(); localStorage.setItem('vb.settings5', JSON.stringify({vr: true})); location.reload(); 1`);
-  await sleep(7000);
+  await boot(ev, {vr: true});
 
   /* INT-01: in a VR box every on-screen button is inside the camera picture (the only place a fingertip can be). */
   const outside = () => ev(`(() => {
@@ -119,6 +115,4 @@ export default async ({ev, sleep}) => {
   ok('ARCH-01 30 failed frames in a row start a restart', await ev(`__st.some(s => s[0] === 'restarting')`));
   for (let i = 0; i < 80 && !(await ev(`__vb.hands.ready`)); i++) await sleep(250);
   ok('ARCH-01 ...and it comes back (' + await ev(`__vb.hands.mode + ', ' + (__vb.hands.status || 'ok')`) + ')', await ev(`__vb.hands.ready && __vb.hands.status === ''`));
-
-  if (failed) console.log(failed + ' check(s) failed');
 };

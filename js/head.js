@@ -22,6 +22,7 @@ export class Head {
     this.hist = [];      // recent samples {t, q}, oldest first
     this.rate = 0;       // how fast the head turns (rad/s, over ~100 ms)
     this.moving = false;
+    this.n = 0;          // motion-sensor readings so far
   }
 
   /* Call after every new orientation (t: the sample's time, performance.now() clock). */
@@ -54,6 +55,7 @@ export class Head {
             const [x, y, z, w] = s.quaternion;
             this._t.set(x, y, z, w);
             this.q.multiplyQuaternions(FIX, this._t);
+            this.n++;
             this.sample(s.timestamp ?? performance.now());
             if (this.src !== 'sensor') { this.src = 'sensor'; clearTimeout(to); res(); }
           });
@@ -81,6 +83,7 @@ export class Head {
         const o = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
         this._e.set(e.beta * d, e.alpha * d, -e.gamma * d, 'YXZ');
         this.q.setFromEuler(this._e).multiply(Q1).multiply(this._q0.setFromAxisAngle(ZEE, -o));
+        this.n++;
         this.sample(performance.now());
         if (this.src !== 'orientation') { this.src = 'orientation'; clearTimeout(to); res(); }
       });

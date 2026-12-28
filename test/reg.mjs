@@ -1,16 +1,14 @@
 /* Regression: the window controls with a fake hand. Run at 1280x720 (hand-held) or with VR=1 (two eyes). */
 import {at} from './hand.mjs';
-const OUT = process.env.OUT || '/tmp/';
+import {ok, boot, fakeHand} from './check.mjs';
+const OUT = process.env.OUT;
 export default async ({ev, shot, sleep}) => {
-  for (let i = 0; i < 50 && !(await ev('location.protocol').catch(() => '')).startsWith('http'); i++) await sleep(200);
-  await sleep(500);
-  await ev(`localStorage.clear(); localStorage.setItem('vb.settings5', JSON.stringify({vr: ${process.env.VR ? 'true' : 'false'}})); location.reload(); 1`);
-  await sleep(7000);
-  await ev(`__vb.hands.onResult = () => {}; __vb.setMirror(false); window.Y = () => __vb.wm.get('yt'); 1`);
+  await boot(ev, {vr: !!process.env.VR});
+  await fakeHand(ev);
+  await ev(`window.Y = () => __vb.wm.get('yt'); 1`);
   const S = 78;
   const R = sel => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return null; const r = b.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.left, t: r.top, w: r.width, h: r.height}; })()`);
   const feed = async (n, fn) => { for (let i = 0; i < n; i++) { await ev(fn(i)); await sleep(33); } };
-  const ok = (name, v) => console.log((v ? 'PASS ' : 'FAIL ') + name);
   const away = () => feed(10, () => at(60, 360, 'point', S));
 
   // 1. point and hold on + : closer
@@ -46,7 +44,7 @@ export default async ({ev, shot, sleep}) => {
   await feed(40, () => at(b.x, b.y, 'point', S));
   ok('pin -> following you', await ev(`!!Y().sticky && document.querySelector('.win .follow').classList.contains('sel')`));
   await away();
-  await shot(OUT + 'reg_' + (process.env.VR ? 'vr' : 'hh') + '.png');
+  if (OUT) await shot(OUT + 'reg_' + (process.env.VR ? 'vr' : 'hh') + '.png');
   // 5. open palm -> apps grid, fist closes it
   await feed(30, () => at(640, 420, 'open', S));
   ok('open palm opens the apps grid', await ev(`!!__vb.wm.get('home')`));

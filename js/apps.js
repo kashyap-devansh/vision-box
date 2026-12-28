@@ -794,6 +794,9 @@ export function initApps(ctx) {
       ${tog('swapLR', 'Swap left / right hand labels')}
       ${tog('dwellGaze', 'Look + pinch: with no hand, look at a button to click')}
       <div class="srow"><span>Status</span><span class="hstat sub">${esc(ctx.handStatus())}</span></div>
+      <h3>Measurements</h3>
+      ${tog('stats', 'Measure how smoothly it runs (kept on this phone)')}
+      <div class="srow"><span>Last measurements</span><button data-act="stats.save">Save as a file</button></div>
       <h3>Windows</h3>
       <div class="row"><button data-act="recenter">Bring all here</button><button data-act="layout.reset">Reset layout</button><button data-act="set.reset">Close all</button><button data-act="exit">Exit</button></div>
       <div class="row"><button data-act="app" data-app="tour">Tutorial</button></div>

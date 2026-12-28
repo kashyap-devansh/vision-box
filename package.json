@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Phone mixed reality for cheap VR boxes",
   "scripts": {
+    "test": "node test/run.mjs",
     "vendor": "node scripts/vendor.mjs",
     "serve": "python3 -m http.server 8765"
   },

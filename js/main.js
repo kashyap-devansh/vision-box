@@ -6,6 +6,7 @@ import {Hands} from './hands.js';
 import {WM} from './wm.js';
 import {initApps} from './apps.js';
 import {Twins} from './twins.js';
+import {Telemetry, rowText} from './telemetry.js';
 
 /* aim:      'ray'  = a line comes out of your hand and a dot shows where it points. Pinch to click.
              'look' = the dot in the middle of your view points (turn your head). Pinch anywhere to click.
@@ -15,10 +16,14 @@ import {Twins} from './twins.js';
    swapLR:   swap the L / R labels on your hands. */
 const UI_M = 1.1;   // how far away the on-screen controls look in a VR box (metres)
 const DEF = {vr: true, ipd: 0.46, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
-  twinWeb: true, glass: false, res: 720, camId: ''};
+  twinWeb: true, glass: false, stats: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
   JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
+/* The right eye is a CSS reflection of the left one. A browser without it (Firefox) would show a blank right eye,
+   so there VisionBox runs in hand only. (Not saved: the settings stay as you chose them until you change one.) */
+const canVR = CSS.supports('-webkit-box-reflect', 'right 0px'), NO_VR = 'VR box mode needs Chrome or Safari';
+if (!canVR) S.vr = false;
 const saveS = () => store.set('settings5', S);
 const params = new URLSearchParams(location.search);
 if (params.has('nohands')) S.hands = false; // for testing only, not saved
@@ -51,6 +56,7 @@ let DPR = 1;   // the hand / cursor / drawing layer's pixel density
 let EW = 1, EH = 1, eyeX = 0, EYE_T = 0, UI_DIS = 0;
 function layout() {
   const W = innerWidth, H = innerHeight;
+  if (S.vr && !canVR) { S.vr = false; saveS(); toast(NO_VR, 4000, 1); }   // picked in the settings or the menu
   document.body.classList.toggle('vr', S.vr);
   document.body.classList.toggle('handheld', !S.vr);
   document.body.classList.toggle('glass', S.glass);
@@ -135,15 +141,66 @@ function updateFov() {
 addEventListener('resize', () => setTimeout(layout, 50));
 
 /* ---------- camera ---------- */
+const running = () => document.body.classList.contains('running');
 let camStream = null, mirror = false;
+let camN = 0;          // counts starts and stops: a camera that arrives after a newer one, or after Exit, is let go
+let camLost = false;   // the picture stopped by itself (another app took the camera, …)
+let camTry = 0, muteT = 0;
+function stopCam() {
+  camN++;
+  clearTimeout(muteT);
+  camStream?.getTracks().forEach(t => t.stop());
+  camStream = null; video.srcObject = null; camLost = false;
+}
+/* The camera stopped sending pictures: say so, instead of leaving the last one frozen on the screen. */
+function lostCam() {
+  if (camLost || !running()) return;
+  camLost = true;
+  eye.classList.add('nocam');
+  hand.vis = false; hand.P = null; hand2.vis = false; hand2.P = null;
+  toast('The camera stopped. Tap the screen to start it again', 6000, 1);
+}
+/* 'ended': the phone took the camera away for good. 'mute': no pictures for now, which also happens for a moment by
+   itself, so it only counts if it lasts. */
+function watchCam(tr) {
+  const mine = () => camStream?.getVideoTracks()[0] === tr;
+  tr.addEventListener('ended', () => { if (mine()) lostCam(); });
+  tr.addEventListener('mute', () => { clearTimeout(muteT); muteT = setTimeout(() => { if (mine() && tr.muted) lostCam(); }, 1500); });
+  tr.addEventListener('unmute', () => {
+    if (!mine()) return;
+    clearTimeout(muteT);
+    if (camLost && tr.readyState === 'live') { camLost = false; eye.classList.remove('nocam'); video.play().catch(() => {}); toast('The camera is back', 1500, 1); }
+  });
+}
+async function retryCam() {
+  camTry = performance.now();
+  if (await startCam()) toast('The camera is back', 1500, 1);
+}
+/* Back from another app: if the picture doesn't start moving again by itself, start the camera again. */
+function checkCam() {
+  const n = camN, t = video.currentTime;
+  setTimeout(() => {
+    if (n !== camN || !running() || !camStream || document.visibilityState !== 'visible') return;
+    const tr = camStream.getVideoTracks()[0];
+    if (camLost || !tr || tr.readyState === 'ended' || tr.muted || video.currentTime === t) retryCam();
+  }, 1200);
+}
+/* Says whether the camera is running. */
 async function startCam() {
+  const n = ++camN;
+  clearTimeout(muteT);
   camStream?.getTracks().forEach(t => t.stop());
   const hi = S.res === 1080;
   const v = {width: {ideal: hi ? 1920 : 1280}, height: {ideal: hi ? 1080 : 720}, frameRate: {ideal: 30, max: 30}};
+  const ask = video => navigator.mediaDevices.getUserMedia({audio: false, video});
   try {
-    try { camStream = await navigator.mediaDevices.getUserMedia({audio: false, video: S.camId ? {...v, deviceId: {exact: S.camId}} : {...v, facingMode: {ideal: 'environment'}}}); }
-    catch (e) { if (!S.camId) throw e; S.camId = ''; saveS(); camStream = await navigator.mediaDevices.getUserMedia({audio: false, video: {...v, facingMode: {ideal: 'environment'}}}); }
+    let st0;
+    try { st0 = await ask(S.camId ? {...v, deviceId: {exact: S.camId}} : {...v, facingMode: {ideal: 'environment'}}); }
+    catch (e) { if (!S.camId || n !== camN) throw e; S.camId = ''; saveS(); st0 = await ask({...v, facingMode: {ideal: 'environment'}}); }
+    if (n !== camN) { st0.getTracks().forEach(t => t.stop()); return false; }
+    camStream = st0;
     // Sharper, steadier picture where the phone supports it; widest zoom the lens allows.
+    watchCam(camStream.getVideoTracks()[0]);
     const tr = camStream.getVideoTracks()[0], caps = tr.getCapabilities?.() || {};
     const adv = {};
     if (caps.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
@@ -157,12 +214,18 @@ async function startCam() {
     mirror = st.facingMode === 'user' || (!st.facingMode && !/Android|iPhone|iPad/i.test(navigator.userAgent));
     document.body.classList.toggle('mirror', mirror);
     video.srcObject = camStream;
+    camLost = false;
     await video.play().catch(() => {});
+    if (n !== camN || camLost) return false;
     eye.classList.remove('nocam');
+    return true;
   } catch (e) {
+    if (n !== camN) return false;
     console.warn(e);
     eye.classList.add('nocam');
-    toast('Camera blocked. Allow camera access to see the room');
+    if (camLost) toast('The camera is still busy. Close the other app that uses it, then tap the screen', 5000, 1);
+    else toast('Camera blocked. Allow camera access to see the room');
+    return false;
   }
 }
 video.addEventListener('loadedmetadata', updateFov);
@@ -470,10 +533,10 @@ function palmRing(dt, now, handOn) {
 /* ---------- status chip (top left) ---------- */
 const chipT = $('#chipT'), dotEl = $('#dot');
 setInterval(() => {
-  if (!document.body.classList.contains('running')) return;
+  if (!running()) return;
   const seen = hand.vis && performance.now() - hand.t < 500;
   const sides = [seen && sideOf(hand.lab), hand2.vis && hand2.P && sideOf(hand2.lab)].filter(Boolean).sort().join('+');
-  const hs = !S.hands ? 'Hands off' : handsError || hands.status === 'error' ? 'Hands: error' : hands.status === 'restarting' ? 'Hands: restarting…'
+  const hs = camLost ? 'Camera stopped' : !S.hands ? 'Hands off' : handsError || hands.status === 'error' ? 'Hands: error' : hands.status === 'restarting' ? 'Hands: restarting…'
     : !hands.ready ? 'Loading hands…'
     : (seen ? 'Hands: ' + (sides || '1') : 'Show your hand') + ` ${Math.round(hands.fps)}/s`;
   // screen frames per second, then how many hand readings per second the camera and model deliver
@@ -525,7 +588,8 @@ acts['shot.share'] = Object.assign(async () => {
 
 let handsLoading = false, handsError = '', welcome = '';
 async function enableHands() {
-  hands.on = S.hands;
+  hands.setOn(S.hands && running());
+  if (!running()) return;   // after Exit; start() calls this again
   if (!S.hands) { hand.vis = false; hand.P = null; return; }
   if (hands.ready || handsLoading) return;
   handsLoading = true; handsError = '';
@@ -936,6 +1000,7 @@ function localPt(e) { return {x: e.clientX - eyeX, y: e.clientY}; }
 addEventListener('pointerdown', e => {
   if (!document.body.classList.contains('running') || e.button === 2) return;
   e.preventDefault();
+  if (camLost && performance.now() - camTry > 3000) { retryCam(); return; }   // this tap only brings the camera back
   const direct = !S.vr || e.pointerType === 'mouse';
   if (direct) { touchPtr = {...localPt(e), down: true, t: performance.now()}; ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; const {el, win} = hitTest(); setHover(el, win); }
   press();
@@ -961,7 +1026,31 @@ acts.exit = () => {
   $('#start').hidden = false;
   startUI();
   document.exitFullscreen?.().catch(() => {});
+  // Nothing keeps running behind the start screen: camera, hand tracking, screen kept awake. start() turns them on again.
+  stopCam();
+  hands.setOn(false); hand.vis = false; hand.P = null; hand2.vis = false; hand2.P = null;
+  wakeLock?.release().catch(() => {}); wakeLock = null;
+  tele.setOn(false);
 };
+/* ---------- measurements (js/telemetry.js) ---------- */
+const statsEl = $('#stats');
+const tele = new Telemetry(() => ({hands: {fps: hands.fps, ms: hands.ms, lat: hands.lat || 0, on: hands.on}, readings: head.n}),
+  r => { statsEl.textContent = rowText(r); });
+function applyStats() {
+  tele.setOn(S.stats && running());
+  statsEl.hidden = !S.stats;
+  if (S.stats) statsEl.textContent = 'Measuring… (every 10 s)';
+}
+function saveStats() {
+  if (!tele.log?.rows.length) { toast('Nothing measured yet. Turn on Measurements and wait 10 seconds'); return; }
+  const {vr, world, res, glass, twinWeb, hands, twoHands, depth} = S;
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([tele.json({vr, world, res, glass, twinWeb, hands, twoHands, depth})], {type: 'application/json'}));
+  a.href = u; a.download = `visionbox-${new Date(tele.log.started).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  toast('Measurements saved to your downloads', 2500);
+}
+acts['stats.save'] = () => saveStats();
 ctx.handStatus = () => !S.hands ? 'Off' : handsError || hands.error ? 'Error: ' + (handsError || hands.error) : hands.status === 'restarting' ? 'Restarting…'
   : !hands.ready ? (handsLoading ? 'Loading…' : 'Not loaded')
   : `${hand.vis ? 'Hand seen' : 'No hand'} · ${Math.round(hands.fps)} fps · ${hands.delegate}${hands.mode === 'worker' ? ', background' : ''}`;
@@ -971,6 +1060,7 @@ function apply(k) {
   if (k === 'twinWeb') { twins.noWeb = S.twinWeb === false; twins.syncAll([...wm.wins.values()]); }
   if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
+  if (k === 'stats') applyStats();
   if (k === 'twoHands') hands.setNumHands(S.twoHands ? 2 : 1);
   if (k === 'res') startCam();
   if (k === 'glass') perf.n = 0;
@@ -998,7 +1088,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (dt > 0) drawFps = drawFps * 0.95 + Math.min(120, 1 / Math.max(dt, 1 / 240)) * 0.05;
-  if (document.visibilityState === 'visible') watchPerf(dt);
+  if (document.visibilityState === 'visible') { watchPerf(dt); tele.frame(now); }
   head.update(dt);
   // Turning your head: the view is exactly the sensor's, no smoothing (smoothing here is lag you feel).
   // Holding still: the sensor's tiny jitter (under ~0.1°) is ignored, so a still phone gives a perfectly still
@@ -1019,8 +1109,17 @@ setInterval(() => twins.syncAll([...wm.wins.values()]), 1000);   // changes are 
 
 /* ---------- start ---------- */
 let wakeLock = null;
-async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) keepAwake(); });
+async function keepAwake() {
+  if (wakeLock && !wakeLock.released) return;
+  try {
+    const l = await navigator.wakeLock?.request('screen');
+    if (!running() || (wakeLock && !wakeLock.released)) l?.release().catch(() => {}); else wakeLock = l || null;
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  tele.reset();
+  if (document.visibilityState === 'visible' && running()) { keepAwake(); checkCam(); }
+});
 
 async function start(userTap, tour, motionPerm) {
   $('#start').hidden = true;
@@ -1032,7 +1131,13 @@ async function start(userTap, tour, motionPerm) {
   }
   keepAwake();
   layout();
-  if (started) { if (tour) apps.openTour(); return; }
+  applyStats();
+  if (started) {   // back after Exit
+    await startCam();
+    enableHands();
+    if (tour && running()) apps.openTour();
+    return;
+  }
   started = true;
   await startCam();
   layout();
@@ -1056,6 +1161,8 @@ const mVr = $('#mVr'), mHand = $('#mHand'), ipd = $('#ipd'), aRay = $('#aRay'), 
 function startUI() {
   mVr.classList.toggle('sel', S.vr); mHand.classList.toggle('sel', !S.vr);
   aRay.classList.toggle('sel', S.aim === 'ray'); aLook.classList.toggle('sel', S.aim === 'look');
+  mVr.disabled = !canVR; if (!canVR) $('small', mVr).textContent = 'Needs Chrome or Safari';
+  $('#saveStats').hidden = !tele.log?.rows.length;
   $('#vrOnly').hidden = !S.vr; ipd.value = S.ipd;
   $('#ipdVal').textContent = Math.round(S.ipd * 100) + '%';
   const n = ctx.mediaCount(), m = ctx.trackCount();
@@ -1066,6 +1173,7 @@ mHand.onclick = () => { S.vr = false; saveS(); startUI(); };
 aRay.onclick = () => { S.aim = 'ray'; saveS(); startUI(); };
 aLook.onclick = () => { S.aim = 'look'; saveS(); startUI(); };
 ipd.oninput = () => { S.ipd = +ipd.value; saveS(); startUI(); };
+$('#saveStats').onclick = saveStats;
 $('#addMedia').onclick = () => $('#pickMedia').click();
 $('#addMusic').onclick = () => $('#pickAudio').click();
 $('#pickMedia').onchange = e => { ctx.addMedia(e.target.files); e.target.value = ''; startUI(); };
@@ -1084,7 +1192,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {tele, acts, get cam() { return {stream: camStream, lost: camLost}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

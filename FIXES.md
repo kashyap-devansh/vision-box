@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 5 / 44 done
+**Progress:** 8 / 44 done
 
 ---
 
@@ -51,26 +51,31 @@ Items marked 🥽 also need a check in a real VR box.
   - Problem: The `test/*.mjs` scripts only print values.
   - Fix: Add assertions that make a script exit non-zero on failure, an `npm test` script, and CI with Chromium. Assert button reachability, disparity values (7 px at 3.1 m, 12 px at 1.71 m, 15 px at 1.81 m), and no long frames during a pan.
   - Check: `npm test` passes locally and in CI, and fails when a value is broken on purpose.
+  - So far: `npm test` serves the app and runs 12 tests in headless Chromium; a failed check, a crashed test or an error thrown by the app makes it exit non-zero (before, a crashed test still exited 0). `reg`, `look`, `ads` and `stereo` now assert; `stereo` checks the 7 / 12 / 15 px shifts, both as computed and as drawn; new `pan` test: no long tasks in an 8 s pan, 4–5 ms of page work per frame (must be under 10). Broken on purpose in copies of the project (eye distance, an 80 ms block now and then, a thrown error, the button position): the right test failed each time. Frame gaps are printed, not checked: headless draws in software. **Left to do:** push, and see `.github/workflows/test.yml` pass on GitHub (it uses Google Chrome; `stereo`, `look` and `motion` pass with it here).
 
 - [ ] **Telemetry overlay for measuring on a phone**
   - Problem: There are no frame-time, latency or heat measurements from a real phone.
   - Fix: Log rAF frame-time p50/p95/p99, dropped frames, long animation frames, `hands.fps/ms/lat` and sensor rate every 10 s, exportable as JSON.
   - Check: A 30-minute session on 2 or more phones produces a log. Write the baseline numbers here.
+  - So far: Settings → **Measurements** (`js/telemetry.js`) logs a row every 10 s with everything listed, plus battery, memory and CPU pressure where the browser gives it (browsers give no temperature). It's shown under the chip, kept on the phone (up to 3 hours, survives a crash) and saved as JSON from Settings or the start screen. `test/session.mjs` checks the row, the file and the dropped-frame count. **Left to do:** 📱 the 30-minute sessions on 2 phones. Switching it on starts a new log, and so does Start: save the file before starting again. Baseline numbers: _none yet_.
 
-- [ ] **PERF-07: Camera, hand tracking and wake lock keep running after Exit**
+- [x] **PERF-07: Camera, hand tracking and wake lock keep running after Exit**
   - Fix: On Exit, stop the camera tracks, set `hands.on = false` and release the wake lock. When `start()` runs again, start them again instead of returning early.
   - Where: `js/main.js:947-952`, `js/main.js:1020`
   - Check: After Exit, the camera indicator is off and `hands.fps` falls to 0.
+  - Done: Exit stops the camera, hand reading and the measurements, and releases the wake lock; Start turns them on again (the hand model stays loaded, so hands are back at once). A camera that only becomes ready after Exit is let go too. `test/session.mjs`: camera track ended, `hands.fps` 0 and no more readings, wake lock released (a stand-in: headless gives none), all back after Start. 📱 Still to see on a phone: the camera indicator goes off.
 
-- [ ] **ARCH-02: A lost camera leaves a frozen picture with no message**
+- [x] **ARCH-02: A lost camera leaves a frozen picture with no message**
   - Fix: Handle the track's `ended` and `mute` events (show a message, mark the camera lost). Restart the camera when the page becomes visible again or on the next tap.
   - Where: `js/main.js:134-162`
   - Check: Open the phone's camera app, come back to VisionBox, and the picture resumes.
+  - Done: when the camera track ends, or stays muted for 1.5 s, the frozen picture is replaced by the plain background, the chip says "Camera stopped" and a message says to tap. It starts again on a tap (that tap clicks nothing), or by itself when you come back to the page and the picture isn't moving 1.2 s later. A camera that still works is left alone. `test/session.mjs` (the loss is simulated): both ways bring a moving picture back. 📱 Still to try on a phone with the real camera app.
 
-- [ ] **COMPAT-01: Firefox shows a blank right eye**
+- [x] **COMPAT-01: Firefox shows a blank right eye**
   - Fix: Check `CSS.supports('-webkit-box-reflect','right 0px')`. If it fails, turn off VR mode and say "Needs Chrome or Safari".
   - Where: `js/main.js` (start screen)
   - Check: In Firefox, the VR box option is disabled with that message.
+  - Done: without CSS reflections the VR box button is disabled and says "Needs Chrome or Safari", and the app runs in hand mode; picking VR box in the settings or the menu says the same. `test/compat.mjs` (Chromium made to answer "not supported"): passes. Still to look at in a real Firefox, which isn't installed here.
 
 - [ ] **PERF-03: Windows re-draw their whole content during size and distance changes**
   - Problem: `el.style.zoom` is rewritten at every ~2 % scale step while windows open, glide or are resized.

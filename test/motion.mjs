@@ -2,8 +2,7 @@
    called inside the tap itself (before anything is awaited). Chromium has no such prompt, so the function is stood
    in for, and a real click on Start checks when it gets called. Prints PASS / FAIL, exits non-zero on a failure.
    node test/cdp.mjs "http://127.0.0.1:8000/" 915 412 test/motion.mjs        (the start screen: no ?test) */
-let failed = 0;
-const ok = (name, v) => { console.log((v ? 'PASS ' : 'FAIL ') + name); if (!v) { failed++; process.exitCode = 1; } };
+import {ok} from './check.mjs';
 
 const click = async (send, ev, sel) => {
   const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({block: 'center'});
@@ -34,5 +33,4 @@ export default async ({ev, sleep, send}) => {
     else ok(`TRK-06 granted: no "refused" message (${toasts})`, !/refused|denied/i.test(toasts));
     await ev(`location.href = location.origin + location.pathname; 1`); await sleep(1500);
   }
-  if (failed) console.log(failed + ' check(s) failed');
 };

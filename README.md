@@ -60,6 +60,10 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 - The **chip** at the top left shows the screen's frames per second, whether your hand is seen (L / R) with hand
   readings per second, and whether motion is on. Hand readings can't go past the camera's 30 a second.
 
+- Settings → **Measurements** logs how smoothly it runs: every 10 seconds, the time between frames, dropped and long
+  frames, hand and motion readings, battery and (where the browser tells) how hard the processor is pushed. It's
+  kept on your phone and never sent anywhere; **Save as a file** there, or **Save measurements** on the start screen, gives you the JSON.
+
 ### Fingertip cursor (default)
 
 The round cursor sits **on your finger**, so what your finger is on is what you click:
@@ -260,15 +264,28 @@ Tests drive the app in headless Chromium with a fake hand (`test/hand.mjs` makes
 pinch, open palm and fist):
 
 ```sh
-node test/cdp.mjs "http://127.0.0.1:8000/?test" 1280 720 test/reg.mjs          # hand-held
-VR=1 node test/cdp.mjs "http://127.0.0.1:8000/?test" 915 412 test/reg.mjs      # VR box (two eyes)
-node test/cdp.mjs "http://127.0.0.1:8000/?test" 915 412 test/p0.mjs            # buttons in reach, head-tracking lag, hand worker recovery
-node test/cdp.mjs "http://127.0.0.1:8000/?test&nohands" 915 412 test/sync.mjs  # both eyes on the same video frame (needs YouTube)
-node test/cdp.mjs "http://127.0.0.1:8000/" 915 412 test/motion.mjs             # iPhone motion permission asked inside the tap
+npm test                 # everything (about 2 minutes)
+npm test -- reg pan      # only the tests whose name contains one of these words
 ```
 
-`p0`, `sync` and `motion` print PASS / FAIL and exit non-zero on a failure. The test browser is muted. What each one
-checks is in [FIXES.md](FIXES.md).
+It serves the app itself, runs each test in its own browser, prints PASS / FAIL per check and exits non-zero if any
+fails. It needs Node 22+ and `chromium` (or set `CHROME=google-chrome`). `OUT=some/folder/` saves screenshots. GitHub
+runs the same on every push (`.github/workflows/test.yml`).
+
+| Test | Checks |
+|---|---|
+| `reg-handheld`, `reg-vr` | window controls with a fake hand, one eye and two |
+| `stereo` | each window's shift between the eyes at its distance |
+| `pan` | turning your head never blocks the page |
+| `p0` | buttons in reach, head-tracking lag, hand worker recovery |
+| `session` | Exit turns everything off, a lost camera comes back, the measurements log |
+| `compat` | no VR box mode in a browser that can't show the right eye |
+| `sync-push`, `sync-drift` | both eyes on the same video frame (skipped without YouTube) |
+| `ads` | the ad card and our own timeline (skipped without YouTube) |
+| `motion` | iPhone motion permission asked inside the tap |
+| `look` | the + button is on screen and highlights |
+
+The test browser is muted. What the checks are for is in [FIXES.md](FIXES.md).
 
 The camera needs `localhost` or `https`. Add `?test=1&nohands` to skip the start screen on a desktop
 (arrow keys or right-drag to look around, A or Esc opens the menu).

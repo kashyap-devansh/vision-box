@@ -28,6 +28,13 @@ export class Hands {
     this.stalls = 0; this.errN = 0; this.restarts = 0; this.sentAt = 0;
   }
 
+  /* Stop or go on reading the camera (the model stays loaded). */
+  setOn(v) {
+    if (v === this.on) return;
+    this.on = v;
+    if (!v) { this.fps = 0; this.lastT = 0; }
+  }
+
   setNumHands(n) {
     if (n === this.numHands) return;
     this.numHands = n;
@@ -80,12 +87,13 @@ export class Hands {
       return;
     }
     this.errN = 0;
+    if (!this.on) return;   // switched off while this frame was being read
     this.ms = this.ms * 0.9 + ms * 0.1;
     this.lat = (this.lat || 0) * 0.9 + (performance.now() - t) * 0.1;   // camera frame -> result, ms
     const now = performance.now();
     if (this.lastT) this.fps = this.fps * 0.9 + 1000 / Math.max(1, now - this.lastT) * 0.1;
     this.lastT = now;
-    if (this.on) this.onResult(list || [], t);
+    this.onResult(list || [], t);
   }
 
   start() {
