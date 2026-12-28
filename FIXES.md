@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 34 / 44 done
+**Progress:** 35 / 44 done
 
 ---
 
@@ -262,9 +262,10 @@ Items marked 🥽 also need a check in a real VR box.
   - Fix: Prototype a WebGL layer for the camera picture with a distortion mesh (k1, k2) and per-colour scaling, behind a flag. Measure, then decide.
   - Check: 🥽 A grid stays straight across the view.
 
-- [ ] **TRK-05: Unstable yaw when looking straight up or down**
+- [x] **TRK-05: Unstable yaw when looking straight up or down**
   - Fix: Take yaw from the forward vector and hold the last value when `|f.y| > 0.97`.
   - Where: `js/wm.js:54-57`, `js/main.js:546-549`
+  - Done: left / right is taken from where you look, and kept as it was within 14° of straight up or down (for a dragged window too). `test/updown.mjs`: with a wobble of half a degree at the top the direction was off by up to 180° before, now by 2°.
 
 - [ ] **TRK-07: A late `deviceorientation` event leaves desktop mode switched on**
   - Fix: Keep listening, switch `src` on the first late event, and correct the toast.

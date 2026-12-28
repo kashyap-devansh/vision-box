@@ -3,7 +3,7 @@ import {FlatRenderer, localToScreen, screenToLocal} from './flat.js';
 import {$, toast, store, clamp, OneEuro, TipFilter} from './util.js';
 import {Head} from './head.js';
 import {Hands} from './hands.js';
-import {WM} from './wm.js';
+import {WM, yawOf} from './wm.js';
 import {initApps} from './apps.js';
 import {Twins} from './twins.js';
 import {Telemetry, rowText} from './telemetry.js';
@@ -667,9 +667,10 @@ let lastP = -1, lastCls = '';
 const v3 = new THREE.Vector3();
 const hit = {x: -1, y: -1, t: 0};
 
+let rayYaw = 0;
 function ray(x, y) {
   v3.set(x / EW * 2 - 1, -(y / EH * 2 - 1), 0.5).unproject(camera).normalize();
-  return {yaw: Math.atan2(-v3.x, -v3.z), pitch: Math.asin(clamp(v3.y, -1, 1))};
+  return {yaw: rayYaw = yawOf(v3.x, v3.y, v3.z, rayYaw), pitch: Math.asin(clamp(v3.y, -1, 1))};
 }
 
 /* What the cursor is on. With a hand, buttons are made easier to hit (they're small once a window is across the

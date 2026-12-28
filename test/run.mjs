@@ -45,6 +45,7 @@ const TESTS = [
   {name: 'recenter', url: N, w: 915, h: 412, script: 'recenter'},
   {name: 'hints', url: T, w: 915, h: 412, script: 'hints'},
   {name: 'input', url: N, w: 915, h: 412, script: 'input'},
+  {name: 'updown', url: N, w: 915, h: 412, script: 'updown'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

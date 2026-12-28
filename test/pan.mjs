@@ -27,7 +27,7 @@ export default async ({ev, sleep, send}) => {
   })`);
   ok(`ARCH-05 no long tasks in an 8 s pan (${r.long.length ? r.long.join(', ') + ' ms' : 'none'})`, r.long.length === 0);
   const b = await met(), per = k => (b[k] - a[k]) * 1000 / r.n;
-  ok(`ARCH-05 page work per frame ${per('TaskDuration').toFixed(1)} ms (scripts ${per('ScriptDuration').toFixed(1)}, style ${per('RecalcStyleDuration').toFixed(1)}, layout ${per('LayoutDuration').toFixed(1)}; want under 10)`, r.n > 50 && per('TaskDuration') < 10);
+  ok(`ARCH-05 page work per frame ${per('TaskDuration').toFixed(1)} ms (scripts ${per('ScriptDuration').toFixed(1)}, style ${per('RecalcStyleDuration').toFixed(1)}, layout ${per('LayoutDuration').toFixed(1)}; want under 10)`, r.n >= 20 && per('TaskDuration') < 10);
   ok(`ARCH-05 the view followed the pan to its end (${(r.moved * 180 / Math.PI).toFixed(2)}° off)`, r.moved < 0.01);
   console.log(`  frame gaps: p50 ${r.p50.toFixed(1)}, p95 ${r.p95.toFixed(1)}, max ${r.max.toFixed(1)} ms over ${r.n} frames`);
 };

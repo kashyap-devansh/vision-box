@@ -30,6 +30,10 @@ const WIDTHS = [620, 800, 1000, 1240, 1520];
 const GAP = 0.04;                   // radians between tiles
 const SLIDE = 0.45;                 // how far a workspace slides when you switch
 const ROW_P = 0;
+/* Which way a direction (x, y, z; length 1) points: left / right. Straight up or down there's no such thing: the tiniest
+   wobble there swings it all the way round, and everything that follows you with it. So close to it (within 14°) the last
+   one is kept. */
+export const yawOf = (x, y, z, last) => Math.abs(y) > 0.97 ? last : Math.atan2(-x, -z);
 export const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const ORIGIN = new THREE.Vector3();
 
@@ -46,7 +50,7 @@ export class WM {
     this.camera = camera;
     this.wins = new Map();
     this.yaw = 0; this.pitch = 0;
-    this._e = new THREE.Euler(0, 0, 0, 'YXZ');
+    this._f = new THREE.Vector3();
     this.seq = 0;
     this.cur = 0;
     this.ws = [0, 1, 2, 3].map(() => ({order: [], anchor: 0, pitch: ROW_P, follow: false, off: 0, total: 0, inited: false}));
@@ -56,8 +60,8 @@ export class WM {
   }
 
   head() {
-    this._e.setFromQuaternion(this.camera.quaternion, 'YXZ');
-    this.yaw = this._e.y; this.pitch = this._e.x;
+    const f = this._f.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    this.yaw = yawOf(f.x, f.y, f.z, this.yaw); this.pitch = Math.asin(clamp(f.y, -1, 1));
   }
 
   /* o: {id, kind, w, h, html, cls, chrome, yaw, pitch, dist, scale, lazy, onClose} */

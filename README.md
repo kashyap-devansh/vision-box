@@ -320,6 +320,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `recenter` | a held fist or a double tap brings everything back in front |
 | `hints` | covering the camera says so; dark says so; clicks can be heard |
 | `input` | what a press does, step by step, and that nothing is ever left held |
+| `updown` | looking straight up or down doesn't swing the windows round |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
