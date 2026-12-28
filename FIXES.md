@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 9 / 44 done
+**Progress:** 10 / 44 done
 
 ---
 
@@ -48,11 +48,11 @@ Items marked 🥽 also need a check in a real VR box.
 
 ## P1: tracking, rendering, latency, stability
 
-- [ ] **ARCH-05: Tests check nothing and don't run automatically**
+- [x] **ARCH-05: Tests check nothing and don't run automatically**
   - Problem: The `test/*.mjs` scripts only print values.
   - Fix: Add assertions that make a script exit non-zero on failure, an `npm test` script, and CI with Chromium. Assert button reachability, disparity values (7 px at 3.1 m, 12 px at 1.71 m, 15 px at 1.81 m), and no long frames during a pan.
   - Check: `npm test` passes locally and in CI, and fails when a value is broken on purpose.
-  - So far: `npm test` serves the app and runs 12 tests in headless Chromium; a failed check, a crashed test or an error thrown by the app makes it exit non-zero (before, a crashed test still exited 0). `reg`, `look`, `ads` and `stereo` now assert; `stereo` checks the 7 / 12 / 15 px shifts, both as computed and as drawn; new `pan` test: no long tasks in an 8 s pan, 4–5 ms of page work per frame (must be under 10). Broken on purpose in copies of the project (eye distance, an 80 ms block now and then, a thrown error, the button position): the right test failed each time. Frame gaps are printed, not checked: headless draws in software. **Left to do:** push, and see `.github/workflows/test.yml` pass on GitHub (it uses Google Chrome; `stereo`, `look` and `motion` pass with it here).
+  - Done: `npm test` serves the app and runs 13 tests in headless Chromium; a failed check, a crashed test or an error thrown by the app makes it exit non-zero (before, a crashed test still exited 0). `reg`, `look`, `ads` and `stereo` now assert; `stereo` checks the 7 / 12 / 15 px shifts, both as computed and as drawn; new `pan` test: no long tasks in an 8 s pan, 4–5 ms of page work per frame (must be under 10). Broken on purpose in copies of the project (eye distance, an 80 ms block now and then, a thrown error, the button position): the right test failed each time. Frame gaps are printed, not checked: headless draws in software. On GitHub (`.github/workflows/test.yml`, Google Chrome) it passes as of `5132138`; the YouTube tests (`ads`, video sync) skip themselves there, because the video never starts, so run `npm test` locally after touching those.
 
 - [ ] **Telemetry overlay for measuring on a phone**
   - Problem: There are no frame-time, latency or heat measurements from a real phone.
