@@ -91,21 +91,33 @@ export class Hands {
     this.errN = 0;
     if (!this.on) return;   // switched off while this frame was being read
     this.ms = this.ms * 0.9 + ms * 0.1;
-    this.lat = (this.lat || 0) * 0.9 + (performance.now() - t) * 0.1;   // camera frame -> result, ms
+    this.lat = (this.lat || 0) * 0.9 + (performance.now() - t) * 0.1;   // picture taken -> result, ms
     const now = performance.now();
     if (this.lastT) this.fps = this.fps * 0.9 + 1000 / Math.max(1, now - this.lastT) * 0.1;
     this.lastT = now;
     this.onResult(list || [], t);
   }
 
+  /* When this camera picture was taken (performance.now() clock): the camera says so itself where the browser passes it
+     on (captureTime). The callback comes later, and not evenly: anything timed by it (how fast the finger moves) would
+     wobble with how busy the page is. Always later than the one before: the model refuses anything else. */
+  stamp(now, meta) {
+    const c = meta?.captureTime;
+    const t = c > 0 && c <= now + 1 && now - c < 1000 ? c : now;
+    return (this.frameT = Math.max(t, (this.frameT || 0) + 0.1));
+  }
+
   start() {
     if (this.running) return;
     this.running = true;
     const v = this.video;
-    let lastT = -1;
-    const step = async () => {
-      this.frameT = performance.now();   // the camera picture on screen now
-      if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(step); else requestAnimationFrame(step);
+    let lastT = -1, seen = -1;
+    const each = 'requestVideoFrameCallback' in v ? f => v.requestVideoFrameCallback(f) : f => requestAnimationFrame(f);
+    const step = async (_, meta) => {
+      each(step);
+      const fresh = v.currentTime !== seen;
+      seen = v.currentTime;
+      if (fresh) this.stamp(performance.now(), meta);   // frameT: the camera picture on screen now
       // Watchdog: a frame sent long ago and never answered means the worker is stuck or gone.
       if (this.busy && this.wk && performance.now() - this.sentAt > (this.warm ? STALL_MS : FIRST_MS)) {
         this.busy = false;
@@ -113,9 +125,9 @@ export class Hands {
       }
       if (!this.on || !this.ready || this.busy || v.readyState < 2 || v.currentTime === lastT || !v.videoWidth) return;
       lastT = v.currentTime;
-      const t = performance.now();
+      const t = this.frameT, sent = performance.now();
       if (this.wk) {
-        this.busy = true; this.sentAt = t;
+        this.busy = true; this.sentAt = sent;
         try {
           const bmp = await createImageBitmap(v, {resizeWidth: IN_W, resizeHeight: Math.round(IN_W * v.videoHeight / v.videoWidth), resizeQuality: 'low'});
           this.wk.postMessage({type: 'frame', bmp, t}, [bmp]);
@@ -124,10 +136,10 @@ export class Hands {
         let r = null, err = '';
         try { r = this.lm.detectForVideo(v, t); } catch (e) { err = String(e?.message || e); }
         const list = (r?.landmarks || []).map((lms, i) => ({lms, world: r.worldLandmarks?.[i] || null, handed: r.handedness?.[i]?.[0]?.categoryName || null}));
-        this.got(list, t, performance.now() - t, err);
+        this.got(list, t, performance.now() - sent, err);
       }
     };
-    step();
+    each(step);
   }
 
   /* Start the model again from scratch. In the background worker the first two times, then on the main thread;

@@ -25,6 +25,7 @@ const TESTS = [
   {name: 'pointing', url: N, w: 915, h: 412, script: 'pointing'},
   {name: 'predict', url: N, w: 915, h: 412, script: 'predict'},
   {name: 'cursor', url: N, w: 915, h: 412, script: 'cursor'},
+  {name: 'stamps', url: T, w: 915, h: 412, script: 'stamps'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

@@ -280,6 +280,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `pointing` | finding what the cursor is on forces no extra layout, and picks the right button |
 | `predict` | head tracking keeps up with a simulated head, evenly, on a 120 Hz screen |
 | `cursor` | the fingertip cursor keeps up with the finger, without running ahead or wobbling |
+| `stamps` | hand results carry the camera's own times |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

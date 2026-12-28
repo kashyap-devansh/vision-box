@@ -26,7 +26,10 @@ export default async ({ev, sleep, send}) => {
     const b = await met(), per = k => (b[k] - a[k]) / r.n;
     const s = per('RecalcStyleCount'), l = per('LayoutCount');
     if (fades) { console.log(`  ${name}: ${s.toFixed(2)} style and ${l.toFixed(2)} layout passes a frame`); return; }
-    ok(`PERF-02 ${name}: ${s.toFixed(2)} style and ${l.toFixed(2)} layout passes a frame (want at most 1 of each, + 0.1)`, s <= 1.1 && l <= 1.1);
+    // One a frame is the browser's own. The app's once-a-second jobs (status chip, right-eye copies) add a few however
+    // many frames there are, so what's over is counted per second, not per frame: a slow computer draws fewer frames.
+    const more = k => Math.max(0, b[k] - a[k] - r.n) / 4;
+    ok(`PERF-02 ${name}: ${s.toFixed(2)} style and ${l.toFixed(2)} layout passes a frame over ${r.n} frames, ${more('RecalcStyleCount').toFixed(1)} and ${more('LayoutCount').toFixed(1)} a second more than one a frame (want under 2.5)`, more('RecalcStyleCount') < 2.5 && more('LayoutCount') < 2.5);
     ok(`PERF-02 ${name}: at most ${r.most} questions to the page in a frame (want 5 or fewer), ${r.on} things highlighted on the way`, r.most <= 5 && r.on > 3);
     console.log(`  a frame: scripts ${(per('ScriptDuration') * 1000).toFixed(2)}, style ${(per('RecalcStyleDuration') * 1000).toFixed(2)}, layout ${(per('LayoutDuration') * 1000).toFixed(2)} ms over ${r.n} frames`);
   };

@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 13 / 44 done
+**Progress:** 14 / 44 done
 
 ---
 
@@ -104,10 +104,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: In the synthetic-hand test, a 100 px step reaches 90 % in under 60 ms (camera latency excluded).
   - Done: one filter (`TipFilter` in `js/util.js`) instead of a blend plus a glide; the unused filters are gone. Between two camera results the cursor moves on at the finger's speed, 33 ms at most. An earlier version of the app predicted further and the cursor sat off the finger, so this one never goes past the finger in the camera picture on screen, and a jump or a stop isn't carried on. `test/cursor.mjs`, simulated at 30 camera results a second, the camera's own delay left out (before → after): 90 % of a 100 px jump after 67 → 33 ms, without going past it; at 400 px/s 20.2 → 5.2 px behind; wobble of a resting finger 0.51 → 0.56 px; 9 px past a stop from 600 px/s, for a moment. 🥽 Still to check: the cursor stays on your finger when you move fast, and small buttons are as easy to hold as before.
 
-- [ ] **HND-03: Hand timestamps come from the callback, not the camera**
+- [x] **HND-03: Hand timestamps come from the callback, not the camera**
   - Fix: Use `metadata.captureTime` from `requestVideoFrameCallback` (fall back to `now`), kept strictly increasing.
   - Where: `js/hands.js:225-229`
   - Check: Gaps between filter samples match the camera's frame spacing.
+  - Done: each hand result carries the time the camera took its picture (`captureTime`; the callback's time where the browser doesn't give one, or gives a nonsense one), always later than the one before. The cursor's filter and its speed go by that. `test/stamps.mjs`: with the page called 5–45 ms late, gaps match the camera's 33.3 ms exactly (up to 35 ms off when timed by the callback); in the running app every result has its own camera frame's time. The `lat` in **Measurements** now starts when the picture is taken, so it reads higher than before: it includes the camera's own delay.
 
 - [ ] **HND-01: Pinches fire by mistake while pointing**
   - Problem: `on = d < 0.03 || r2 < 0.2`. The 2D test fires when fingertips merely overlap in the picture.
