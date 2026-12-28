@@ -113,7 +113,7 @@ export function initTour(ctx, acts) {
         extra = `<ul class="cheat">
           <li>${I.pointer}<span><b>Point</b> and hold still, or <b>pinch</b>, to click</span></li>
           <li>${I['hand-grab']}<span><b>Pinch + hold</b> on a screen to move it, <b>pinch twice</b> to bring it in front</span></li>
-          <li>${I.hand}<span><b>Open palm</b> for your apps, a <b>fist</b> closes them</span></li>
+          <li>${I.hand}<span><b>Open palm</b> for your apps, a <b>fist</b> closes them. Held for a second, it brings everything back in front of you</span></li>
           <li>${I.settings}<span><b>Apps</b> (${S.vr ? 'look down a little' : 'bottom right'}), then <b>⋮</b> for settings and this tutorial</span></li></ul>`;
         btns = `<button class="primary" data-act="tour.close">Finish</button>`;
         break;

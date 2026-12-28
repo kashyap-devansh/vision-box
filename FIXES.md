@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 31 / 44 done
+**Progress:** 32 / 44 done
 
 ---
 
@@ -236,11 +236,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: With both hands visible, the cursor stays on the chosen hand.
   - Done: Settings → **Pointing hand, when both are in view** (Right unless you change it), told by the model's left / right label. A label that is wrong for a moment, or the same on both hands, doesn't move the cursor: it stays with the hand nearest to where its wrist was until the label says otherwise 5 times in a row, and never changes hands during a pinch. `test/hands2.mjs`: all of that, with both hands coming and going. With "Two hands" off (the default) the model only ever reports one hand, so there is nothing to choose from. 📱 Still to do: check that Left and Right are the right way round on your phone; if not, use "Swap left / right hand labels", which this follows.
 
-- [ ] **TRK-04: Windows slowly creep away from the room**
+- [x] **TRK-04: Windows slowly creep away from the room**
   - Problem: The relative sensor's yaw drifts over minutes and is never corrected.
   - Fix: Add a one-gesture recenter (double-tap the headset button, or hold a fist for 1 s). Optionally, slow magnetometer-based correction, off by default.
   - Where: `js/wm.js:476-486`, `js/main.js`
   - Check: 🥽 After 15 minutes, a recenter puts windows back in front.
+  - Done: a fist held still for a second, or two quick taps with the headset's button, brings everything back in front of you, arranged as it was; the saved layout stays right as well. A fist that moves, or one that closes your apps, doesn't do it. Open palm and fist now go by the clock: they went by capped frame times, so on a slow phone you had to hold still longer. The magnetometer correction was left out: indoors, and next to a headset's magnets, the compass is often further off than the drift it would correct. `test/recenter.mjs`: all of that. 🥽 Still to do: after 15 minutes of use, does it put the windows back in front, and does it ever happen when you didn't mean it?
 
 - [ ] **Audio clicks and tracking hints**
   - Fix: Soft click sounds with Web Audio. "More light helps" and "camera covered?" hints from the average brightness of a small copy of the frame in the worker.

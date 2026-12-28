@@ -652,7 +652,8 @@ export function initApps(ctx) {
       <p><b>Pinch</b> thumb + index also clicks</p>
       <p><b>Pinch + hold</b> on a screen to move it. Pinch twice to bring it in front</p>
       <p><b>− / +</b> above a screen to resize it</p>
-      <p><b>Open palm, hold still</b> for your apps. A fist closes them</p></div>`});
+      <p><b>Open palm, hold still</b> for your apps. A fist closes them</p>
+      <p><b>Fist, held a second:</b> everything back in front of you</p></div>`});
   }
 
   /* ---------- stocks (TradingView's free embeds) ---------- */
@@ -856,7 +857,8 @@ export function initApps(ctx) {
   };
   acts['viewer.pick'] = el => { ctx.pickViewer(+el.dataset.v); renderSettings(); };
   acts['set.reset'] = () => { for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w); renderMenu(); };
-  acts.recenter = () => { wm.recenter(); toast('Moved everything in front of you', 1400); };
+  acts.recenter = () => { home.yaw += wm.recenter();   // (and "straight ahead" with them, so a saved layout comes back the same)
+    toast('Moved everything in front of you', 1400); };
   acts['layout.reset'] = () => {
     store.set('layout', null);
     for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w);

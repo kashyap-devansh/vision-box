@@ -508,7 +508,7 @@ export class WM {
      keeping how the windows sit around each other. Windows that follow you are already with you. */
   recenter() {
     const list = [...this.wins.values()].filter(w => w.kind !== 'ui' && !w.sticky && !w.closing);
-    if (!list.length) return;
+    if (!list.length) return 0;
     const ref = this.get('yt') && list.includes(this.get('yt')) ? this.get('yt') : list.includes(this.active) ? this.active : list[0];
     const d = angDiff(this.yaw, ref.y.t), dp = clamp(this.pitch, -0.4, 0.4) - (isMain(ref) ? this.drop : 0) - ref.p.t;
     for (const w of list) {
@@ -516,6 +516,7 @@ export class WM {
       w.fy += d; w.fp = clamp(w.fp + dp, -1.2, 1.2);
     }
     for (const ws of this.ws) if (ws.order.length) ws.anchor += d;
+    return d;
   }
 
   close(w) {

@@ -534,18 +534,33 @@ const isOpenHand = Q => {
   return d2(Q[4], Q[8]) / sz > 0.6 && [[8, 6], [12, 10], [16, 14], [20, 18]].every(([t, p]) => ext(t, p));
 };
 const isFistHand = Q => [[8, 6], [12, 10], [16, 14], [20, 18]].every(([t, p]) => d2(Q[0], Q[t]) < d2(Q[0], Q[p]));
-const palm = {t: 0, at: null, fistT: 0};
-function palmRing(dt, now, handOn) {
+const palm = {t: 0, at: null, fistT: 0, now: 0};
+/* Everything back in front of you: a fist held still for a second, or two quick taps with the headset's button. Without
+   a compass the phone's sense of direction creeps (a few degrees in minutes), and the windows with it. */
+const back = {t: 0, t0: 0, at: null, done: false, tap: 0};
+function recenter() { acts.recenter(); buzz(16); }
+function fistBack(now, F) {   // F: a fist's points, when nothing else is going on
+  if (!F) { back.t = back.t0 = 0; back.at = null; back.done = false; return; }
+  if (ring.on || !menuEl.hidden) back.done = true;   // this one closes your apps
+  if (back.done) return;   // (one fist does one thing, once)
+  const sz = d2(F[0], F[9]) || 1;
+  if (back.at && d2(back.at, F[9]) < sz * 0.35) back.t = (now - back.t0) / 1000; else { back.t = 0; back.t0 = now; back.at = F[9]; }
+  if (back.t > 1) { back.done = true; recenter(); }
+}
+function palmRing(now, handOn) {
+  const dt = Math.min(0.3, (now - palm.now) / 1000); palm.now = now;   // (real time: the frame loop's own is capped, so holding still would take longer on a slow phone)
   const H1 = handOn ? hand.P : null, H2 = S.hands && hand2.vis && hand2.P && now - hand2.t < 300 ? hand2.P : null;
+  const busy = drag || two || stroke || pendGrab || mode === 'draw';
+  const F = busy || calib ? null : H1 && hand.fistT ? H1 : H2 && isFistHand(H2) ? H2 : null;
+  fistBack(now, F);
   // A fist (either hand) closes the ring and the menu.
   if ((H1 && hand.fistT) || (H2 && isFistHand(H2))) {
     palm.fistT += dt;
     if (palm.fistT > 0.25 && (ring.on || !menuEl.hidden)) { hideRing(); toggleMenu(false); palm.fistT = -1; }
   } else palm.fistT = 0;
   // An open palm (the other hand, or this one when it isn't pinching), held still, brings the ring up around it.
-  const busy = drag || two || stroke || pendGrab || mode === 'draw';
   const PH = busy ? null : H2 && isOpenHand(H2) ? H2 : H1 && !hand.pinch && isOpenHand(H1) ? H1 : null;
-  hud.palm = PH;
+  hud.palm = PH || F;
   if (PH) {
     const sz = d2(PH[0], PH[9]) || 1;
     if (palm.at && d2(palm.at, PH[9]) < sz * 0.35) palm.t += dt; else { palm.t = 0; palm.at = PH[9]; }
@@ -553,7 +568,7 @@ function palmRing(dt, now, handOn) {
   } else {
     palm.t = 0; palm.at = null; palm.done = false;
   }
-  hud.palmP = palm.t / 0.9;
+  hud.palmP = PH ? palm.t / 0.9 : F && !back.done && back.t > 0.25 ? back.t : 0;   // (the arc around the hand)
 }
 
 /* ---------- status chip (top left) ---------- */
@@ -875,7 +890,7 @@ function updatePointer(now, dt) {
     ptr.src = handOn ? 'look' : 'gaze';
   } else ptr.src = null;
 
-  palmRing(dt, now, handOn);
+  palmRing(now, handOn);
 
   if (ptr.src === 'ray' && now >= lockUntil) remember(now);
   if (!ptr.src) setHover(null, null);
@@ -1027,6 +1042,12 @@ addEventListener('pointerdown', e => {
   const direct = !S.vr || e.pointerType === 'mouse';
   if (direct) { touchPtr = {...localPt(e), down: true, t: performance.now()}; ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; const {el, win} = hitTest(); setHover(el, win); }
   if (calib && !hoverEl) { calDone(); return; }   // no hand to press Done with: a tap
+  // The headset's button, twice within 0.35 s and not on a button: everything back in front of you
+  if (!direct && mode !== 'draw' && !hoverEl?.dataset.act) {
+    const n = performance.now(), twice = n - back.tap < 350;
+    back.tap = twice ? 0 : n;
+    if (twice) { recenter(); return; }
+  }
   press();
 }, {capture: true, passive: false});
 addEventListener('pointermove', e => {

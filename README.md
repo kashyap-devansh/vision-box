@@ -52,6 +52,8 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   knows which way you turn, so those two aren't possible here.)
 - **Open palm, hold still** (either hand), or the **Apps** button (bottom right; in a VR box, look down a little): your **apps grid** opens in front
   of you and everything else fades back. Point at an app and hold, or pinch it. A **fist** closes it.
+- **Fist, held still for a second**, or two quick taps with the headset's button: everything comes back in front of you.
+  The phone's sense of direction creeps a little over minutes, and the windows with it; this puts them right.
 - **⋮** in the apps grid opens the **menu**: every app, typing a website or a YouTube link, bring all screens here, show/hide the
   hand controls, clock and weather, show/hide hands, swap left/right, reset layout, sound test, VR box / in hand,
   settings, tutorial.
@@ -313,6 +315,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `back` | Back opens the menu, and full screen can be brought back |
 | `hands2` | with both hands in view the cursor stays on the hand you chose |
 | `main-thread` | hands on the main thread, without the internet |
+| `recenter` | a held fist or a double tap brings everything back in front |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
