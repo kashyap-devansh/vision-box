@@ -19,7 +19,7 @@ import {Governor} from './governor.js';
    swapLR:   swap the L / R labels on your hands. */
 const MAX_DIS = Math.tan(Math.PI / 180);   // the largest shift between the eyes: 1 degree (twice that for "Exaggerated")
 const DEF = {vr: true, ipd: 0.46, lensY: 0, viewer: 0, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
-  twinWeb: true, glass: false, camLock: false, stats: false, res: 720, camId: ''};
+  twinWeb: true, glass: false, camLock: false, curAt: 'window', stats: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
   JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
@@ -955,7 +955,8 @@ function updatePointer(now, dt) {
   }
   // The right eye's cursor (and the gaze ring) sits at the depth of what it's on (a window, the controls, or the
   // room far away), so your eyes see it on the window, not floating in front of it or behind it.
-  const cdis = UI_DIS - (hotWin?.__win ? (hotWin.__win.obj.userData.dis || 0) : hoverEl && uiEl.contains(hoverEl) ? UI_DIS : 0);
+  // (Or, a setting: at your finger, which is part of the camera picture, so without any shift.)
+  const cdis = UI_DIS - (fing && S.curAt === 'hand' ? 0 : hotWin?.__win ? (hotWin.__win.obj.userData.dis || 0) : hoverEl && uiEl.contains(hoverEl) ? UI_DIS : 0);
   if (showCur) {
     cursors[0].style.transform = `translate3d(${ptr.x}px,${ptr.y}px,0)`;
     cursors[1].style.transform = `translate3d(${ptr.x + cdis}px,${ptr.y}px,0)`;

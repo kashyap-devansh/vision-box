@@ -198,6 +198,7 @@ Items marked 🥽 also need a check in a real VR box.
   - Fix: Try a cursor at zero depth with the window highlighting under it, against the current cursor at window depth. User-test both and keep the better one.
   - Where: `js/main.js:800-808`
   - Check: 🥽 User preference recorded.
+  - So far: both are there to compare: Settings → **Fingertip cursor looks as far away as**: The window (as before) / Your finger (no shift between the eyes, like the hand in the camera picture; the button or window under it lights up either way). `test/stereo.mjs` checks the cursor's shift in both. **Left to do:** 🥽 try both for a few minutes, write down here which one you prefer, and make that the default.
 
 - [ ] **UX-04: Too many permission prompts at Start**
   - Fix: Split Start into two steps: "Allow camera & motion" with status ticks, then Start. Ask for location only when Weather is first opened.

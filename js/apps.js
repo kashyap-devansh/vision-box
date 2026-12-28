@@ -804,6 +804,7 @@ export function initApps(ctx) {
       <h3>Hands</h3>
       ${tog('hands', 'Hand tracking')}
       ${seg('aim', 'Point with', [['ray', 'Fingertip'], ['look', 'Look + pinch']])}
+      ${seg('curAt', 'Fingertip cursor looks as far away as (VR box)', [['window', 'The window'], ['hand', 'Your finger']])}
       ${tog('handLines', 'Show hand lines')}
       ${tog('twoHands', 'Two hands (resize with both; slower tracking)')}
       ${tog('swapLR', 'Swap left / right hand labels')}

@@ -1,7 +1,8 @@
 /* VR box depth: how far each window is shifted between the eyes (disparity) at its distance, and that it follows
    the distance and the "3D depth" setting. Screenshots of both eyes too.
    node test/cdp.mjs "http://127.0.0.1:8000/?test&nohands" 915 412 test/stereo.mjs */
-import {ok, boot} from './check.mjs';
+import {ok, boot, fakeHand} from './check.mjs';
+import {at} from './hand.mjs';
 const OUT = process.env.OUT;
 export default async ({ev, shot, sleep}) => {
   await boot(ev, {vr: true});
@@ -35,6 +36,11 @@ export default async ({ev, shot, sleep}) => {
   ok(`OPT-06 as close as it goes (${w.yt.m} m): ${w.yt.dis} px, not past the controls`, w.yt.dis <= c && w.yt.dis >= want(1.81));
   await ev(`__vb.S.depth = 2; __vb.ctx.apply('depth'); 1`); await sleep(1000); w = await info(); const c2 = await hud();
   ok(`OPT-06 Exaggerated: up to 2 degrees (${Object.values(w).map(x => x.id + ' ' + x.dis).join(', ')}, controls ${c2})`, Math.abs(w.clock.dis - want(1.81, 2)) <= 1 && w.clock.dis > want(1.81) && c2 === Math.round(2 * deg) && Object.values(w).every(x => x.dis <= c2));
+  // OPT-05: the cursor over a window: as far away as the window, or (a setting) as your finger in the camera picture
+  await fakeHand(ev); const cur = async () => { const b = await ev(`(r => ({x: r.x + r.width / 2, y: r.y + r.height / 2}))(__vb.wm.get('yt').el.getBoundingClientRect())`); for (let i = 0; i < 8; i++) { await ev(at(b.x, b.y)); await sleep(40); }
+    return ev(`(() => { const [l, r] = ['#hudL', '#hudR'].map(s => document.querySelector(s + ' .cursor').getBoundingClientRect().x); return Math.round(l + ${T} - r); })()`); };
+  const c1 = await cur(); await ev(`__vb.S.curAt = 'hand'; 1`); const c3 = await cur(); await ev(`__vb.S.curAt = 'window'; __vb.onHands([], performance.now()); 1`);
+  ok(`OPT-05 the cursor is shifted like the window it's on (${c1} px, the window ${w.yt.dis}), or, set to the finger, not at all (${c3} px)`, c1 === w.yt.dis && c3 === 0);
   // 3D depth off: no shift anywhere
   await ev(`__vb.S.depth = 0; __vb.ctx.apply('depth'); 1`); await sleep(1000);
   w = await info(); c = await hud();
