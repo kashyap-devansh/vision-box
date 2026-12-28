@@ -71,6 +71,7 @@ function layout() {
   document.body.classList.toggle('vr', S.vr);
   document.body.classList.toggle('handheld', !S.vr);
   applyGlass();
+  wm.setVR(S.vr);
   wm.setDistK(S.vr ? 1 : 1.5);
   eyeY = S.vr ? -Math.round(S.lensY * H) : 0;   // every layer is moved by this (css: --lensY)
   document.body.style.setProperty('--lensY', eyeY + 'px');

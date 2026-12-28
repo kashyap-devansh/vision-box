@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 22 / 44 done
+**Progress:** 23 / 44 done
 
 ---
 
@@ -175,11 +175,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: 🥽 Comfort check; measured shifts stay within the cap.
   - Done: the shift between the eyes levels off at 1° (6 px here): YouTube 4 px, a widget 5, the controls 6. A plain cut-off at 1° would have put everything nearer than 3.6 m at one depth; this way nearer still looks nearer. The controls and messages are at exactly 1° instead of the 1.6–2 m written above (which would be about 2°): nothing goes past them, so they never seem to be behind a window they're drawn on. "Strong" is now "Exaggerated (may tire eyes)", up to 2°. `test/stereo.mjs`: every window's shift, as near as it goes. 🥽 Still to do: is it more comfortable, and is there still enough depth?
 
-- [ ] **UX-01: The main window is too big and opens at eye height**
+- [x] **UX-01: The main window is too big and opens at eye height**
   - Problem: YouTube spans about 50° of a ≈63° eye view (measured).
   - Fix: Default to about 36–40° wide, opening 6–10° below the horizon. Keep body text at 1° or more.
   - Where: `js/wm.js:17-23`, `js/wm.js:89-90`
   - Check: Measured width is about 38°. 🥽 Window edges readable without moving your head.
+  - Done, for the VR box (phone in hand keeps the big sizes, and switching between the two resizes open windows): windows open at most 38° wide with their middle 7° below eye level; YouTube is as high as a 16:9 video needs. Titles and text are 1° high; small print (channel, views) is 0.85°. The player's buttons fit in one row there, and messages are smaller. The dock moved down to 32° to stay clear. A window you've resized or placed yourself stays as it was. `test/sizes.mjs`: all of that, measured from what's drawn. To press a window's own control bar you now look down about 3°, because it lies just under the camera picture. 🥽 Still to do: are the window's edges readable without moving your head?
 
 - [ ] **OPT-04: Black bands above and below the camera picture**
   - Fix: Feather the camera picture's edges with a gradient mask (about 6 %). Offer the ultrawide camera during setup.

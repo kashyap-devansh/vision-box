@@ -10,7 +10,7 @@ export default async ({ev, sleep, shot}) => {
   const st = () => ev(`(() => { const w = __vb.wm.get('dock'), p = w.obj.position, e = __vb.eye(); return {yaw: (__vb.wm.yaw - w.y.v) * 180 / Math.PI, pitch: w.p.v * 180 / Math.PI, dist: p.length(), on: w.o.v > 0.9 && w.obj.visible}; })()`);
   await look(0, 0); await sleep(1200);
   let s = await st();
-  ok(`INT-03 the dock is ${-s.pitch.toFixed(0)}° down, ${s.dist.toFixed(2)} m away`, s.on && s.pitch < -18 && s.pitch > -32 && Math.abs(s.dist - 1.6) < 0.02);
+  ok(`INT-03 the dock is ${-s.pitch.toFixed(0)}° down, ${s.dist.toFixed(2)} m away`, s.on && s.pitch < -18 && s.pitch > -35 && Math.abs(s.dist - 1.6) < 0.02);
   ok('INT-03 nothing to press is stuck to the view', await ev(`![...document.querySelectorAll('#ui [data-act]')].some(b => b.offsetParent)`));
   const hits = () => ev(`(() => { const D = __vb.wm.get('dock').el.getBoundingClientRect(), out = [];
     for (const b of __vb.wm.get('yt').el.querySelectorAll('[data-act],[data-grab],[data-seek]')) { const q = b.getBoundingClientRect(), sc = b.closest('[data-scroll]')?.getBoundingClientRect(), r = {left: q.left, right: q.right, top: Math.max(q.top, sc?.top ?? -1e9), bottom: Math.min(q.bottom, sc?.bottom ?? 1e9)}; if (!q.width || r.bottom <= r.top) continue;

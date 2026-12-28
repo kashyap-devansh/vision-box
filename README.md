@@ -294,6 +294,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `safety` | the safety notice, and cinema mode never hides the room |
 | `camlock` | windows can be drawn for the moment the camera picture was taken |
 | `dock` | Apps, snapshot and sound are in a dock low in front of you, within reach |
+| `sizes` | in a VR box windows open 36–40° wide, a little below eye level, with readable text |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

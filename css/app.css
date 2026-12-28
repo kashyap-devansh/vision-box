@@ -88,7 +88,7 @@ body.vr .reticle.on{display:block}
 
 .toast{position:absolute;left:50%;top:130px;transform:translateX(-50%);width:max-content;max-width:88%;padding:10px 16px;border-radius:14px;
   background:rgba(0,0,0,.75);font-size:15px;line-height:1.35;text-align:center;opacity:0;transition:opacity .3s}
-body.vr:not(.calib) .toast{top:56%}   /* a little below eye level, in the sharp middle of the lens */
+body.vr:not(.calib) .toast{top:56%;font-size:12px;padding:8px 12px;max-width:66%}   /* a little below eye level, in the sharp middle of the lens */
 body.drawing .toast{top:200px}
 .toast.show{opacity:1}
 
@@ -147,6 +147,9 @@ body.glass .win.framed{background:rgba(32,33,37,.6);backdrop-filter:blur(26px) s
 .abar{display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap;margin:14px 0 2px}
 .abar:empty{display:none}
 .abar button{min-height:92px;padding:0 32px;font-size:28px;gap:12px}
+body.vr .abar{flex-wrap:nowrap;gap:9px}   /* one row, also in the narrower windows there */
+body.vr .abar button{padding:0 20px;font-size:25px;gap:9px}
+body.vr .abar button.main{flex:none;padding:0}
 .abar button svg{width:36px;height:36px}
 .abar button.main{width:108px;height:108px;padding:0;background:#fff;color:#0b0b0d}
 .abar button.main.hover{background:#dfe6f2}
@@ -288,6 +291,9 @@ body.handheld .ytcatch{display:none}
 .vcard .dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.82);color:#fff;font:600 16px Inter,sans-serif;padding:4px 7px;border-radius:6px}
 .vcard .dur.live{background:#e62117}
 .vcard .ti{font:600 21px/1.3 Inter,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+/* VR box: text you read is at least 1° high (24 window pixels) */
+body.vr .win:not(.compact) .sub,body.vr .vcard .ti,body.vr .tbar .name{font-size:24px}
+body.vr .vcard .me{font-size:20px}
 .vcard .me{font:500 17px/1.3 Inter,sans-serif;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- web ---------- */

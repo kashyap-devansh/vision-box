@@ -22,7 +22,10 @@ const FOLLOW_ZONE = 0.19;             // how far a window that follows you may d
 const isMain = w => w.kind === 'tile' || w.kind === 'float';
 const D = 1.6;                      // distance to windows
 export const TILE_H = 720;
-const DOCK_P = -0.49;               // the dock: 28° below straight ahead, whichever way you look
+// VR box: windows open at most 38° wide (your eye sees about 63° through the lenses, sharp only in the middle), a little
+// below eye level, where eyes rest. [width, height] in window pixels; phone in hand they keep the size they ask for.
+const VR_W = 940, VR_H = 600, DROP = 0.12;
+const DOCK_P = -0.56;               // the dock: 32° below straight ahead, whichever way you look
 const WIDTHS = [620, 800, 1000, 1240, 1520];
 const GAP = 0.04;                   // radians between tiles
 const SLIDE = 0.45;                 // how far a workspace slides when you switch
@@ -72,14 +75,14 @@ export class WM {
       : `<div class="pctl qbar"><button class="follow" data-act="win.follow" aria-label="Follow you or stay here"></button>${sz}`
         + `<div class="grab" data-grab aria-label="Move"></div><button class="qx" data-act="win.close" aria-label="Close">${I.x}</button></div>`;
     const foot = framed && !mini ? `<div class="abar"></div>` : '';
-    let pw = o.w, ph = o.h, wi = 2;
+    let [pw, ph] = this.sizeOf(kind, o.w, o.h), wi = 2;
     // Each app remembers its size, distance and follow mode from last time (like SK Vision remembers its layout).
     const pr = (kind === 'tile' || kind === 'float') && o.id ? store.get('winPrefs', {})[o.id] : null;
     if (kind === 'tile') { wi = pr?.wi ?? nearestWidth(o.w); pw = WIDTHS[wi]; ph = TILE_H; }
     const el = h(`<div class="win k-${kind} ${framed ? 'framed' : ''} ${mini ? 'compact' : ''} ${o.modal ? 'modal' : ''} ${o.cls || ''}">${framed ? pctl : ''}<div class="panel" style="width:${pw}px;${ph ? `height:${ph}px` : ''}">${o.html || ''}</div>${foot}</div>`);
     const obj = new CSS3DObject(el);
     const dist = o.dist || D;
-    const w = {id, el, body: el.querySelector('.panel'), abar: el.querySelector('.abar'), obj, kind, wi, pw, ph, pw0: o.w, s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
+    const w = {id, el, body: el.querySelector('.panel'), abar: el.querySelector('.abar'), obj, kind, wi, pw, ph, ask: [o.w, o.h], s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
       sticky: !!o.follow || kind === 'ui', modal: !!o.modal, lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
       y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.96), o: new Spring(0)};
     el.__win = w;
@@ -88,7 +91,7 @@ export class WM {
     this.wins.set(id, w);
 
     let yaw = this.yaw + (o.yaw || 0);
-    const pitch = clamp(this.pitch + (o.pitch || 0), -1.2, 1.2);
+    const pitch = clamp(this.pitch + (o.pitch ?? (isMain({kind}) ? -this.drop : 0)), -1.2, 1.2);
     // Like Quest: a new window opens in front of you if there's room, otherwise in the nearest free spot beside the
     // windows already open, never on top of one.
     if ((kind === 'float' || kind === 'widget') && o.yaw == null && !o.modal) { yaw = this.freeYaw(w, yaw, pitch); o.yaw = angDiff(yaw, this.yaw); }
@@ -96,7 +99,7 @@ export class WM {
       this.insertTile(w, yaw);
     } else {
       w.fy = yaw; w.fp = pitch;
-      w.oy = o.yaw || 0; w.op = o.pitch ?? 0;
+      w.oy = o.yaw || 0; w.op = pitch - this.pitch;
     }
     this.targets();
     w.y.snap(w.y.t); w.p.snap(w.p.t);
@@ -169,6 +172,21 @@ export class WM {
       w.dock = true; w.fy = this.yaw; w.fp = DOCK_P; w.y.snap(w.fy); w.p.snap(w.fp);
     }
     w.minimised = !show;
+  }
+
+  get drop() { return this.vr ? DROP : 0; }
+  sizeOf(kind, w, h) { return this.vr && kind === 'float' && w > VR_W ? [VR_W, w > 1200 && h ? VR_H : h] : [w, h]; }
+  /* VR box or phone in hand: open windows change to the size they'd open at there (unless you've resized them). */
+  setVR(on) {
+    if (on === !!this.vr) return;
+    const was = [...this.wins.values()].map(w => [w, this.sizeOf(w.kind, ...w.ask)]);
+    this.vr = on;
+    for (const [w, [pw]] of was) {
+      const [nw, nh] = this.sizeOf(w.kind, ...w.ask);
+      if (w.pw !== pw || nw === pw) continue;
+      w.pw = nw; w.ph = nh; w.body.style.width = nw + 'px'; if (nh) w.body.style.height = nh + 'px';
+      w.dirty = true;
+    }
   }
 
   setDistK(k) {
@@ -461,7 +479,7 @@ export class WM {
     this.raise(w);
     if (w.ws >= 0 && w.ws !== this.cur) this.setWs(w.ws);
     if (w.kind === 'tile') this.layout(this.ws[w.ws], w, this.yaw);
-    else if (!w.sticky) { w.fy = this.yaw; w.fp = clamp(this.pitch, -0.4, 0.4); }
+    else if (!w.sticky) { w.fy = this.yaw; w.fp = clamp(this.pitch, -0.4, 0.4) - (isMain(w) ? this.drop : 0); }
     else { w.oy = 0; }
     this.setActive(w);
   }
@@ -492,7 +510,7 @@ export class WM {
     const list = [...this.wins.values()].filter(w => w.kind !== 'ui' && !w.sticky && !w.closing);
     if (!list.length) return;
     const ref = this.get('yt') && list.includes(this.get('yt')) ? this.get('yt') : list.includes(this.active) ? this.active : list[0];
-    const d = angDiff(this.yaw, ref.y.t), dp = clamp(this.pitch, -0.4, 0.4) - ref.p.t;
+    const d = angDiff(this.yaw, ref.y.t), dp = clamp(this.pitch, -0.4, 0.4) - (isMain(ref) ? this.drop : 0) - ref.p.t;
     for (const w of list) {
       if (w.kind === 'tile') continue;
       w.fy += d; w.fp = clamp(w.fp + dp, -1.2, 1.2);
