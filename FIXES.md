@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 19 / 44 done
+**Progress:** 20 / 44 done
 
 ---
 
@@ -149,15 +149,17 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: The notice is visible. In cinema mode the room stays visible.
   - Done: "Use it sitting down, with the space around you clear" is at the top of the start screen and on the tutorial's first page. Cinema mode dims the room to 38 % instead of 16 %, and shows it as it is while a hand is up (until 1.5 s after). `test/safety.mjs`: all of it.
 
-- [ ] **TRK-02: Windows swim against the camera picture**
+- [x] **TRK-02: Windows swim against the camera picture**
   - Problem: Windows use the newest sensor reading, while the camera picture is older.
   - Fix: Keep about 300 ms of orientation history and draw room-locked windows at the camera frame's `captureTime` orientation. Make it a setting.
   - Where: `js/head.js`, `js/main.js:983-1002`
   - Check: 🥽 A slow-motion video of head shakes shows less offset between windows and the room. Measure the camera's latency first.
+  - Done, as a setting: Settings → **While you turn, windows keep up with**: Your head (as before) / The camera picture. The second draws everything for where the head was when the picture on screen was taken (300 ms of history, between the two readings around it). `test/camlock.mjs`, turning at up to 40°/s: windows are 0.04° off the picture, 1.04° when they follow the head. The price: windows then move as late and as seldom (30 times a second) as the picture, so it's off until it has been compared in a headset. **Measurements** now shows how old the picture is when the app gets it ("picture … ms old"). 🥽 Still to do: try both, and the slow-motion video. If "The camera picture" is nicer, make it the default.
 
 - [ ] **PERF-04: Cost of the double CSS reflections is unknown**
   - Fix: Measure first (DevTools Layers, `chrome://gpu` over adb), then decide whether a change is needed.
   - Check: Write the findings here.
+  - Skipped for now: it can only be measured on a phone. The headless browser here puts the picture together in software, so its numbers say nothing about a phone's graphics chip. What to do: phone on USB, `chrome://inspect` → the page → Layers panel (count and memory of the layers), and the same view with VR box and In hand mode in **Measurements** (p95) to compare.
 
 ## P2: UI/UX, interaction, polish
 

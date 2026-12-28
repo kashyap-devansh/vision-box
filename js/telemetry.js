@@ -5,7 +5,8 @@
    Row: t (s since the log started), sec (seconds measured), frames, p50 / p95 / p99 / max (ms between frames), hz (the screen's rate),
    dropped (screen refreshes with no new frame), long [how many, longest ms] (frames that took over 50 ms, or long
    tasks where the browser can't tell), hands {fps, ms (model), lat (camera frame to result, ms), on}, sensor (motion
-   readings a second), heap (MB), battery (%), charging, cpu (pressure: nominal, fair, serious, critical), off (what js/governor.js has given up). Browsers
+   readings a second), heap (MB), battery (%), charging, cpu (pressure: nominal, fair, serious, critical), cam (ms from taking a camera picture to getting it: add one or two
+   screen refreshes for when you see it), off (what js/governor.js has given up). Browsers
    give no temperature; cpu pressure and a falling hz / rising p95 are the nearest thing. null = not available. */
 import {store} from './util.js';
 
@@ -68,7 +69,7 @@ export class Telemetry {
     const i = this.info(), sec = (now - this.t0) / 1000, b = this.bat, m = performance.memory;
     const r = {t: Math.round((Date.now() - this.log.started) / 1000), sec: r1(sec), ...frameStats(this.gaps, this.hz), long: this.long && [...this.long],
       hands: {fps: r1(i.hands.fps), ms: r1(i.hands.ms), lat: r1(i.hands.lat), on: i.hands.on}, sensor: r1((i.readings - this.n0) / sec),
-      heap: m ? Math.round(m.usedJSHeapSize / 1e6) : null, battery: b ? Math.round(b.level * 100) : null, charging: b ? b.charging : null, cpu: this.cpu, off: i.off};
+      heap: m ? Math.round(m.usedJSHeapSize / 1e6) : null, battery: b ? Math.round(b.level * 100) : null, charging: b ? b.charging : null, cpu: this.cpu, cam: r1(i.cam), off: i.off};
     this.hz = r.hz || 0;
     this.log.rows.push(r);
     if (this.log.rows.length > KEEP) this.log.rows.shift();
@@ -86,4 +87,4 @@ export class Telemetry {
 
 /* The last row as a few short lines, for the overlay. */
 export const rowText = r => `${r.p50} / ${r.p95} / ${r.p99} ms · ${r.hz} Hz\ndropped ${r.dropped} · long ${r.long ? r.long[0] + (r.long[0] ? ` (${r.long[1]} ms)` : '') : '–'}`
-  + `\nhands ${r.hands.on ? `${r.hands.fps}/s · ${r.hands.ms} ms · late ${r.hands.lat} ms` : 'off'}\nmotion ${r.sensor}/s${r.battery == null ? '' : ` · battery ${r.battery}%`}${r.cpu ? ' · cpu ' + r.cpu : ''}`;
+  + `\nhands ${r.hands.on ? `${r.hands.fps}/s · ${r.hands.ms} ms · late ${r.hands.lat} ms` : 'off'}\nmotion ${r.sensor}/s · picture ${r.cam} ms old${r.battery == null ? '' : ` · battery ${r.battery}%`}${r.cpu ? ' · cpu ' + r.cpu : ''}`;

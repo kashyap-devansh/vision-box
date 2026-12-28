@@ -19,7 +19,7 @@ import {Governor} from './governor.js';
    swapLR:   swap the L / R labels on your hands. */
 const UI_M = 1.1;   // how far away the on-screen controls look in a VR box (metres)
 const DEF = {vr: true, ipd: 0.46, lensY: 0, viewer: 0, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
-  twinWeb: true, glass: false, stats: false, res: 720, camId: ''};
+  twinWeb: true, glass: false, camLock: false, stats: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
   JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
@@ -242,6 +242,16 @@ async function startCam() {
 }
 video.addEventListener('loadedmetadata', updateFov);
 video.addEventListener('resize', updateFov);
+
+/* When the picture on screen was taken (the camera's own time where the browser gives it), and how old it is by then. */
+const cam = {t: 0, age: 0};
+function camFrame(now, meta) {
+  video.requestVideoFrameCallback(camFrame);
+  const c = meta.captureTime, n = performance.now();
+  cam.t = c > 0 && c <= n + 1 && n - c < 1000 ? c : n;
+  cam.age = cam.age * 0.9 + (n - cam.t) * 0.1;
+}
+video.requestVideoFrameCallback?.(camFrame);
 
 /* Next back camera. Many phones have a wide-angle one: it shows more of the room. */
 async function nextCamera() {
@@ -1030,7 +1040,7 @@ acts.exit = () => {
 };
 /* ---------- measurements (js/telemetry.js) ---------- */
 const statsEl = $('#stats');
-const tele = new Telemetry(() => ({hands: {fps: hands.fps, ms: hands.ms, lat: hands.lat || 0, on: hands.on}, readings: head.n, off: gov.active.map(s => s.name)}),
+const tele = new Telemetry(() => ({hands: {fps: hands.fps, ms: hands.ms, lat: hands.lat || 0, on: hands.on}, readings: head.n, cam: cam.age, off: gov.active.map(s => s.name)}),
   r => { statsEl.textContent = rowText(r); });
 function applyStats() {
   tele.setOn(S.stats && running());
@@ -1159,9 +1169,12 @@ function frame(now) {
   // Holding still: the sensor's tiny jitter (under ~0.1°) is ignored, so a still phone gives a perfectly still
   // picture (every camera change moves every window on screen), and anything bigger is eased onto at the same
   // speed whatever the screen's refresh rate.
-  const view = head.predict(now + 1000 / Math.max(30, drawFps));
+  // Or (a setting) where the head was when the camera took the picture now on screen: windows then sit still against the
+  // room in it, but move as late, and as seldom (30 times a second), as the picture does.
+  const locked = S.camLock && cam.t && now - cam.t < 300 && !eye.classList.contains('nocam');
+  const view = locked ? head.at(cam.t) : head.predict(now + 1000 / Math.max(30, drawFps));
   const ang = camera.quaternion.angleTo(view);
-  if (head.moving) camera.quaternion.copy(view);
+  if (head.moving || (locked && now - head.movedAt < 400)) camera.quaternion.copy(view);
   else if (ang > 0.0018) camera.quaternion.slerp(view, 1 - Math.exp(-dt * 20));
   camera.updateMatrixWorld();
   wm.head();
@@ -1271,7 +1284,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {gov, tele, rec, acts, get cam() { return {stream: camStream, lost: camLost}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {gov, tele, rec, acts, get cam() { return {stream: camStream, lost: camLost, t: cam.t}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, eyeY, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

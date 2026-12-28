@@ -1,22 +1,10 @@
 /* TRK-03: the view is moved on to when a frame is seen. Two parts: head tracking on its own with made-up readings and
    clock (a 60 Hz sensor, a 120 Hz screen), compared with where the head really is; and the whole app with stand-ins for
    the phone's sensors.  node test/cdp.mjs "http://127.0.0.1:8000/?test&nohands" 915 412 test/predict.mjs */
-import {ok, until, boot} from './check.mjs';
+import {ok, until, boot, fakeSensors} from './check.mjs';
 export default async ({ev, sleep, send}) => {
   // Stand-ins: the head swings 40° each way, read 60 times a second, whatever rate is asked for.
-  await send('Page.addScriptToEvaluateOnNewDocument', {source: `(() => {
-    window.__asked = {};
-    const yaw = t => 0.7 * Math.sin(t / 1000), rate = t => 0.7 * Math.cos(t / 1000);
-    window.__truth = yaw;
-    const make = (name, read) => class extends EventTarget {
-      constructor(o) { super(); __asked[name] = o; }
-      start() { this.iv = setInterval(() => { const t = performance.now() - 4; this.timestamp = t; read(this, t); this.dispatchEvent(new Event('reading')); }, 1000 / 60); }
-      stop() { clearInterval(this.iv); } };
-    // the app turns the sensor's world (z up) into its own (y up): a turn about its z axis, of a phone held upright
-    window.RelativeOrientationSensor = make('orientation', (s, t) => { const a = Math.SQRT1_2, c = Math.cos(yaw(t) / 2), d = Math.sin(yaw(t) / 2); s.quaternion = [a * c, a * d, a * d, a * c]; });
-    window.Gyroscope = make('gyro', (s, t) => { s.x = 0; s.y = rate(t); s.z = 0; });
-    const q = navigator.permissions.query.bind(navigator.permissions);
-    navigator.permissions.query = d => /gyro|accel/.test(d.name) ? Promise.resolve({state: 'granted'}) : q(d); })()`});
+  await fakeSensors(send);
   await boot(ev, {vr: true});
 
   const sim = o => ev(`(async o => {

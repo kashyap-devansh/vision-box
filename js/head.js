@@ -14,6 +14,7 @@ const WIN = 100, START = 0.05, STOP = 0.02;
    refresh). While you turn, the view is moved on by how fast you're turning for that long, AHEAD ms at most: further
    than that a guess does more harm than good when you stop. It fades in between START and FULL (rad/s), so the slow
    end, where a sensor's noise is most of the signal, isn't shaken by it. */
+const PAST = 300;   // ms of history kept for at()
 const AHEAD = 25, FULL = 0.2, HZ = 120;
 
 export class Head {
@@ -25,6 +26,8 @@ export class Head {
     this._e = new THREE.Euler();
     this._q0 = new THREE.Quaternion();
     this.hist = [];      // recent samples {t, q}, oldest first
+    this.past = [];      // the last 300 ms, for at()
+    this.movedAt = -1e9; // when the head last turned
     this.rate = 0;       // how fast the head turns (rad/s, over ~100 ms)
     this.moving = false;
     this.view = new THREE.Quaternion();   // where to look for the frame being drawn: see predict()
@@ -39,11 +42,25 @@ export class Head {
     const h = this.hist;
     const s = h.length >= 16 ? h.shift() : {t: 0, q: new THREE.Quaternion()};   // reuse old entries
     s.t = t; s.q.copy(this.q); h.push(s);
+    const p = this.past, old = p.length > 2 && t - p[1].t > PAST ? p.shift() : {t: 0, q: new THREE.Quaternion()};
+    old.t = t; old.q.copy(this.q); p.push(old);
     while (h.length > 2 && t - h[1].t >= WIN) h.shift();
     const o = h[0], span = (t - o.t) / 1000;
     if (span <= 0) return;
     this.rate = o.q.angleTo(this.q) / span;
     this.moving = this.moving ? this.rate > STOP : this.rate > START;
+    if (this.moving) this.movedAt = t;
+  }
+
+  /* Where the head was looking at time t (up to 300 ms ago), between the two readings around it. */
+  at(t) {
+    const p = this.past, v = this.view;
+    let i = p.length - 1;
+    if (i < 0 || t >= p[i].t) return v.copy(this.q);
+    while (i > 0 && p[i - 1].t > t) i--;
+    if (i === 0) return v.copy(p[0].q);
+    const a = p[i - 1], b = p[i];
+    return v.slerpQuaternions(a.q, b.q, (t - a.t) / Math.max(0.001, b.t - a.t));
   }
 
   /* How fast the head turns right now, around the screen's own axes (rad/s): the gyroscope says so itself; without it,

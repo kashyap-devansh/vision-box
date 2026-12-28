@@ -23,3 +23,20 @@ export async function boot(ev, settings) {
 /* With &nohands the model isn't loaded (it would only slow the computer down: the hand here is a fake one);
    this lets the app take the fake hand. */
 export const fakeHand = ev => ev(`__vb.S.hands = true; __vb.hands.onResult = () => {}; __vb.setMirror(false); 1`);
+
+/* Stand-ins for the phone's motion sensors, before the app loads: __truth(t) is where the head really looks (yaw, radians). */
+export async function fakeSensors(send) {
+  await send('Page.addScriptToEvaluateOnNewDocument', {source: `(() => {
+    window.__asked = {};
+    const yaw = t => 0.7 * Math.sin(t / 1000), rate = t => 0.7 * Math.cos(t / 1000);
+    window.__truth = yaw;
+    const make = (name, read) => class extends EventTarget {
+      constructor(o) { super(); __asked[name] = o; }
+      start() { this.iv = setInterval(() => { const t = performance.now() - 4; this.timestamp = t; read(this, t); this.dispatchEvent(new Event('reading')); }, 1000 / 60); }
+      stop() { clearInterval(this.iv); } };
+    // the app turns the sensor's world (z up) into its own (y up): a turn about its z axis, of a phone held upright
+    window.RelativeOrientationSensor = make('orientation', (s, t) => { const a = Math.SQRT1_2, c = Math.cos(yaw(t) / 2), d = Math.sin(yaw(t) / 2); s.quaternion = [a * c, a * d, a * d, a * c]; });
+    window.Gyroscope = make('gyro', (s, t) => { s.x = 0; s.y = rate(t); s.z = 0; });
+    const q = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = d => /gyro|accel/.test(d.name) ? Promise.resolve({state: 'granted'}) : q(d); })()`});
+}

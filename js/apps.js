@@ -800,6 +800,7 @@ export function initApps(ctx) {
       ${seg('res', 'Camera quality', [[720, '720p'], [1080, '1080p']])}
       ${tog('glass', 'Frosted glass')}
       ${tog('twinWeb', 'Web pages in both eyes (off: left eye only, so the eyes never see different things)')}
+      ${seg('camLock', 'While you turn, windows keep up with', [[false, 'Your head'], [true, 'The camera picture']])}
       <h3>Hands</h3>
       ${tog('hands', 'Hand tracking')}
       ${seg('aim', 'Point with', [['ray', 'Fingertip'], ['look', 'Look + pinch']])}
