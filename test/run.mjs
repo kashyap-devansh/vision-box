@@ -48,6 +48,7 @@ const TESTS = [
   {name: 'updown', url: N, w: 915, h: 412, script: 'updown'},
   {name: 'late', url: N, w: 915, h: 412, script: 'late'},
   {name: 'security', url: N, w: 915, h: 412, script: 'security'},
+  {name: 'garbage', url: N, w: 915, h: 412, script: 'garbage'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

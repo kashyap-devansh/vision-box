@@ -466,10 +466,12 @@ function penPoint(x, y) {   // in the air: a bigger (closer) hand draws nearer
   return rayDir(x, y).multiplyScalar(clamp(170 / Math.max(size, 40), 0.6, 2.6));
 }
 // A stroke point on screen: on a window through the window's on-screen mapping, in the air by the camera.
-function strokeScr(s, v) {
-  if (s.w) return localToScreen(s.w.obj, v.x, v.y);
+function strokeScr(s, v, out = [0, 0]) {
+  if (s.w) return localToScreen(s.w.obj, v.x, v.y, out);
   tv.copy(v).project(camera);
-  return tv.z > 1 ? null : [(tv.x + 1) / 2 * EW, (1 - tv.y) / 2 * EH];
+  if (tv.z > 1) return null;
+  out[0] = (tv.x + 1) / 2 * EW; out[1] = (1 - tv.y) / 2 * EH;
+  return out;
 }
 function startStroke() {
   const w = hotWin?.__win;
@@ -490,19 +492,21 @@ function projectStrokes() {
   for (const s of strokes) {
     if (s.pts.length < 2) continue;
     if (s.w && (!wm.wins.has(s.w.id) || !s.w.obj.visible)) continue;
-    const pts = s.pts.map(v => strokeScr(s, v));
+    const at = s.at || (s.at = []), pts = s.scr || (s.scr = []);   // a drawing's points on screen: the same arrays every frame
+    pts.length = s.pts.length;
+    for (let i = 0; i < pts.length; i++) pts[i] = strokeScr(s, s.pts[i], at[i] || (at[i] = [0, 0]));
     const depth = s.w ? s.w.obj.position.length() : s.pts[0].length();
-    out.push({c: s.c, pts, lw: (s.w ? 0.009 : 0.013) * f / Math.max(0.2, depth)});
+    const path = new Path2D();   // drawn six times (three strokes for the glow, two eyes): walked through once
+    let on = false;
+    for (const p of pts) { if (!p) { on = false; continue; } if (on) path.lineTo(p[0], p[1]); else path.moveTo(p[0], p[1]); on = true; }
+    out.push({c: s.c, path, lw: (s.w ? 0.009 : 0.013) * f / Math.max(0.2, depth)});
   }
   return out;
 }
 function drawStrokes(c, lines) {
   for (const s of lines) {
     for (const [lw, a, col] of [[s.lw * 2.6, 0.25, s.c], [s.lw, 1, s.c], [s.lw * 0.35, 0.9, '#fff']]) {
-      c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
-      let on = false;
-      for (const p of s.pts) { if (!p) { on = false; continue; } on ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); on = true; }
-      c.stroke();
+      c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = lw; c.stroke(s.path);
     }
   }
   c.globalAlpha = 1;
@@ -1185,7 +1189,7 @@ function frame(now) {
   updatePointer(now, dt);
   wm.update(dt);
   cssRender();
-  twins.render(camera, [...wm.wins.values(), ...wm.dying], []);   // (the on-screen controls are drawn above the copies now)
+  twins.render(camera, wm.shown());   // (the on-screen controls are drawn above the copies now)
   drawHud(now);
   drawMarks();
 }

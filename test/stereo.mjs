@@ -1,13 +1,15 @@
 /* VR box depth: how far each window is shifted between the eyes (disparity) at its distance, and that it follows
    the distance and the "3D depth" setting. Screenshots of both eyes too.
    node test/cdp.mjs "http://127.0.0.1:8000/?test&nohands" 915 412 test/stereo.mjs */
-import {ok, boot, fakeHand} from './check.mjs';
+import {ok, until, boot, fakeHand} from './check.mjs';
 import {at} from './hand.mjs';
 const OUT = process.env.OUT;
 export default async ({ev, shot, sleep}) => {
   await boot(ev, {vr: true});
+  // every window has stopped gliding (on a slow computer that takes longer), and been drawn there
+  const still = async () => { await sleep(300); await until(ev, `[...__vb.wm.wins.values()].every(w => w.springs.every(s => s.idle) && w.dk === w.dkv)`, 12000); await sleep(400); };
   await ev(`__vb.apps.openApp('clock'); __vb.apps.openApp('weather'); 1`);
-  await sleep(2500);
+  await still();
   // Where the right-eye copy really lands, worked out from the two reflections (see js/flat.js), next to the shift wanted.
   const info = async () => Object.fromEntries((await ev(`[...__vb.wm.wins.values()].map(w => { const u = w.obj.userData, px = s => +(s.match(/-?[\\d.]+px/) || [NaN])[0].replace('px', '');
     return {id: w.id, m: +w.obj.position.length().toFixed(2), dis: u.dis, shift: 2 * (parseFloat(u.outer.style.width) - __vb.eye().EW) - px(u.inner.style.webkitBoxReflect)}; })`)).map(w => [w.id, w]));
@@ -28,11 +30,11 @@ export default async ({ev, shot, sleep}) => {
   if (OUT) await shot(OUT + 'st_1.png');
   // + as far as it goes on YouTube: closer -> bigger shift, never more than 1 degree
   await ev(`for (let i = 0; i < 3; i++) __vb.wm.nudgeDist(__vb.wm.get('yt'), -1); 1`);
-  await sleep(2500);
+  await still();
   w = await info();
   is('YouTube after 3x closer', w.yt, 1.71, want(1.71)); is('clock, unmoved', w.clock, 1.81, want(1.81));
   if (OUT) await shot(OUT + 'st_2.png');
-  await ev(`for (let i = 0; i < 12; i++) __vb.wm.nudgeDist(__vb.wm.get('yt'), -1); 1`); await sleep(2500); w = await info();
+  await ev(`for (let i = 0; i < 12; i++) __vb.wm.nudgeDist(__vb.wm.get('yt'), -1); 1`); await still(); w = await info();
   ok(`OPT-06 as close as it goes (${w.yt.m} m): ${w.yt.dis} px, not past the controls`, w.yt.dis <= c && w.yt.dis >= want(1.81));
   await ev(`__vb.S.depth = 2; __vb.ctx.apply('depth'); 1`); await sleep(1000); w = await info(); const c2 = await hud();
   ok(`OPT-06 Exaggerated: up to 2 degrees (${Object.values(w).map(x => x.id + ' ' + x.dis).join(', ')}, controls ${c2})`, Math.abs(w.clock.dis - want(1.81, 2)) <= 1 && w.clock.dis > want(1.81) && c2 === Math.round(2 * deg) && Object.values(w).every(x => x.dis <= c2));

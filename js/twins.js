@@ -8,6 +8,7 @@ import {FlatRenderer} from './flat.js';
 /* A copy nobody sees costs as much as one you do: a video is downloaded and decoded a second time, a page runs a second
    time. So while its window is outside your view or faded back, the copy rests: a video after REST ms (paused), a web
    page after REST_WEB ms (let go; it loads again when you look back, so not for a short glance away). */
+const NONE = [], PTS = [[0, 0], [0, 0], [0, 0], [0, 0]];   // (made once: these are needed for every window, every frame)
 const REST = 2000, REST_WEB = 20000;
 export class Twins {
   constructor(container) {
@@ -132,7 +133,7 @@ export class Twins {
      screen (js/flat.js), so this is plain 2D: a nearer window's corners go to the screen, then into this
      window's own pixels. The on-screen controls (`scr`: outlines in eye pixels, [[x, y], ...]) are always in
      front, so they get holes too, shaped like them. */
-  render(camera, all = [], scr = []) {
+  render(camera, all = [], scr = NONE) {
     this.scr = scr;
     if (!this.on || !this.map.size) return;
     for (const [w, t] of this.map) {
@@ -181,11 +182,12 @@ export class Twins {
       if (q === w || !Q?.on || !q.obj.visible || (+q.el.style.zIndex || 0) <= z || (q.o && q.o.v < 0.05)) continue;
       const {W: qW, H: qH, parts} = this.box(q);
       for (const [x0, y0, x1, y1] of parts) {
-        const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([px, py]) => {
-          const u = px - qW / 2, v = py - qH / 2;
-          return toLocal(Q.sx + sh + Q.a * u + Q.c * v, Q.sy + Q.b * u + Q.d * v);
-        });
-        path += this.quad(pts, W, H);
+        for (let i = 0; i < 4; i++) {   // its corners, clockwise from the top left
+          const u = (i === 0 || i === 3 ? x0 : x1) - qW / 2, v = (i < 2 ? y0 : y1) - qH / 2;
+          const dx = Q.sx + sh + Q.a * u + Q.c * v - A.sx, dy = Q.sy + Q.b * u + Q.d * v - A.sy;
+          PTS[i][0] = (A.d * dx - A.c * dy) / det + W / 2; PTS[i][1] = (-A.b * dx + A.a * dy) / det + H / 2;
+        }
+        path += this.quad(PTS, W, H);
       }
     }
     for (const poly of this.scr || []) path += this.quad(poly.map(([sx, sy]) => toLocal(sx, sy)), W, H);

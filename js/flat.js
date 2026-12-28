@@ -64,7 +64,7 @@ export class FlatRenderer {
     so.className = 'fso'; si.className = 'fsi';
     si.appendChild(w); so.appendChild(si);
     this.domElement.appendChild(so);
-    u.wrap = w; u.outer = so; u.inner = si; u.W = el.offsetWidth; u.H = el.offsetHeight; u.s = 0; u.dis = 0; u.rk = '';
+    u.wrap = w; u.outer = so; u.inner = si; u.W = el.offsetWidth; u.H = el.offsetHeight; u.s = 0; u.dis = 0; u.ow = u.g = u.eW = -1;
     u.ro = new ResizeObserver(es => { for (const e of es) { const b = e.borderBoxSize?.[0]; u.W = b ? b.inlineSize : el.offsetWidth; u.H = b ? b.blockSize : el.offsetHeight; u.fit = true; } });
     u.ro.observe(el);
     o.addEventListener('removed', () => { u.ro.disconnect(); so.remove(); u.wrap = null; });
@@ -118,16 +118,15 @@ FlatRenderer.prototype.depth = function (u, z, f) {
   // Right-eye copy at T - dis. The inner mirror image lands G px right of the eye (off both eyes); the outer
   // element reaches to the second mirror line and reflects at its own edge (Chrome only draws the copy of a copy
   // that way, like #stage), placed so the mirrored mirror image lands at T - dis: 2*g2 - G = T - dis.
-  let rk = '';
+  let ow = 0, g = 0;
   if (st) {
     const s = st.T - dis;
-    let G = Math.round(st.T + this.W + 40);
-    if ((s + G) % 2) G++;
-    rk = `${this.W + (s + G) / 2}|${G}`;
+    g = Math.round(st.T + this.W + 40);
+    if ((s + g) % 2) g++;
+    ow = this.W + (s + g) / 2;
   }
-  if (rk !== u.rk) {
-    u.rk = rk;
-    const [ow, g] = rk ? rk.split('|') : ['', ''];
+  if (ow !== u.ow || g !== u.g || this.W !== u.eW) {
+    u.ow = ow; u.g = g; u.eW = this.W;
     u.outer.style.width = ow ? ow + 'px' : '';
     u.outer.style.right = ow ? 'auto' : '';
     u.outer.style.webkitBoxReflect = ow ? 'right 0px' : '';
@@ -138,10 +137,11 @@ FlatRenderer.prototype.depth = function (u, z, f) {
 };
 
 /* Window pixels (three.js local units: from the centre, y up) <-> screen pixels, as last drawn. */
-export function localToScreen(o, lx, ly) {
+export function localToScreen(o, lx, ly, out = [0, 0]) {   // out: filled in and returned (pass your own when asking every frame)
   const a = o.userData.aff;
   if (!a?.on) return null;
-  return [a.sx + a.a * lx - a.c * ly, a.sy + a.b * lx - a.d * ly];
+  out[0] = a.sx + a.a * lx - a.c * ly; out[1] = a.sy + a.b * lx - a.d * ly;
+  return out;
 }
 export function screenToLocal(o, x, y) {
   const a = o.userData.aff;

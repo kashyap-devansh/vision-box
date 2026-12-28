@@ -89,6 +89,7 @@ export class WM {
     const w = {id, el, body: el.querySelector('.panel'), abar: el.querySelector('.abar'), obj, kind, wi, pw, ph, ask: [o.w, o.h], s: pr?.s || o.scale || 1, dk: pr?.dk || 1, dkv: pr?.dk || 1, ws: kind === 'tile' || kind === 'float' ? this.cur : -1,
       sticky: !!o.follow || kind === 'ui', modal: !!o.modal, lazy: o.lazy ?? 0, onClose: o.onClose, oy: 0, op: 0, fy: 0, fp: 0, rel: 0,
       y: new Spring(this.yaw), p: new Spring(this.pitch), d: new Spring(dist), sc: new Spring(0.96), o: new Spring(0)};
+    w.springs = [w.y, w.p, w.d, w.sc, w.o];
     el.__win = w;
     this.raise(w);
     this.scene.add(obj);
@@ -274,6 +275,15 @@ export class WM {
     }
   }
 
+  /* All windows, also the ones fading out. The same array every time (it's asked for several times a frame): don't keep it. */
+  shown() {
+    const l = this._shown || (this._shown = []);
+    l.length = 0;
+    for (const w of this.wins.values()) l.push(w);
+    for (const w of this.dying) l.push(w);
+    return l;
+  }
+
   update(dt) {
     /* Following you, the way headsets do it ("lazy follow"): the window holds still in the room while you look
        around a little (so it doesn't swim with every small head or phone movement), and once it's drifted
@@ -302,12 +312,12 @@ export class WM {
     // Springs: slightly under-damped, like Hyprland's default curve with its small overshoot.
     if (this.zDirty || this.wins.size + this.dying.size !== this.zN) { this.zN = this.wins.size + this.dying.size; this.sortZ(); }
     const steps = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / steps;
-    for (const w of [...this.wins.values(), ...this.dying]) {
+    for (const w of this.shown()) {
       // Held windows stick to the pointer (it is already smoothed): stiff and critically damped, no wobble.
       const fast = w.dragging || w.sticky;
       const K = w.dragging ? 700 : fast ? 150 : 150, C = w.dragging ? 53 : fast ? 25 : 21;   // following: ~0.3 s, no overshoot
       let moved = false;
-      for (const s of [w.y, w.p, w.d, w.sc, w.o]) {
+      for (const s of w.springs) {
         if (s.idle) { if (s.v !== s.t) { s.v = s.t; moved = true; } continue; }
         for (let i = 0; i < steps; i++) s.step(h, s === w.o ? 320 : K, s === w.o ? 36 : C);
         moved = true;

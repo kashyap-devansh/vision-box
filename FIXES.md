@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 37 / 44 done
+**Progress:** 38 / 44 done
 
 ---
 
@@ -272,9 +272,10 @@ Items marked 🥽 also need a check in a real VR box.
   - Where: `js/head.js:52-63`
   - Done: after 1.2 s without a reading it still goes to the arrow keys, but keeps listening: the first reading that comes switches the view to the motion sensor, puts the windows in front of where you look now, says "Motion sensor found", and turns the arrow keys and right-drag off. `test/late.mjs`: a phone with no sensor readings until long after Start.
 
-- [ ] **PERF-06: Arrays and vectors created every frame**
+- [x] **PERF-06: Arrays and vectors created every frame**
   - Fix: Reuse arrays, vectors and sets in the frame loop, window update and hit test.
   - Where: `js/main.js:354`, `js/main.js:582`, `js/main.js:1000`, `js/wm.js:268-273`
+  - Done: measured first. The frame loop itself was modest (about 10 KB a frame); air drawings were the real cost, because every point was gone through six times a frame (three lines for the glow, two eyes). Each drawing is now one path, made once a frame, and the lists of windows, springs, corners and points are the same arrays every time. A 600-point drawing with four windows: 192 KB a frame before, 47 now (more than half of it is handing the points to the canvas). `test/garbage.mjs`. Left as it was: about 1.5 KB for each hand reading, 30 times a second. `reg-vr` and `stereo` now wait for the app instead of a fixed time (they failed on slow cores).
 
 - [x] **SEC-02/03/04: Small security fixes**
   - Send YouTube messages to `'https://www.youtube.com'` instead of `'*'` (`js/apps.js:248`, `js/apps.js:390-391`).
