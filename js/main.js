@@ -17,7 +17,7 @@ import {Recorder} from './record.js';
    handLines: draw lines over your hands (SK Vision's skeleton). Off: you see just your hand and the cursor.
    swapLR:   swap the L / R labels on your hands. */
 const UI_M = 1.1;   // how far away the on-screen controls look in a VR box (metres)
-const DEF = {vr: true, ipd: 0.46, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
+const DEF = {vr: true, ipd: 0.46, lensY: 0, viewer: 0, depth: 1, fov: 66, world: 0.6, hands: true, aim: 'ray', handLines: false, twoHands: false, swapLR: false, dwellGaze: true,
   twinWeb: true, glass: false, stats: false, res: 720, camId: ''};
 // v5: SK Vision look. Keep the earlier settings that still mean the same thing.
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
@@ -26,7 +26,14 @@ const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, worl
    so there VisionBox runs in hand only. (Not saved: the settings stay as you chose them until you change one.) */
 const canVR = CSS.supports('-webkit-box-reflect', 'right 0px'), NO_VR = 'VR box mode needs Chrome or Safari';
 if (!canVR) S.vr = false;
-const saveS = () => store.set('settings5', S);
+/* Headsets: each has its own lens spacing, picture height and world size. Whatever is changed is kept for the one in use. */
+S.viewers = Array.isArray(S.viewers) ? S.viewers : [];
+const saveS = () => { S.viewers[S.viewer] = {ipd: S.ipd, lensY: S.lensY, world: S.world}; store.set('settings5', S); };
+function pickViewer(n) {
+  saveS();
+  S.viewer = n; Object.assign(S, S.viewers[n]);   // (a new one starts out like the one before)
+  saveS(); layout();
+}
 const params = new URLSearchParams(location.search);
 if (params.has('nohands')) S.hands = false; // for testing only, not saved
 
@@ -55,7 +62,8 @@ const acts = Object.assign({}, apps.acts);
 
 /* ---------- layout: one real eye, mirrored twice into the other ---------- */
 let DPR = 1;   // the hand / cursor / drawing layer's pixel density
-let EW = 1, EH = 1, eyeX = 0, EYE_T = 0, UI_DIS = 0;
+let EW = 1, EH = 1, eyeX = 0, eyeY = 0,   // the left eye's size and its corner on the screen: eye pixels + (eyeX, eyeY) = page pixels
+   EYE_T = 0, UI_DIS = 0;
 function layout() {
   const W = innerWidth, H = innerHeight;
   if (S.vr && !canVR) { S.vr = false; saveS(); toast(NO_VR, 4000, 1); }   // picked in the settings or the menu
@@ -63,6 +71,8 @@ function layout() {
   document.body.classList.toggle('handheld', !S.vr);
   document.body.classList.toggle('glass', S.glass);
   wm.setDistK(S.vr ? 1 : 1.5);
+  eyeY = S.vr ? -Math.round(S.lensY * H) : 0;   // every layer is moved by this (css: --lensY)
+  document.body.style.setProperty('--lensY', eyeY + 'px');
   if (S.vr) {
     // Each eye is centred under its lens: T = distance between the two eye centres.
     const T = Math.round(S.ipd * W);
@@ -115,6 +125,7 @@ function uiDepth() {
   UI_DIS = vrL && S.depth ? Math.round(focal() * 0.063 * S.depth / UI_M) : 0;
   if (vrL) copyEye(stage2, eye2, vrL.T - UI_DIS);
   hudR.style.cssText = `left:${eyeX + EYE_T - UI_DIS}px;width:${EW}px`;
+  $('.xhair', hudR).style.translate = `${UI_DIS}px 0`;   // far away: right in the middle of the eye
 }
 
 /* The camera picture is placed explicitly (not object-fit), so its size is under our control:
@@ -623,14 +634,14 @@ function ray(x, y) {
    else in the frame (see frame()). */
 const ACT = '[data-act],[data-seek]';
 const MAGNET = 26;
-function actAt(x, y) { const e = document.elementFromPoint(eyeX + x, y); return {e, a: e?.closest?.(ACT) || null}; }
+function actAt(x, y) { const e = document.elementFromPoint(eyeX + x, eyeY + y); return {e, a: e?.closest?.(ACT) || null}; }
 /* Is this button really what you'd touch there? Asked a little inside its edge nearest to the cursor. */
 function showsAt(el, r) {
-  const x = clamp(eyeX + ptr.x, r.left, r.right), y = clamp(ptr.y, r.top, r.bottom);
-  return actAt(x + ((r.left + r.right) / 2 - x) * 0.3 - eyeX, y + ((r.top + r.bottom) / 2 - y) * 0.3).a === el;
+  const x = clamp(eyeX + ptr.x, r.left, r.right), y = clamp(eyeY + ptr.y, r.top, r.bottom);
+  return actAt(x + ((r.left + r.right) / 2 - x) * 0.3 - eyeX, y + ((r.top + r.bottom) / 2 - y) * 0.3 - eyeY).a === el;
 }
 function gapTo(el, r = el.getBoundingClientRect()) {   // screen pixels from the cursor to the element's box (0 inside)
-  const x = eyeX + ptr.x, y = ptr.y;
+  const x = eyeX + ptr.x, y = eyeY + ptr.y;
   return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
 }
 function hitTest() {
@@ -805,7 +816,7 @@ let lockUntil = 0, lockAt = null;
 
 function updatePointer(now, dt) {
   const handOn = S.hands && hand.vis && now - hand.t < 500;
-  const useRay = S.aim === 'ray' || !S.vr;
+  const useRay = S.aim === 'ray' || !S.vr || calib;   // (lining up: its buttons stay in place as you look around, so only a finger can reach them)
   // Tracking can drop a few frames. While you drag, hold the pointer still for a moment instead of jumping elsewhere.
   const handDrag = drag && !handOn && (ptr.src === 'ray' || ptr.src === 'look');
   const holding = handDrag && now - hand.t < 700;
@@ -902,7 +913,11 @@ function updatePointer(now, dt) {
     if (hoverEl !== dwellDone) {
       const need = hoverEl.classList.contains('key') ? 450 : 650;
       p = (now - dwellT) / need;
-      if (p >= 1) { activate(hoverEl, false); dwellDone = hoverEl; buzz(8); p = 0; }
+      if (p >= 1) {
+        const again = 'rep' in hoverEl.dataset;   // − / + of a value: goes on while you hold still
+        activate(hoverEl, false); buzz(8); p = 0;
+        if (again) { afterClick.on = false; dwellT = now - need + 300; } else dwellDone = hoverEl;
+      }
     }
   } else if (!dwellOn) { dwellEl = null; if (hoverEl !== dwellDone) dwellDone = null; }
   // The fingertip cursor: a ring on your index tip (on your thumb tip while pinching) that fills while you point
@@ -967,7 +982,7 @@ function twoHands(now, handOn) {
 
 /* Real touches. VR box: a tap anywhere = click where you point (works with the headset's button).
    Hand-held: you touch windows directly. A mouse acts like a direct pointer on desktop. */
-function localPt(e) { return {x: e.clientX - eyeX, y: e.clientY}; }
+function localPt(e) { return {x: e.clientX - eyeX, y: e.clientY - eyeY}; }
 addEventListener('pointerdown', e => {
   if (!document.body.classList.contains('running') || e.button === 2) return;
   e.preventDefault();
@@ -975,6 +990,7 @@ addEventListener('pointerdown', e => {
   if (camLost && performance.now() - camTry > 3000) { retryCam(); return; }   // this tap only brings the camera back
   const direct = !S.vr || e.pointerType === 'mouse';
   if (direct) { touchPtr = {...localPt(e), down: true, t: performance.now()}; ptr.x = touchPtr.x; ptr.y = touchPtr.y; ptr.src = 'touch'; const {el, win} = hitTest(); setHover(el, win); }
+  if (calib && !hoverEl) { calDone(); return; }   // no hand to press Done with: a tap
   press();
 }, {capture: true, passive: false});
 addEventListener('pointermove', e => {
@@ -1004,6 +1020,7 @@ acts.exit = () => {
   wakeLock?.release().catch(() => {}); wakeLock = null;
   tele.setOn(false);
   rec.stop();
+  calShow(false);
 };
 /* ---------- measurements (js/telemetry.js) ---------- */
 const statsEl = $('#stats');
@@ -1027,12 +1044,31 @@ function saveStats() {
   toast('Measurements saved to your downloads', 2500);
 }
 acts['stats.save'] = () => saveStats();
+/* ---------- lining up with the lenses ---------- */
+let calib = false;
+const lensText = () => !S.lensY ? '0' : (S.lensY > 0 ? '↑ ' : '↓ ') + (Math.abs(S.lensY) * 100).toFixed(1) + '%';
+ctx.lensText = lensText; ctx.pickViewer = pickViewer;
+function calShow(on) {
+  calib = on;
+  document.body.classList.toggle('calib', on); $('#calib').hidden = !on;
+  $('#calIpd').textContent = (S.ipd * 100).toFixed(1) + '%'; $('#calY').textContent = lensText();
+}
+acts['cal.open'] = () => {
+  if (!S.vr) { toast('This is for the VR box: switch Mode to VR box first'); return; }
+  wm.close(wm.get('settings')); hideRing(); toggleMenu(false); if (mode === 'draw') setMode('ui');
+  calShow(true);
+  toast('Move the cross until it\'s one cross, in the middle of the lenses, easy to look at', 6000, 1);
+};
+acts['cal.ipd'] = el => { S.ipd = clamp(Math.round((S.ipd + el.dataset.d * 0.005) * 1000) / 1000, 0.36, 0.6); saveS(); layout(); calShow(true); };
+acts['cal.y'] = el => { S.lensY = clamp(Math.round((S.lensY + el.dataset.d * 0.005) * 1000) / 1000, -0.15, 0.15); saveS(); layout(); calShow(true); };
+function calDone() { calShow(false); toast(`Saved for headset ${S.viewer + 1}`, 2000, 1); }
+acts['cal.done'] = calDone;
 ctx.handStatus = () => !S.hands ? 'Off' : handsError || hands.error ? 'Error: ' + (handsError || hands.error) : hands.status === 'restarting' ? 'Restarting…'
   : !hands.ready ? (handsLoading ? 'Loading…' : 'Not loaded')
   : `${hand.vis ? 'Hand seen' : 'No hand'} · ${Math.round(hands.fps)} fps · ${hands.delegate}${hands.mode === 'worker' ? ', background' : ''}`;
 
 function apply(k) {
-  if (k === 'vr' || k === 'ipd' || k === 'glass' || k === 'aim' || k === 'depth') layout();
+  if (k === 'vr' || k === 'ipd' || k === 'lensY' || k === 'glass' || k === 'aim' || k === 'depth') layout();
   if (k === 'twinWeb') { twins.noWeb = S.twinWeb === false; twins.syncAll([...wm.wins.values()]); }
   if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
@@ -1102,7 +1138,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && running()) { keepAwake(); checkCam(); }
 });
 
-async function start(userTap, tour, motionPerm) {
+async function start(userTap, tour, motionPerm, cal) {
   $('#start').hidden = true;
   document.body.classList.add('running');
   if (userTap) {
@@ -1117,6 +1153,7 @@ async function start(userTap, tour, motionPerm) {
     await startCam();
     enableHands();
     if (tour && running()) apps.openTour();
+    if (cal && running()) acts['cal.open']();
     return;
   }
   started = true;
@@ -1135,6 +1172,7 @@ async function start(userTap, tour, motionPerm) {
   enableHands();
   if (!S.hands && welcome) { toast(welcome, 4500); welcome = ''; }
   if (tour) apps.openTour();
+  if (cal && running()) acts['cal.open']();
 }
 
 /* start screen */
@@ -1146,7 +1184,9 @@ function startUI() {
   $('#saveStats').hidden = !tele.log?.rows.length;
   $('#saveRec').hidden = !rec.rec;
   $('#vrOnly').hidden = !S.vr; ipd.value = S.ipd;
-  $('#ipdVal').textContent = Math.round(S.ipd * 100) + '%';
+  $('#ipdVal').textContent = (S.ipd * 100).toFixed(1) + '%';
+  $('#lensY').value = S.lensY; $('#lensYVal').textContent = lensText();
+  for (const b of $('#viewers').children) b.classList.toggle('sel', +b.dataset.v === S.viewer);
   const n = ctx.mediaCount(), m = ctx.trackCount();
   $('#mediaCount').textContent = n || m ? `${n} photos and videos, ${m} songs ready` : '';
 }
@@ -1154,6 +1194,9 @@ mVr.onclick = () => { S.vr = true; saveS(); startUI(); };
 mHand.onclick = () => { S.vr = false; saveS(); startUI(); };
 aRay.onclick = () => { S.aim = 'ray'; saveS(); startUI(); };
 aLook.onclick = () => { S.aim = 'look'; saveS(); startUI(); };
+$('#viewers').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) { pickViewer(+v); startUI(); } };
+$('#lensY').oninput = e => { S.lensY = +e.target.value; saveS(); startUI(); };
+$('#calBtn').onclick = () => start(true, false, askMotion(), true);
 ipd.oninput = () => { S.ipd = +ipd.value; saveS(); startUI(); };
 $('#saveStats').onclick = saveStats;
 $('#saveRec').onclick = saveRec;
@@ -1176,6 +1219,6 @@ startUI();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
   window.__vb = {tele, rec, acts, get cam() { return {stream: camStream, lost: camLost}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
-    toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
+    toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, eyeY, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

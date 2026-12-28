@@ -779,7 +779,10 @@ export function initApps(ctx) {
       <h3>View</h3>
       ${seg('vr', 'Mode', [[true, 'VR box'], [false, 'In hand']])}
       ${num('world', 'World size (VR box)', Math.round(S.world * 100) + '%')}
-      ${num('ipd', 'Eye distance', Math.round(S.ipd * 1000) / 10 + '%')}
+      <div class="srow"><span>Headset (each keeps its own lens settings and world size)</span><div class="segs">${[0, 1, 2].map(i => `<button data-act="viewer.pick" data-v="${i}" class="${S.viewer === i ? 'sel' : ''}">${i + 1}</button>`).join('')}</div></div>
+      <div class="srow"><span>Lenses</span><button data-act="cal.open">Line up with the lenses</button></div>
+      ${num('ipd', 'Lens spacing', Math.round(S.ipd * 1000) / 10 + '%')}
+      ${num('lensY', 'Picture height', ctx.lensText())}
       ${seg('depth', '3D depth (VR box)', [[0, 'Off'], [1, 'Normal'], [2, 'Strong']])}
       ${num('fov', 'Camera angle', S.fov + '°')}
       <div class="srow"><span>Camera</span><button data-act="cam.next">${I['switch-camera']}Switch camera</button></div>
@@ -815,10 +818,12 @@ export function initApps(ctx) {
   acts['set.num'] = el => {
     const k = el.dataset.k, d = +el.dataset.d;
     if (k === 'ipd') S.ipd = clamp(Math.round((S.ipd + d * 0.005) * 1000) / 1000, 0.36, 0.6);
+    if (k === 'lensY') S.lensY = clamp(Math.round((S.lensY + d * 0.005) * 1000) / 1000, -0.15, 0.15);
     if (k === 'fov') S.fov = clamp(S.fov + d * 2, 40, 100);
     if (k === 'world') S.world = clamp(Math.round((S.world + d * 0.05) * 100) / 100, 0.35, 1);
     saveS(); ctx.apply(k); renderSettings();
   };
+  acts['viewer.pick'] = el => { ctx.pickViewer(+el.dataset.v); renderSettings(); };
   acts['set.reset'] = () => { for (const w of [...wm.wins.values()]) if (w.kind !== 'ui') wm.close(w); renderMenu(); };
   acts.recenter = () => { wm.recenter(); toast('Moved everything in front of you', 1400); };
   acts['layout.reset'] = () => {

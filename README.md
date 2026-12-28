@@ -162,7 +162,8 @@ Tested in Chromium on a computer with a fake camera:
 
 | Problem | Fix |
 |---|---|
-| You see two pictures instead of one | Settings → **Eye distance**: change it until the two pictures merge |
+| You see two pictures instead of one | **Line up with the lenses** (start screen or Settings): change the spacing until the two crosses become one |
+| The picture sits too high or too low in the lenses | The same screen: ↑ / ↓. Up to three headsets are remembered |
 | Windows slide when you turn your head | Settings → **Camera angle** |
 | Pinch doesn't click | Run the tutorial: it tells you whether the camera sees your hand and whether pinches register. Good light helps most. Settings → **Status** shows the tracking rate |
 | Room or hands look too big | Settings → **World size** lower, or **Switch camera** to the wide one |
@@ -282,6 +283,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `cursor` | the fingertip cursor keeps up with the finger, without running ahead or wobbling |
 | `stamps` | hand results carry the camera's own times |
 | `pinch` | pointing isn't taken for a pinch; the pinch recorder and its scoring |
+| `lens` | lining up with the lenses: every layer moves together and pointing still lands right |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

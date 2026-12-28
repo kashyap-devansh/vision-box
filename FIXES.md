@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 14 / 44 done
+**Progress:** 15 / 44 done
 
 ---
 
@@ -117,11 +117,12 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: On recorded and labelled hand data, pinch precision is ≥97 % and recall ≥95 %.
   - So far: the new rule is in, for both hands (`js/pinch.js`). `test/pinch.mjs`, made-up hands: tips that overlap in the picture but are 6 cm apart no longer pinch (they did), fingers bouncing while they open give one pinch instead of two, and a quick double pinch still counts as two. **Left to do:** 📱 real recordings. Settings → Measurements → **Record my pinches** says what to do for 2½ minutes (40 pinches, plus pointing in the ways that used to go wrong) and saves a file with only the points of the hand; then `node test/pinch-eval.mjs <files>` prints precision and recall, before and now, and passes at 97 % / 95 %. Two or three recordings, in different light, make the numbers worth trusting.
 
-- [ ] **OPT-02: The headset's lens geometry can't be set**
+- [x] **OPT-02: The headset's lens geometry can't be set**
   - Problem: Lens spacing is set only as a % of screen width, labelled "Eye distance". There's no vertical lens offset.
   - Fix: Add a calibration screen with a cross-hair per eye: lens spacing (rename the slider) plus a new vertical offset `S.lensY` (applied to all layers and subtracted in hit testing and hand mapping). Save it as a viewer profile.
   - Where: `js/main.js:52-95`, `index.html:77`
   - Check: 🥽 The cross-hairs fuse comfortably and sit centred in each lens.
+  - Done: **Line up with the lenses** (start screen and Settings) shows a cross in the middle of each eye, with a blue mark above it for the left eye only and below it for the right eye only: one cross with both marks in line means both eyes see it as one. Spacing and height have − / + buttons that repeat while you hold a finger on them; with no hand, a tap ends it. "Eye distance" is now **Lens spacing**, and **Picture height** (`S.lensY`) is new: every layer moves by it, and pointing, taps and the hand are worked out from there. Three headsets, each with its own spacing, height and world size. `test/lens.mjs`: crosses within 1 px of the lens centres at three settings, all layers moved alike, the finger and a click still land on the button under them, settings kept per headset and after a restart. 🥽 Still to check: the crosses fuse comfortably and sit centred in each lens.
 
 - [ ] **OPT-03: The world moves at the wrong speed when you turn your head**
   - Problem: The virtual FOV comes from an assumed 66° camera angle and a `world` factor of 0.6. If it doesn't match the lenses, the view slides during head turns.

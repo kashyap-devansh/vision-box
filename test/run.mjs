@@ -27,6 +27,7 @@ const TESTS = [
   {name: 'cursor', url: N, w: 915, h: 412, script: 'cursor'},
   {name: 'stamps', url: T, w: 915, h: 412, script: 'stamps'},
   {name: 'pinch', url: N, w: 915, h: 412, script: 'pinch'},
+  {name: 'lens', url: N, w: 915, h: 412, script: 'lens'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

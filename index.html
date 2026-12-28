@@ -35,6 +35,8 @@
     <div id="ui">
       <div id="chip"><i id="dot"></i><span id="chipT">Starting…</span></div>
       <div id="stats" hidden></div>
+      <div id="calib" hidden><button data-act="cal.ipd" data-d="-1" data-rep aria-label="Lenses closer together">−</button><span>Spacing<br><b id="calIpd"></b></span><button data-act="cal.ipd" data-d="1" data-rep aria-label="Lenses further apart">+</button>
+        <button data-act="cal.y" data-d="1" data-rep aria-label="Picture up">↑</button><span>Height<br><b id="calY"></b></span><button data-act="cal.y" data-d="-1" data-rep aria-label="Picture down">↓</button><button class="done" data-act="cal.done">Done</button></div>
       <div class="dbar" id="drawBar" hidden>
         <button class="pen sel" data-act="pen.col" data-c="#5ee0ff" style="background:#5ee0ff" aria-label="Cyan"></button>
         <button class="pen" data-act="pen.col" data-c="#ff4f9a" style="background:#ff4f9a" aria-label="Pink"></button>
@@ -54,8 +56,8 @@
 <!-- Drawn on top in both eyes: your hands, the cursor, air drawings, messages. -->
 <div id="hud">
   <canvas id="handc"></canvas>
-  <div class="ehud" id="hudL"><div class="vignette"></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div><div class="toast"></div></div>
-  <div class="ehud" id="hudR"><div class="vignette"></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div><div class="toast"></div></div>
+  <div class="ehud" id="hudL"><div class="vignette"></div><div class="xhair"><svg viewBox="-80 -80 160 160"><circle r="34"/><path d="M-60 0H60M0 -34V34"/><path class="own" d="M0 -57V-40"/></svg></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div><div class="toast"></div></div>
+  <div class="ehud" id="hudR"><div class="vignette"></div><div class="xhair"><svg viewBox="-80 -80 160 160"><circle r="34"/><path d="M-60 0H60M0 -34V34"/><path class="own" d="M0 40V57"/></svg></div><div class="reticle"><i></i></div><div class="cursor"><i></i></div><div class="toast"></div></div>
 </div>
 
 <section id="start">
@@ -75,7 +77,10 @@
         <button id="mHand" type="button">In hand<small>Phone held in front of you</small></button>
       </div>
       <div id="vrOnly">
-        <label class="slider">Eye distance <input id="ipd" type="range" min="0.36" max="0.6" step="0.005"><output id="ipdVal"></output></label>
+        <div class="seg" id="viewers" role="group" aria-label="Your headset, each with its own lens settings"><button type="button" data-v="0">Headset 1</button><button type="button" data-v="1">Headset 2</button><button type="button" data-v="2">Headset 3</button></div>
+        <label class="slider">Lens spacing <input id="ipd" type="range" min="0.36" max="0.6" step="0.005"><output id="ipdVal"></output></label>
+        <label class="slider">Picture height <input id="lensY" type="range" min="-0.15" max="0.15" step="0.005"><output id="lensYVal"></output></label>
+        <button id="calBtn" type="button" class="ghost">Line up with the lenses</button>
       </div>
     </div>
 
