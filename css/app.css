@@ -33,7 +33,9 @@ body.vr.running{background:#000}
 #space{position:absolute;top:0}
 #eye2{position:absolute;top:0;overflow:hidden;pointer-events:none}
 #cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;transition:filter .7s var(--ease);opacity:.999}
-body.cinema #cam{filter:brightness(.16) saturate(.6)}
+/* Cinema mode dims the room, but you can always make it out; with a hand up it's shown as it is. */
+body.cinema #cam{filter:brightness(.38) saturate(.7)}
+body.cinema.handup #cam{filter:none;transition-duration:.2s}
 #eye.nocam{background:radial-gradient(120% 80% at 50% 0%,#12324a 0%,#05070c 60%)}
 #eye.nocam #cam{display:none}
 #space>div{position:absolute;inset:0}
@@ -391,6 +393,7 @@ body.handheld .ytcatch{display:none}
 #start .card{width:min(440px,100%);display:flex;flex-direction:column;gap:14px;text-align:left}
 #start h1{font:700 46px/1.02 Inter,sans-serif;margin:0;letter-spacing:-.02em}
 #start h1 span{color:var(--acc)}
+#start .safe{margin:0;padding:12px 14px;border-radius:14px;background:rgba(255,190,60,.12);border:1px solid rgba(255,190,60,.45);color:#ffdf9e;font-size:15px;line-height:1.45}
 #start .lead{color:#c3cce0;margin:0;font-size:17px}
 #start .tips{margin:0;padding-left:20px;color:#c3cce0}
 #start .grp{display:flex;flex-direction:column;gap:8px}
@@ -406,6 +409,7 @@ body.handheld .ytcatch{display:none}
 #start details ul{padding-left:18px;margin:10px 0 0}
 #start li{margin:4px 0}
 #start b{color:var(--acc)}
+#start .safe b{color:#fff}
 .seg{display:flex;gap:8px}
 .seg button{flex:1;flex-direction:column;gap:3px;min-height:62px!important}
 .seg button small{font:500 12px Inter,sans-serif;color:var(--dim)}

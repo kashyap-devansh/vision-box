@@ -815,6 +815,7 @@ function remember(now) { trail.push({x: ptr.x, y: ptr.y, t: now}); while (trail.
 function before(now, ms) { for (let i = trail.length - 1; i >= 0; i--) if (now - trail[i].t >= ms) return trail[i]; return trail[0]; }
 let lockUntil = 0, lockAt = null;
 
+let upAt = 0, handUp = false;
 function updatePointer(now, dt) {
   const handOn = S.hands && hand.vis && now - hand.t < 500;
   const useRay = S.aim === 'ray' || !S.vr || calib;   // (lining up: its buttons stay in place as you look around, so only a finger can reach them)
@@ -921,6 +922,10 @@ function updatePointer(now, dt) {
       }
     }
   } else if (!dwellOn) { dwellEl = null; if (hoverEl !== dwellDone) dwellDone = null; }
+  // Cinema mode: put a hand up and the room is there again, until a moment after it's gone.
+  if (handOn) upAt = now;
+  const up = !!upAt && now - upAt < 1500;
+  if (up !== handUp) { handUp = up; document.body.classList.toggle('handup', up); }
   // The fingertip cursor: a ring on your index tip (on your thumb tip while pinching) that fills while you point
   // and hold, cyan over something you can press.
   const fing = ptr.src === 'ray' && handOn;

@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 18 / 44 done
+**Progress:** 19 / 44 done
 
 ---
 
@@ -143,10 +143,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: `chrome://media-internals` shows hardware decoding for both players. Data used per 10-minute video is recorded.
   - Done: when a window is out of view or faded back, its right-eye copy rests: a video pauses after 2 s, a web page is let go after 20 s. It wakes a little before the window comes into view, and a video goes straight to where the left eye's player is, covered while it seeks. "Web pages in both eyes" (STR-01) and the governor (PERF-05) turn page copies off altogether. `test/rest.mjs`: all of that, with a real YouTube video. While a video is in front of you both eyes still need their own player: the browser can't mirror another site's page. 📱 Still to do, needs a phone: hardware decoding of both players in `chrome://media-internals`, and the data used for a 10-minute video.
 
-- [ ] **UX-02: Cinema mode nearly hides the room, and there's no safety notice**
+- [x] **UX-02: Cinema mode nearly hides the room, and there's no safety notice**
   - Fix: Add a "Use seated, clear the space around you" notice on the start screen and in the tutorial. Keep the camera at 30 % or more in cinema mode, and show it in full when a hand appears or the palm is shown.
   - Where: `css/app.css:34`, `index.html:60-113`
   - Check: The notice is visible. In cinema mode the room stays visible.
+  - Done: "Use it sitting down, with the space around you clear" is at the top of the start screen and on the tutorial's first page. Cinema mode dims the room to 38 % instead of 16 %, and shows it as it is while a hand is up (until 1.5 s after). `test/safety.mjs`: all of it.
 
 - [ ] **TRK-02: Windows swim against the camera picture**
   - Problem: Windows use the newest sensor reading, while the camera picture is older.

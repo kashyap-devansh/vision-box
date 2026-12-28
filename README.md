@@ -292,6 +292,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `turn` | windows stay on what the camera sees when you turn, if its angle is set right |
 | `governor` | quality goes down step by step when the phone can't keep up, and comes back |
 | `rest` | the right eye's copy of a video or page rests while you can't see it |
+| `safety` | the safety notice, and cinema mode never hides the room |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
