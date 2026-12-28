@@ -1096,13 +1096,15 @@ function frame(now) {
   if (dt > 0) drawFps = drawFps * 0.95 + Math.min(120, 1 / Math.max(dt, 1 / 240)) * 0.05;
   if (document.visibilityState === 'visible') { watchPerf(dt); tele.frame(now); }
   head.update(dt);
-  // Turning your head: the view is exactly the sensor's, no smoothing (smoothing here is lag you feel).
+  // Turning your head: the view is the sensor's, moved on to when this frame will be seen (one screen refresh from
+  // now), with no smoothing (smoothing here is lag you feel).
   // Holding still: the sensor's tiny jitter (under ~0.1°) is ignored, so a still phone gives a perfectly still
   // picture (every camera change moves every window on screen), and anything bigger is eased onto at the same
   // speed whatever the screen's refresh rate.
-  const ang = camera.quaternion.angleTo(head.q);
-  if (head.moving) camera.quaternion.copy(head.q);
-  else if (ang > 0.0018) camera.quaternion.slerp(head.q, 1 - Math.exp(-dt * 20));
+  const view = head.predict(now + 1000 / Math.max(30, drawFps));
+  const ang = camera.quaternion.angleTo(view);
+  if (head.moving) camera.quaternion.copy(view);
+  else if (ang > 0.0018) camera.quaternion.slerp(view, 1 - Math.exp(-dt * 20));
   camera.updateMatrixWorld();
   wm.head();
   // First everything that reads the page (what's under the cursor, window sizes), then what changes it. The other way

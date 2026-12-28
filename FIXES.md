@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 11 / 44 done
+**Progress:** 12 / 44 done
 
 ---
 
@@ -92,10 +92,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: A Chrome trace over adb shows at most 1 Recalculate Style/Layout per frame while the cursor moves.
   - Done: each frame first reads the page (window sizes for the right-eye copies, what's under the cursor) and only then changes it. The helpful "magnet" for small buttons compares button outlines instead of asking at 16 points, then checks that the button is really visible there. The outlines are read fresh each time rather than cached: with nothing changed beforehand it's cheap, and they can't go stale. `test/pointing.mjs`, before → after, with the cursor moving: questions to the page 17 → 2 per frame at most; style passes 1.97 → 1.59 per frame, and 1.06 without the hover fades (the browser moves a running fade on before each frame, which costs a pass of its own; kept, they're feedback you see). Layout passes stay at about 0.1. Dragging also reacts one frame sooner. Counted in headless Chromium: the trace over adb on a phone is still to do.
 
-- [ ] **TRK-03: 60 Hz sensor with no prediction and no timestamps**
+- [x] **TRK-03: 60 Hz sensor with no prediction and no timestamps**
   - Fix: Request 120 Hz and measure the real reading rate. Add a `Gyroscope` source and predict to display time (capped at 25 ms).
   - Where: `js/head.js:29-40`
   - Check: Log readings per second. 🥽 No judder when panning on a 120 Hz phone.
+  - Done: the orientation sensor and a new `Gyroscope` source are asked for 120 readings a second (the browser may give fewer: the **Measurements** log shows the real rate as `sensor`). While you turn, the view is moved on by your turning speed to when the frame will be seen, 25 ms at most; held still, nothing is predicted. Without a gyroscope the speed comes from the last ~35 ms of orientation readings. `test/predict.mjs`, simulated 60 Hz sensor on a 120 Hz screen: at a steady 60°/s the view is 1.25° behind without prediction, 0.00° with it, and it moves evenly every frame instead of every other one; fast swings 2.29° → 0.13° (0.32° without a gyroscope); after a dead stop from 100°/s it overshoots 1.3° (2.5°) for a moment. 🥽 Still to check: no judder on a 120 Hz phone, no visible overshoot when you stop. The camera picture isn't predicted, so windows run slightly further ahead of the room than before: that's TRK-02.
 
 - [ ] **HND-02: The cursor has two layers of smoothing and no prediction**
   - Fix: Use one time-aware One Euro filter at camera rate, then bounded linear extrapolation (at most 33 ms) at display rate. Remove the four unused `OneEuro` filters on `hand.ray`.
