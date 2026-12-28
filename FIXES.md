@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 26 / 44 done
+**Progress:** 27 / 44 done
 
 ---
 
@@ -206,10 +206,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: No prompt appears after Start is tapped.
   - Done: first **Allow camera and motion**, with a tick for each, then Start. After Start nothing asks any more: the camera is handed over from the start screen, and the weather asks for your location when you open it (coming back with your layout, it shows an "Allow location" button instead). A phone that already said yes goes straight to Start. If the camera is refused it says so, offers "Try again", and Start still works. `test/allow.mjs`: the browser's questions are stood in for and written down with when they came. 📱 Still to do: once on a real iPhone and a real Android phone. (Also here: since UX-01 the smaller video cards pulled the cursor in, so you couldn't grab a window between them; fixed.)
 
-- [ ] **SEC-01: Location and searches go to other services without notice**
+- [x] **SEC-01: Location and searches go to other services without notice**
   - Fix: Round coordinates to 2 decimals and refresh them after 24 h. Add a privacy note. Consider `youtube-nocookie.com`.
   - Where: `js/apps.js:644`, `js/apps.js:656-657`, `js/ytfeed.js`
   - Check: Requests carry 2-decimal coordinates. The note is visible.
+  - Done: the location is rounded to 2 decimals before it's kept or sent (one kept by an earlier version too), and looked up again after 24 h if that needs no question. "What leaves your phone" is on the start screen, in short in the settings, and in the README. `youtube-nocookie.com` was considered and left out: people signed in to YouTube (Premium: no ads) would lose that, and on that address too YouTube sets cookies once you press play. `test/privacy.mjs` watches the requests.
 
 - [ ] **INT-02: The web browser can't be used in VR**
   - Problem: Links and forms inside other sites' pages can't be pressed, and pages are cut at 3200 px.

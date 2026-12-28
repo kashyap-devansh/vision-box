@@ -155,7 +155,7 @@ export function initApps(ctx) {
     else if (id === 'settings') w = openSettings();
     else if (id === 'tour') w = openTour();
     else if (id === 'maps') {
-      const l = store.get('loc', {lat: 20.59, lon: 78.96});
+      const l = store.get('loc', {lat: 20.59, lon: 78.96}); l.lat = coarse(l.lat); l.lon = coarse(l.lon);
       const d = store.get('loc') ? 0.04 : 12;
       w = openWeb(`https://www.openstreetmap.org/export/embed.html?bbox=${l.lon - d * 1.6},${l.lat - d},${l.lon + d * 1.6},${l.lat + d}&layer=mapnik${store.get('loc') ? `&marker=${l.lat},${l.lon}` : ''}`, {id: 'maps', title: 'Maps', noScroll: true, w: a.w});
     } else if (a.url) w = openWeb(a.url, {id: 'app:' + id, title: a.name, noScroll: !!a.fixed, w: a.w});
@@ -687,17 +687,20 @@ export function initApps(ctx) {
   /* ---------- weather ---------- */
   /* ask: you've just asked for the weather, so the browser may ask you. Otherwise (the weather window coming back with
      your layout) only if it's already allowed: no questions while you're putting the box on. */
+  // Only roughly where you are leaves the phone: 2 decimals, about a kilometre. Looked up again after a day.
+  const coarse = v => Math.round(v * 100) / 100;
   async function getLoc(ask) {
-    const c = store.get('loc');
-    if (c) return c;
-    if (!navigator.geolocation) return null;
-    const may = ask || await navigator.permissions?.query({name: 'geolocation'}).then(p => p.state === 'granted').catch(() => false);
-    if (!may) return null;
+    let c = store.get('loc');
+    if (c && (c.lat !== coarse(c.lat) || c.lon !== coarse(c.lon))) store.set('loc', c = {...c, lat: coarse(c.lat), lon: coarse(c.lon)});   // (kept more exactly by earlier versions)
+    if (c && Date.now() - (c.at || 0) < 24 * 3600e3) return c;
+    if (!navigator.geolocation) return c;
+    const may = (ask && !c) || await navigator.permissions?.query({name: 'geolocation'}).then(p => p.state === 'granted').catch(() => false);
+    if (!may) return c;
     return new Promise(r => {
       navigator.geolocation.getCurrentPosition(p => {
-        const l = {lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3)};
+        const l = {lat: coarse(p.coords.latitude), lon: coarse(p.coords.longitude), at: Date.now()};
         store.set('loc', l); r(l);
-      }, () => r(null), {timeout: 10000, maximumAge: 3600e3});
+      }, () => r(c), {timeout: 10000, maximumAge: 3600e3});
     });
   }
   let wxCache = null;
@@ -818,6 +821,8 @@ export function initApps(ctx) {
       ${tog('stats', 'Measure how smoothly it runs (kept on this phone)')}
       <div class="srow"><span>Last measurements</span><button data-act="stats.save">Save as a file</button></div>
       <div class="srow"><span>Record my pinches (2½ minutes, only the points of your hand; a tap stops it)</span><button data-act="rec.start">Record</button><button data-act="rec.save">Save again</button></div>
+      <h3>Privacy</h3>
+      <p class="sub">Camera, hands, photos and measurements stay on this phone. YouTube lists and searches come from public Piped servers; the weather and maps get your location rounded to about 1 km; websites see you as in any browser. More on the start screen.</p>
       <h3>Windows</h3>
       <div class="row"><button data-act="recenter">Bring all here</button><button data-act="layout.reset">Reset layout</button><button data-act="set.reset">Close all</button><button data-act="exit">Exit</button></div>
       <div class="row"><button data-act="app" data-app="tour">Tutorial</button></div>

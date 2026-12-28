@@ -140,6 +140,14 @@ ad after a reload. In a VR box YouTube's own controls are off (only the left eye
 red **timeline** under the video is VisionBox's own, in both eyes; point and pinch on it to jump. Checked with a
 simulated ad; real ads weren't served to the test browser.
 
+## What leaves your phone
+
+- The camera picture, your hands, photos, music and measurements stay on this phone.
+- **YouTube** plays from youtube.com. Lists and searches come from public **Piped** servers, which see what you search for and which video you watch.
+- **Weather** asks for your location when you open it and sends it rounded to about 1 km to open-meteo.com and bigdatacloud.net; **Maps** sends the same to openstreetmap.org.
+- **Web searches** go to Wikipedia. Websites, Spotify and Stocks open the real sites, which can use cookies as in any browser.
+- VisionBox itself has no server, account or tracking: it's a static page, and your settings are kept in the browser.
+
 ## Apps inside
 
 YouTube, Spotify, Browser, Photos & Videos (from your phone), Music (from your phone), Wikipedia, Maps,
@@ -297,6 +305,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `sizes` | in a VR box windows open 36–40° wide, a little below eye level, with readable text |
 | `edges` | the darkened edge is centred on each lens; the camera picture fades out at its edges |
 | `allow` | every permission is asked for before Start, none after |
+| `privacy` | locations go out rounded to about 1 km; the privacy note is there |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |
