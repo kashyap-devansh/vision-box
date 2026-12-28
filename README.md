@@ -64,6 +64,10 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
   frames, hand and motion readings, battery and (where the browser tells) how hard the processor is pushed. It's
   kept on your phone and never sent anywhere; **Save as a file** there, or **Save measurements** on the start screen, gives you the JSON.
 
+- If the phone can't keep up (busy, or slowed down by heat), VisionBox gives things up one at a time: frosted glass, the size of the
+  picture the hand model gets, the right eye's copies of web pages, every second hand reading. The chip says **Lighter 1–5**; they come
+  back when it runs smoothly again. Your settings aren't changed.
+
 ### Fingertip cursor (default)
 
 The round cursor sits **on your finger**, so what your finger is on is what you click:
@@ -286,6 +290,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `pinch` | pointing isn't taken for a pinch; the pinch recorder and its scoring |
 | `lens` | lining up with the lenses: every layer moves together and pointing still lands right |
 | `turn` | windows stay on what the camera sees when you turn, if its angle is set right |
+| `governor` | quality goes down step by step when the phone can't keep up, and comes back |
 | `redraw` | windows are re-drawn once when a glide ends, never while you turn your head |
 | `pan` | turning your head never blocks the page |
 | `p0` | buttons in reach, head-tracking lag, hand worker recovery |

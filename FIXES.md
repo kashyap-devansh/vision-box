@@ -4,7 +4,7 @@ This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says 
 Tick an item (`[x]`) only once its fix is in and its check passes.
 Items marked 🥽 also need a check in a real VR box.
 
-**Progress:** 16 / 44 done
+**Progress:** 17 / 44 done
 
 ---
 
@@ -131,10 +131,11 @@ Items marked 🥽 also need a check in a real VR box.
   - Check: 🥽 A marker over a real object stays put during ±45° head turns.
   - Done: Settings → **Check by turning**. There are two things that can be wrong, so it has two steps. First the camera's angle: two rings stay at one place in the room, 30° apart; turn, stop, and see if they're still on the same things (1° steps, "Markers here" puts them in front of you again). Then the world size: turn slowly and adjust until the room stands still (2 % steps, kept per headset). `test/turn.mjs`, a made-up camera of 74°: with the angle set right the ring is 0.0 px off after turning 8–20°, at world sizes of 45, 60 and 80 %; 8° wrong and it's 13–16 px off after 20°. While you're still turning, the rings run a little ahead because the camera picture is late: that's TRK-02. The angle is kept for the phone, not for each of its cameras: check again after Switch camera. 🥽 Still to do: set both in the headset, and check that a ring stays on a real object over ±45°.
 
-- [ ] **PERF-05: Nothing reduces quality when the phone slows down or heats up**
+- [x] **PERF-05: Nothing reduces quality when the phone slows down or heats up**
   - Fix: Add a governor that steps through quality tiers based on p95 frame time over 2 s windows, with hysteresis. Tiers: glass off → hand input 384 px → web-page twins paused → inference every 2nd frame → suggest Look + pinch. Show the tier in the chip.
   - Where: new `js/governor.js`, used from `js/main.js:966-976`
   - Check: In a 30-minute soak, p95 frame time stays within budget and tier changes are logged.
+  - Done: `js/governor.js`, with the steps in the order above. Every 2 s: 95th percentile over 27 ms twice in a row, one step down; under 21 ms for 30 s, one step up, waiting longer each time a step up didn't last. The chip shows "Lighter 1–5", the settings aren't changed, and each change goes into the measurements log. `test/governor.mjs`: in a made-up 30 minutes with 15 of them hot, 0.4 % late frames instead of 33 %, 14 changes, everything back at the end; in the app every step takes effect and is undone. 📱 Still to do: a real 30-minute session with **Measurements** on, to see whether 27 / 21 ms are the right limits.
 
 - [ ] **PERF-01: Video is decoded and downloaded twice in VR**
   - Fix: Pause or unload right-eye copies for windows that are off-screen or dimmed. Use the Mono page option for web pages. Let the governor disable web-page copies.

@@ -93,6 +93,7 @@ export class Twins {
     this.map.delete(w);
   }
 
+  get hasWeb() { return this.on && [...this.map.values()].some(t => [...t.items.keys()].some(b => b.classList.contains('webview'))); }
   get count() { return this.map.size; }
 
   /* Every frame: follow the original window and its scroll position.

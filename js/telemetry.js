@@ -5,7 +5,7 @@
    Row: t (s since the log started), sec (seconds measured), frames, p50 / p95 / p99 / max (ms between frames), hz (the screen's rate),
    dropped (screen refreshes with no new frame), long [how many, longest ms] (frames that took over 50 ms, or long
    tasks where the browser can't tell), hands {fps, ms (model), lat (camera frame to result, ms), on}, sensor (motion
-   readings a second), heap (MB), battery (%), charging, cpu (pressure: nominal, fair, serious, critical). Browsers
+   readings a second), heap (MB), battery (%), charging, cpu (pressure: nominal, fair, serious, critical), off (what js/governor.js has given up). Browsers
    give no temperature; cpu pressure and a falling hz / rising p95 are the nearest thing. null = not available. */
 import {store} from './util.js';
 
@@ -61,11 +61,14 @@ export class Telemetry {
     if (now - this.t0 >= EVERY) this.row(now);
   }
 
+  /* Something worth knowing next to the rows: a step of js/governor.js. */
+  note(o) { if (this.on) (this.log.notes ||= []).push({t: Math.round((Date.now() - this.log.started) / 1000), ...o}); }
+
   row(now) {
     const i = this.info(), sec = (now - this.t0) / 1000, b = this.bat, m = performance.memory;
     const r = {t: Math.round((Date.now() - this.log.started) / 1000), sec: r1(sec), ...frameStats(this.gaps, this.hz), long: this.long && [...this.long],
       hands: {fps: r1(i.hands.fps), ms: r1(i.hands.ms), lat: r1(i.hands.lat), on: i.hands.on}, sensor: r1((i.readings - this.n0) / sec),
-      heap: m ? Math.round(m.usedJSHeapSize / 1e6) : null, battery: b ? Math.round(b.level * 100) : null, charging: b ? b.charging : null, cpu: this.cpu};
+      heap: m ? Math.round(m.usedJSHeapSize / 1e6) : null, battery: b ? Math.round(b.level * 100) : null, charging: b ? b.charging : null, cpu: this.cpu, off: i.off};
     this.hz = r.hz || 0;
     this.log.rows.push(r);
     if (this.log.rows.length > KEEP) this.log.rows.shift();
@@ -77,7 +80,7 @@ export class Telemetry {
   /* The file's contents. settings: the ones that change how much work the phone does. */
   json(settings) {
     return JSON.stringify({app: 'VisionBox', started: new Date(this.log.started).toISOString(), browser: navigator.userAgent, cores: navigator.hardwareConcurrency || null,
-      memoryGB: navigator.deviceMemory || null, screen: [innerWidth, innerHeight, devicePixelRatio], settings, rows: this.log.rows}, null, 1);
+      memoryGB: navigator.deviceMemory || null, screen: [innerWidth, innerHeight, devicePixelRatio], settings, notes: this.log.notes || [], rows: this.log.rows}, null, 1);
   }
 }
 

@@ -29,6 +29,7 @@ const TESTS = [
   {name: 'pinch', url: N, w: 915, h: 412, script: 'pinch'},
   {name: 'lens', url: N, w: 915, h: 412, script: 'lens'},
   {name: 'turn', url: N, w: 915, h: 412, script: 'turn'},
+  {name: 'governor', url: T + '&gov', w: 915, h: 412, script: 'governor'},
   {name: 'stereo', url: N, w: 915, h: 412, script: 'stereo'},
   {name: 'motion', url: '', w: 915, h: 412, script: 'motion'},
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},

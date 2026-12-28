@@ -9,6 +9,7 @@ import {Twins} from './twins.js';
 import {Telemetry, rowText} from './telemetry.js';
 import {PinchGate, RULE} from './pinch.js';
 import {Recorder} from './record.js';
+import {Governor} from './governor.js';
 
 /* aim:      'ray'  = a line comes out of your hand and a dot shows where it points. Pinch to click.
              'look' = the dot in the middle of your view points (turn your head). Pinch anywhere to click.
@@ -69,7 +70,7 @@ function layout() {
   if (S.vr && !canVR) { S.vr = false; saveS(); toast(NO_VR, 4000, 1); }   // picked in the settings or the menu
   document.body.classList.toggle('vr', S.vr);
   document.body.classList.toggle('handheld', !S.vr);
-  document.body.classList.toggle('glass', S.glass);
+  applyGlass();
   wm.setDistK(S.vr ? 1 : 1.5);
   eyeY = S.vr ? -Math.round(S.lensY * H) : 0;   // every layer is moved by this (css: --lensY)
   document.body.style.setProperty('--lensY', eyeY + 'px');
@@ -105,7 +106,7 @@ function layout() {
   twinsEl.style.cssText = `left:${eyeX + EYE_T}px;width:${EW}px;height:${EH}px`;
   twins.setSize(EW, EH);
   twins.setOn(S.vr);
-  twins.noWeb = S.twinWeb === false;
+  twins.noWeb = S.twinWeb === false || gov.has('web copies');
   DPR = Math.min(devicePixelRatio || 1, 2);
   handc.width = Math.max(1, Math.round(W * DPR)); handc.height = Math.max(1, Math.round(H * DPR));
   hudDrawn = true;
@@ -538,7 +539,7 @@ setInterval(() => {
     : !hands.ready ? 'Loading hands…'
     : (seen ? 'Hands: ' + (sides || '1') : 'Show your hand') + ` ${Math.round(hands.fps)}/s`;
   // screen frames per second, then how many hand readings per second the camera and model deliver
-  chipT.textContent = `${Math.round(drawFps)} fps · ` + hs + (head.src === 'sensor' || head.src === 'orientation' ? ' · Motion on' : ' · Motion off');
+  chipT.textContent = `${Math.round(drawFps)} fps · ` + hs + (head.src === 'sensor' || head.src === 'orientation' ? ' · Motion on' : ' · Motion off') + (gov.active.length ? ` · Lighter ${gov.active.length}` : '');
   dotEl.classList.toggle('ok', seen);
 }, 1000);
 
@@ -1024,7 +1025,7 @@ acts.exit = () => {
 };
 /* ---------- measurements (js/telemetry.js) ---------- */
 const statsEl = $('#stats');
-const tele = new Telemetry(() => ({hands: {fps: hands.fps, ms: hands.ms, lat: hands.lat || 0, on: hands.on}, readings: head.n}),
+const tele = new Telemetry(() => ({hands: {fps: hands.fps, ms: hands.ms, lat: hands.lat || 0, on: hands.on}, readings: head.n, off: gov.active.map(s => s.name)}),
   r => { statsEl.textContent = rowText(r); });
 function applyStats() {
   tele.setOn(S.stats && running());
@@ -1116,27 +1117,26 @@ ctx.handStatus = () => !S.hands ? 'Off' : handsError || hands.error ? 'Error: ' 
 
 function apply(k) {
   if (k === 'vr' || k === 'ipd' || k === 'lensY' || k === 'glass' || k === 'aim' || k === 'depth') layout();
-  if (k === 'twinWeb') { twins.noWeb = S.twinWeb === false; twins.syncAll([...wm.wins.values()]); }
+  if (k === 'twinWeb') webCopies();
   if (k === 'fov' || k === 'world') updateFov();
   if (k === 'hands') enableHands();
   if (k === 'stats') applyStats();
   if (k === 'twoHands') hands.setNumHands(S.twoHands ? 2 : 1);
   if (k === 'res') startCam();
-  if (k === 'glass') perf.n = 0;
 }
 
 /* ---------- loop ---------- */
-// If frosted glass makes the phone drop frames, turn it off by itself.
-const perf = {sum: 0, n: 0, slow: 0};
-function watchPerf(dt) {
-  if (!S.glass) return;
-  perf.sum += dt; perf.n++;
-  if (perf.n < 120) return;
-  const avg = perf.sum / perf.n * 1000;
-  perf.sum = 0; perf.n = 0;
-  perf.slow = avg > 24 ? perf.slow + 1 : 0;
-  if (perf.slow >= 2) { S.glass = false; saveS(); layout(); toast('Frosted glass turned off to keep things smooth', 3000); }
-}
+// When the phone can't keep up: what is given up, in this order (js/governor.js). For now only: the settings stay as they are.
+const gov = new Governor([
+  {name: 'glass', can: () => S.glass, on: applyGlass, off: applyGlass},
+  {name: 'hand picture', can: () => hands.on, on: () => { hands.inW = 384; }, off: () => { hands.inW = 0; }},
+  {name: 'web copies', can: () => S.vr && S.twinWeb !== false && twins.hasWeb, on: webCopies, off: webCopies},
+  {name: 'hand rate', can: () => hands.on, on: () => { hands.every = 2; }, off: () => { hands.every = 1; }},
+  {name: 'advice', can: () => true, on: () => toast('This phone is struggling. Close a window or let it cool down. Look + pinch (Settings) needs less from the hand tracking', 6000), off() {}},
+], (names, why, p95) => { tele.note({step: why, p95: Math.round(p95 * 10) / 10, off: names}); });
+function applyGlass() { document.body.classList.toggle('glass', S.glass && !gov.has('glass')); }
+function webCopies() { twins.noWeb = S.twinWeb === false || gov.has('web copies'); twins.syncAll([...wm.wins.values()]); }
+const govOn = !params.has('test') || params.has('gov');   // (a test's browser draws in software: always "slow")
 
 /* Windows are drawn as flat layers (js/flat.js): no 3D scene for the phone to sort and re-draw. */
 function cssRender() { renderer.render(scene, camera); }
@@ -1145,9 +1145,9 @@ let last = performance.now(), started = false;
 let drawFps = 60;   // how often the screen is drawn
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
   if (dt > 0) drawFps = drawFps * 0.95 + Math.min(120, 1 / Math.max(dt, 1 / 240)) * 0.05;
-  if (document.visibilityState === 'visible') { watchPerf(dt); tele.frame(now); }
+  if (document.visibilityState === 'visible') { if (govOn && running()) gov.frame(gap); tele.frame(now); }
   head.update(dt);
   // Turning your head: the view is the sensor's, moved on to when this frame will be seen (one screen refresh from
   // now), with no smoothing (smoothing here is lag you feel).
@@ -1182,7 +1182,7 @@ async function keepAwake() {
   } catch {}
 }
 document.addEventListener('visibilitychange', () => {
-  tele.reset();
+  tele.reset(); gov.reset();
   if (document.visibilityState === 'visible' && running()) { keepAwake(); checkCam(); }
 });
 
@@ -1266,7 +1266,7 @@ startUI();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (params.has('test')) {
-  window.__vb = {tele, rec, acts, get cam() { return {stream: camStream, lost: camLost}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
+  window.__vb = {gov, tele, rec, acts, get cam() { return {stream: camStream, lost: camLost}; }, get wake() { return wakeLock; },get pg() { return pendGrab; }, get drag() { return drag; }, get mode() { return mode; }, ring, strokes, hud, wm, apps, ctx, S, hands, hand, hand2, onHand, onHands, ptr, head, camera,
     toNorm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), eye: () => ({eyeX, eyeY, EW, EH}), setMirror: v => { mirror = v; document.body.classList.toggle('mirror', v); updateFov(); }, toLm: (x, y) => ({x: (x - vOX) / (VW * vScale), y: (y - vOY) / (VH * vScale)}), focal};
   start(false, params.has('tour'));
 }

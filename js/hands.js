@@ -23,6 +23,7 @@ export class Hands {
     this.mode = '';
     this.delegate = '';
     this.numHands = 1;
+    this.inW = 0; this.every = 1; this.k = 0;   // a smaller picture, fewer of them: when the phone can't keep up
     this.status = '';           // '' | 'restarting' | 'error'
     this.error = '';
     this.onStatus = null;       // (status) when it restarts, comes back, or gives up
@@ -125,11 +126,13 @@ export class Hands {
       }
       if (!this.on || !this.ready || this.busy || v.readyState < 2 || v.currentTime === lastT || !v.videoWidth) return;
       lastT = v.currentTime;
+      if (this.every > 1 && ++this.k % this.every) return;   // only every 2nd camera picture
       const t = this.frameT, sent = performance.now();
       if (this.wk) {
         this.busy = true; this.sentAt = sent;
+        const W = this.inW || IN_W;
         try {
-          const bmp = await createImageBitmap(v, {resizeWidth: IN_W, resizeHeight: Math.round(IN_W * v.videoHeight / v.videoWidth), resizeQuality: 'low'});
+          const bmp = await createImageBitmap(v, {resizeWidth: W, resizeHeight: Math.round(W * v.videoHeight / v.videoWidth), resizeQuality: 'low'});
           this.wk.postMessage({type: 'frame', bmp, t}, [bmp]);
         } catch { this.busy = false; }
       } else if (this.lm) {
