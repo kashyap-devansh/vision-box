@@ -45,6 +45,8 @@ class Menu(halfW: Double) {
         else { val n = if (i <= 4) (i - 1) / 2 * 4 + 2 + (i - 1) % 2 else i + 3; Card(at(n % 4), TOP + H / 2 + n / 4 * (H + GAP), W / 2, H / 2, a, null) }
     }
     var windows: List<Card> = emptyList(); private set
+    /** Beside the time: to the settings. */
+    val gear = Card(PILL_W + GAP + PILL_H, PILL_Y, PILL_H, PILL_H, null, null)
     var hot: Card? = null
 
     fun show(all: List<WebWindow>) {
@@ -58,6 +60,7 @@ class Menu(halfW: Double) {
         var best: Card? = null; var far = GAP / 2 + 1
         for (c in apps) { val d = c.away(x, y); if (d < far) { far = d; best = c } }
         for (c in windows) { val d = c.away(x, y); if (d < far) { far = d; best = c } }
+        if (gear.away(x, y) < far) best = gear
         return best
     }
     /** Far enough beside it all to mean "away with it". */
@@ -66,7 +69,8 @@ class Menu(halfW: Double) {
     fun step(dt: Long) {
         for (c in apps) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt) }
         for (c in windows) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt) }
-        sheet.step(dt);
+        gear.hot.to = if (gear === hot) 1.0 else 0.0; gear.hot.step(dt)
+        sheet.step(dt)
     }
 
     companion object {

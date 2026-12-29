@@ -149,7 +149,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
    Beyond them the page follows, smoothly: the hand is seen under 30 times a second, the screen shows 60. When the fingers begin
    to open, the page keeps the speed it had, until it's let go of and glides on by itself: opening them pulls the hand, and a
    stop there would be all there is of the glide. u, v: in the page's pixels, t in ms. */
-class PageTouch(private val send: (Action, Double, Double, Long) -> Unit, private val u0: Double, private val v0: Double, t0: Long) {
+class PageTouch(private val send: (Action, Double, Double, Long) -> Unit, private val u0: Double, private val v0: Double, t0: Long, private val gain: Double = GAIN) {
     enum class Action { DOWN, MOVE, UP, CANCEL }
     var sliding = false; private set
     private val x = Spring(u0, FOLLOW); private val y = Spring(v0, FOLLOW)
@@ -168,9 +168,9 @@ class PageTouch(private val send: (Action, Double, Double, Long) -> Unit, privat
             sliding = true; fromU = u0 + du * skip; fromV = v0 + dv * skip; t = minOf(t, now - 1).coerceAtLeast(now - 17)
         }
         if (now <= t) return
-        if (opening) { if (!free) release(now); glide(now); fromU = nu - (x.x - u0) / GAIN; fromV = nv - (y.x - v0) / GAIN; return }
+        if (opening) { if (!free) release(now); glide(now); fromU = nu - (x.x - u0) / gain; fromV = nv - (y.x - v0) / gain; return }
         if (free) { free = false; x.set(x.x, speedU); y.set(y.x, speedV) }      // no, they closed again: on from here
-        x.to = u0 + (nu - fromU) * GAIN; y.to = v0 + (nv - fromV) * GAIN; x.step(now - t); y.step(now - t); t = now
+        x.to = u0 + (nu - fromU) * gain; y.to = v0 + (nv - fromV) * gain; x.step(now - t); y.step(now - t); t = now
         val i = n++ % times.size; times[i] = now; us[i] = x.x; vs[i] = y.x
         tell(now)
     }

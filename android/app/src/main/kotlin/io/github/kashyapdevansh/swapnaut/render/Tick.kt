@@ -12,6 +12,9 @@ class Tick(context: Context) {
         else @Suppress("DEPRECATION") context.getSystemService(Vibrator::class.java)
     private val short = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK) else VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
     private val heavy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK) else VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE)
-    fun thud() { v?.vibrate(heavy) }
-    fun buzz() { v?.vibrate(short) }
+    private val light = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK) else VibrationEffect.createOneShot(6, VibrationEffect.DEFAULT_AMPLITUDE)
+    /** As in the settings: 0 not at all, 1 soft, 2 as usual, 3 strong. */
+    @Volatile var strength = 2
+    fun thud() { if (strength > 0) v?.vibrate(if (strength == 1) short else heavy) }
+    fun buzz() { if (strength > 0) v?.vibrate(when (strength) { 1 -> light; 2 -> short; else -> heavy }) }
 }

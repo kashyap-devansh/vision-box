@@ -5,8 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Lens
+import io.github.kashyapdevansh.swapnaut.core.Panel
+import io.github.kashyapdevansh.swapnaut.core.Settings
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -27,6 +30,12 @@ class Store(context: Context) {
     var welcomed: Boolean
         get() = prefs.getBoolean("welcomed", false)
         set(v) { prefs.edit().putBoolean("welcomed", v).apply() }
+
+    // (in a file of their own: a test version kept a number called "sounds" in the other one)
+    private val chosen = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var settings: Settings
+        get() { var s = Settings(light = chosen.getFloat("light", 1f).toDouble().coerceIn(Panel.DARKEST, 1.0)); for (c in Choice.entries) s = s.with(c, chosen.getInt("pick " + c.name, c.usual)); return s }
+        set(s) { val e = chosen.edit().putFloat("light", s.light.toFloat()); for (c in Choice.entries) e.putInt("pick " + c.name, s[c]); e.apply() }
 
     /** The user's VR box, once it was fitted. */
     var lens: Lens?

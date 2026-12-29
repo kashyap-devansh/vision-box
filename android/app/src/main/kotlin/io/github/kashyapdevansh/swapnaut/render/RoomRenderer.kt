@@ -6,6 +6,7 @@ import android.opengl.GLES30.*
 import android.os.SystemClock
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
+import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Clock
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Globe
@@ -15,7 +16,9 @@ import io.github.kashyapdevansh.swapnaut.core.HandLook
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.Menu
+import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Projection
+import io.github.kashyapdevansh.swapnaut.core.Rest
 import io.github.kashyapdevansh.swapnaut.core.Quat
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
@@ -90,6 +93,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val cardLook = Program(WindowLook.SHEET, WindowLook.CARD); private val ink = Program(WindowLook.SHEET, WindowLook.INK); private val dim = Program(FLAT, DIM)
     private val menuInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val stillTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private var haveStill = false
     fun setMenu(b: android.graphics.Bitmap) = upload(menuInk, b)
+    private val panelInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val restInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    fun setPanel(b: android.graphics.Bitmap) = upload(panelInk, b)
+    fun setRest(b: android.graphics.Bitmap) = upload(restInk, b)
     /** The last video, as still() gave it. */
     fun setStill(b: android.graphics.Bitmap) { upload(stillTexture, b); haveStill = true }
     private val copy = Program(FLAT, COPY)
@@ -187,15 +193,15 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             glBindFramebuffer(GL_FRAMEBUFFER, frames[e]); glClear(GL_COLOR_BUFFER_BIT)
             if (shown) drawRoom()
             Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
-            glEnable(GL_BLEND)
+            glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
             for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
-            drawMenu()
+            drawMenu(); drawPanel(); drawRest()
             val win = desk.at
             if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
             if (win != null && desk.finds.x > 0.01) {
                 val x = (desk.u - WebWindow.W / 2).toFloat(); val y = (desk.v - WebWindow.H / 2).toFloat()
-                on(ring, win, x, y, 60f, 60f, desk.finds.x); glUniform2f(ring["at"], x, y); glUniform1f(ring["near"], desk.near.x.toFloat()); glUniform1f(ring["down"], desk.press.x.toFloat()); sheet.draw()
+                on(ring, win, x, y, 60f * big, 60f * big, desk.finds.x); glUniform1f(ring["big"], big); three(ring["tint"], BRIGHT[chosen[Choice.COLOUR]]); glUniform2f(ring["at"], x, y); glUniform1f(ring["near"], desk.near.x.toFloat()); glUniform1f(ring["down"], desk.press.x.toFloat()); sheet.draw()
             }
             welcome?.let { darken(it.veil.x); drawWave(it); drawGlobe(it); drawSay(it) }
             glDisable(GL_BLEND)
@@ -210,6 +216,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUseProgram(lens.id); glUniform1i(lens["t"], 0)
         glUniformMatrix3fv(lens["turn"], 1, false, turn, 0); glUniform2f(lens["reach"], view.tanX.toFloat(), view.tanY.toFloat())
         glUniform1f(lens["colour"], if (view.vr) view.lens.colour.toFloat() else 0f); glUniform1f(lens["edge"], if (view.vr) 0.03f else 0.0001f)
+        val n = desk.panel.night.x.coerceIn(0.0, 1.6).toFloat(); glUniform3f(lens["night"], 1 - .07f * n, 1 - .24f * n, 1 - .45f * n)
         for (e in 0 until view.eyes) {
             glViewport(e * w / view.eyes, 0, w / view.eyes, h)
             glBindTexture(GL_TEXTURE_2D, eyeTextures[e]); screens[e].draw()
@@ -359,18 +366,26 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private fun drawWindow(win: WebWindow, l: Layer) {
         val show = win.shown.x * desk.view.x * (welcome?.reveal(win.id) ?: 1.0); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
         glBindTexture(GL_TEXTURE_2D, l.texture)
-        on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); sheet.draw()
+        on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); glUniform1f(glow["edge"], edge); sheet.draw()
 
         on(glass, win, 40f, 40f, w2 + 100, h2 + 128, show); glUniform1i(glass["ink"], 1); glUniform1i(glass["room"], 2)
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, l.bar); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, backTexture); glActiveTexture(GL_TEXTURE0)
         glUniform2f(glass["size"], pw.toFloat(), ph.toFloat()); glUniform2f(glass["area"], w2, h2); glUniform3f(glass["finger"], desk.u.toFloat() - w2, desk.v.toFloat() - h2, (if (desk.at === win) desk.finds.x else 0.0).toFloat())
+        glUniform1f(glass["edge"], edge); glUniform2f(glass["thick"], thick, frost)
         glUniform1f(glass["awake"], win.awake.x.toFloat()); glUniform1f(glass["grip"], win.grip.x.toFloat()); glUniform1f(glass["busy"], if (l.busy) time % 1600 / 1600f + 0.001f else 0f)
         glUniform4f(glass["spot"], win.buttonX(win.lit).toFloat(), win.buttonY(win.lit).toFloat(), win.light.x.toFloat(), if (desk.at === win && desk.pressed == win.lit) 1f else 0f); sheet.draw()
 
-        on(paper, win, 0f, 0f, w2 + 4, h2 + 4, show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["corner"], 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (0.72 + 0.28 * win.front.x).toFloat())
+        on(paper, win, 0f, 0f, w2 + 4, h2 + 4, show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["corner"], 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
         val age = ((time - win.touchAt) / 380f).coerceIn(0f, 1f)       // a ripple where you touched
         glUniform4f(paper["touched"], win.touchU.toFloat() - w2, win.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
     }
+    // What the user chose, as the drawing needs it
+    private val chosen get() = desk.panel.now
+    private val edge get() = when (chosen[Choice.GLOW]) { 0 -> 0f; 1 -> 1f; else -> 1.9f }
+    private val thick get() = if (chosen[Choice.GLASS] == 1) 0.42f else 1f
+    private val frost get() = when (chosen[Choice.GLASS]) { 0 -> 1f; 1 -> 0f; else -> 0.18f }
+    private val big get() = when (chosen[Choice.CURSOR]) { 0 -> 0.65f; 1 -> 1f; else -> 1.6f }
+    private fun three(at: Int, c: Int) = glUniform3f(at, (c shr 16 and 255) / 255f, (c shr 8 and 255) / 255f, (c and 255) / 255f)
     private fun drawMenu() {
         val m = desk.menu
         val s = m.sheet; if (s.shown.x <= 0.01) return
@@ -381,18 +396,38 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             for (i in m.apps.indices) { val c = m.apps[i]; if ((c === m.hot) == (k == 1)) card(s, c, if (i == 0) tube() else null, c.app?.color ?: 0) }
         }
         card(s, 0.0, Menu.PILL_Y, Menu.PILL_W, Menu.PILL_H, Menu.PILL_H, 0, 0.0, false, 0, false)
+        val g = m.gear; card(s, g.x, g.y, g.halfW, g.halfH, g.halfH, 0x8ab8ff, g.hot.x, m.hot === g && desk.pressed == WebWindow.Part.CARD, 0, false)
         write(s, menuInk, 0.0, (Menu.HIGH + Menu.LOW) / 2, Menu.LEFT + 20, (Menu.LOW - Menu.HIGH) / 2)
+    }
+    /** The settings, as the menu. (While you choose how bright the room is, it's shown as it will be.) */
+    private fun drawPanel() {
+        val m = desk.panel; val s = m.sheet; if (s.shown.x <= 0.01) return
+        val c = m.cards; darken(s.shown.x * 0.42 * (1 - m.sliding.x))
+        for (k in 0..1) for (i in c.indices) if ((c[i] === m.hot) == (k == 1)) {
+            val color = when (c[i].choice) { Choice.NIGHT -> 0xe0702a; Choice.HAND_COLOUR -> FULL[HAND_AS[chosen[Choice.HAND_COLOUR]]]; else -> FULL[chosen[Choice.COLOUR]] }
+            card(s, c[i].x, c[i].y, c[i].halfW, c[i].halfH, 42.0, color, c[i].hot.x, c[i] === m.hot && desk.pressed == WebWindow.Part.CARD, 0, false, 0.94 * c[i].lit.x.coerceIn(0.0, 1.0))
+        }
+        if (m.page == Panel.Page.MAIN) {
+            val wide = (Panel.BAR_R - Panel.BAR_L) / 2; card(s, 0.0, Panel.BAR_Y, wide, Panel.BAR_H, Panel.BAR_H, 0xffffff, 0.0, false, 0, false, 0.2)
+            val half = Panel.BAR_H + (wide - Panel.BAR_H) * m.full; card(s, Panel.BAR_L + half, Panel.BAR_Y, half, Panel.BAR_H, Panel.BAR_H, 0xffffff, 0.0, false, 0, false, 1.0)
+        }
+        write(s, panelInk, 0.0, 0.0, Panel.HALF_W, Panel.HALF_H)
+    }
+    /** Time for a break: small, and a little below where you look. */
+    private fun drawRest() {
+        val s = desk.rest.sheet; if (s.shown.x <= 0.01) return
+        card(s, 0.0, Rest.Y, Rest.W, Rest.H, Rest.H, 0xffb070, 0.35, false, 0, false); write(s, restInk, 0.0, Rest.Y, Rest.W, Rest.H)
     }
     private fun tube(): Layer? { for (i in desk.windows.indices.reversed()) { val w = desk.windows[i]; if (w.app == App.YOUTUBE) return layers[w.id] }; return null }
     private fun card(s: WebWindow, c: Menu.Card, l: Layer?, color: Int) {
         val big = c === desk.menu.apps[0]; val texture = if (l != null && l.pages > 0) l.texture else if (big && haveStill) stillTexture else 0
         card(s, c.x, c.y, c.halfW, c.halfH, if (c.window != null) 28.0 else 42.0, color, if (c.window != null && c.window === desk.front) maxOf(c.hot.x, 0.55) else c.hot.x, desk.menu.hot === c && desk.pressed == WebWindow.Part.CARD, texture, big)
     }
-    private fun card(s: WebWindow, x: Double, y: Double, halfW: Double, halfH: Double, corner: Double, color: Int, hot: Double, push: Boolean, texture: Int, big: Boolean) {
+    private fun card(s: WebWindow, x: Double, y: Double, halfW: Double, halfH: Double, corner: Double, color: Int, hot: Double, push: Boolean, texture: Int, big: Boolean, fill: Double = 0.0) {
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, backTexture); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, if (texture != 0) texture else backTexture)
-        on(cardLook, s, x.toFloat(), y.toFloat(), halfW.toFloat() + 60, halfH.toFloat() + 60, s.shown.x); glUniform1i(cardLook["room"], 1); glUniform2f(cardLook["size"], pw.toFloat(), ph.toFloat())
+        on(cardLook, s, x.toFloat(), y.toFloat(), halfW.toFloat() + 60, halfH.toFloat() + 60, s.shown.x); glUniform1f(cardLook["fill"], fill.toFloat()); glUniform1i(cardLook["room"], 1); glUniform2f(cardLook["size"], pw.toFloat(), ph.toFloat())
         glUniform4f(cardLook["card"], x.toFloat(), y.toFloat(), halfW.toFloat(), halfH.toFloat()); glUniform1f(cardLook["corner"], corner.toFloat())
-        glUniform3f(cardLook["tint"], (color shr 16 and 255) / 255f, (color shr 8 and 255) / 255f, (color and 255) / 255f); glUniform1f(cardLook["hot"], hot.coerceIn(0.0, 1.0).toFloat()); glUniform1f(cardLook["push"], if (push) 1f else 0f)
+        glUniform2f(cardLook["thick"], thick, frost); three(cardLook["tint"], color); glUniform1f(cardLook["hot"], hot.coerceIn(0.0, 1.0).toFloat()); glUniform1f(cardLook["push"], if (push) 1f else 0f)
         glUniform2f(cardLook["pic"], if (texture != 0) 1f else 0f, if (big) 1f else 0f); sheet.draw()
     }
     private fun write(s: WebWindow, texture: Int, x: Double, y: Double, halfW: Double, halfH: Double) {
@@ -412,12 +447,13 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
 
     /** Your hand's bones, thin and see-through, over the window that hides it; as far away as the window, so both are sharp. */
     private fun drawHand(far: Double, r: DoubleArray) {
-        glUseProgram(bone.id); val n = Hand.BONES
+        val line = when (chosen[Choice.HAND]) { 0 -> return; 1 -> BONE; else -> 2.2 * BONE }
+        glUseProgram(bone.id); three(bone["tint"], LINES[chosen[Choice.HAND_COLOUR]]); val n = Hand.BONES
         for (i in n.indices step 2) {
             place(r, n[i], far, a); place(r, n[i + 1], far, b)
             if (a[2] > -0.1 || b[2] > -0.1) continue
             val dx = b[0] - a[0]; val dy = b[1] - a[1]; val l = hypot(dx, dy); if (l < 1e-6) continue
-            val k = BONE * far / l
+            val k = line * far / l
             Projection.line(view.tanX, view.tanY, a, b, dx * k, dy * k, matrix); glUniformMatrix4fv(bone["m"], 1, false, matrix, 0); square.draw()
         }
     }
@@ -429,6 +465,10 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     fun close() { camera.release(); layers.values.forEach { it.page.release() } }   // (the rest goes with the OpenGL context)
 
     private companion object {
+        /** The colours to choose: blue, violet, pink, orange, green, silver. Filled (white words are read on them), and as light. */
+        val FULL = intArrayOf(0x3f7ff0, 0x8559e6, 0xd2487f, 0xcf621f, 0x2c9160, 0x7b818e); val BRIGHT = intArrayOf(0x409eff, 0xa57bff, 0xff6fa8, 0xff9145, 0x4fd994, 0xdfe4ee)
+        /** The hand: white, then blue, violet, pink, orange, green; and which of FULL shows that. */
+        val LINES = intArrayOf(0xbfebff, 0x409eff, 0xa57bff, 0xff6fa8, 0xff9145, 0x4fd994); val HAND_AS = intArrayOf(5, 0, 1, 2, 3, 4)
         const val WAVE = 240; const val DOTS = 340; const val MOTES = 44; const val SPARKS = 54; const val SAY_W = 900f; const val SAY_H = 210f
         const val EYES = 0.063; const val NECK_UP = 0.075; const val NECK_FORWARD = 0.08; const val BONE = 0.0035; const val BACK = 192
         val DEFAULT = CameraAngle(-0.46, 0.46, -0.62, 0.62)
@@ -444,8 +484,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             precision mediump float; in vec2 v; uniform float show; out vec4 o;
             void main() { o = vec4(vec3(0.), show); }"""
         const val BONE_F = """#version 300 es
-            precision mediump float; in vec2 v; out vec4 o;
-            void main() { float k = (1. - smoothstep(.5, 1., abs(v.y * 2. - 1.))) * .55; o = vec4(vec3(.75, .92, 1.) * k, k); }"""
+            precision mediump float; in vec2 v; uniform vec3 tint; out vec4 o;
+            void main() { float k = (1. - smoothstep(.5, 1., abs(v.y * 2. - 1.))) * .55; o = vec4(tint * k, k); }"""
         // The room's picture fades out at its edges
         const val FADE = "vec2 e = smoothstep(vec2(0.), vec2(.05), v) * smoothstep(vec2(0.), vec2(.05), 1. - v);"
         // Without most of its colours, and flatter
@@ -453,7 +493,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         const val ROOM = """#version 300 es
             #extension GL_OES_EGL_image_external_essl3 : require
             precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; uniform float dull; out vec4 o;
-            void main() { $FADE vec3 c = texture(t, (uv * vec4(v, 0., 1.)).xy).rgb; $GREY o = vec4(c * e.x * e.y, 1.); }"""
+            // Four looks for each point of the screen: a sharper picture than the screen would shimmer with one
+            void main() { $FADE vec2 p = (uv * vec4(v, 0., 1.)).xy; vec2 x = dFdx(p) * .25; vec2 y = dFdy(p) * .25;
+              vec3 c = (texture(t, p + x + y).rgb + texture(t, p + x - y).rgb + texture(t, p - x + y).rgb + texture(t, p - x - y).rgb) * .25; $GREY o = vec4(c * e.x * e.y, 1.); }"""
         // For tests: a grid in place of the camera (so a screenshot shows nobody's room)
         const val PATTERN = """#version 300 es
             precision highp float; in vec2 v; uniform float dull; out vec4 o;
@@ -494,8 +536,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             vec2 at(float s) { vec3 p = turn * vec3(d * s, -1.); return p.xy / max(-p.z, .01) / reach * .5 + .5; }
             void main() { r = at(1. - colour); g = at(1.); b = at(1. + colour); gl_Position = vec4(a, 0., 1.); }"""
         const val LENS_F = """#version 300 es
-            precision highp float; in vec2 r; in vec2 g; in vec2 b; uniform sampler2D t; uniform float edge; out vec4 o;
+            precision highp float; in vec2 r; in vec2 g; in vec2 b; uniform sampler2D t; uniform float edge; uniform vec3 night; out vec4 o;
             void main() { vec2 e = smoothstep(vec2(0.), vec2(edge), g) * smoothstep(vec2(0.), vec2(edge), 1. - g);
-              o = vec4(vec3(texture(t, r).r, texture(t, g).g, texture(t, b).b) * e.x * e.y, 1.); }"""
+              o = vec4(vec3(texture(t, r).r, texture(t, g).g, texture(t, b).b) * night * e.x * e.y, 1.); }"""
     }
 }

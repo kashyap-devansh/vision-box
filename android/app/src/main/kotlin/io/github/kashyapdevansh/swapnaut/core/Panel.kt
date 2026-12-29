@@ -1,0 +1,146 @@
+package io.github.kashyapdevansh.swapnaut.core
+
+import kotlin.math.abs
+import kotlin.math.max
+
+/** Something to choose: how many there are, and which one it is at the start. Those that can be switched off have that as 0. */
+enum class Choice(val count: Int, val usual: Int, val off: Boolean = false) {
+    NIGHT(4, 0, true), REST(5, 2, true),
+    COLOUR(6, 0), GLASS(3, 0), GLOW(3, 1, true), DIM(2, 1, true), SHARP(3, 0),
+    SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true),
+    HAND(3, 1, true), HAND_COLOUR(6, 0), CURSOR(3, 1), PINCH(3, 1),
+    PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true),
+    SOUNDS(2, 1, true), BUZZ(4, 2, true)
+}
+
+/** What the user has chosen. light: how bright the room is (1: as it is); picks: only what's different from the start. */
+data class Settings(val light: Double = 1.0, val picks: Map<Choice, Int> = emptyMap()) {
+    operator fun get(c: Choice) = picks[c] ?: c.usual
+    fun on(c: Choice) = get(c) > 0
+    fun with(c: Choice, n: Int) = copy(picks = if (n == c.usual) picks - c else picks + (c to n.coerceIn(0, c.count - 1)))
+    val rest get() = MINUTES[get(Choice.REST)]
+    val size get() = SIZES[get(Choice.SIZE)]
+    val far get() = FARS[get(Choice.FAR)]
+    val scroll get() = SCROLLS[get(Choice.SCROLL)]
+    /** So near must the fingers come (metres). */
+    val pinch get() = PINCHES[get(Choice.PINCH)]
+    private companion object {
+        val MINUTES = intArrayOf(0, 15, 30, 45, 60); val SIZES = doubleArrayOf(0.75, 1.0, 1.25, 1.5); val FARS = doubleArrayOf(1.4, 2.0, 2.8)
+        val SCROLLS = doubleArrayOf(0.9, PageTouch.GAIN, 2.1); val PINCHES = doubleArrayOf(0.034, PinchGate.ON, 0.022)
+    }
+}
+
+/* The settings (chosen by the user, 29 December 2026: drawing 1, "like the app menu is", and "give the user more freedom"): flat
+   cards as wide as the menu's and where it stands; a card that's on is filled with its colour. Some open a page of cards of
+   their own. A pinch on a card takes the next of its choices. Sizes in a window's pixels, from the middle, y down. */
+class Panel(halfW: Double) {
+    enum class Page { MAIN, LOOK, WINDOWS, HANDS, SIGNS, FEEL, PRIVACY }
+    enum class Item { LIGHT, FIT, WELCOME, UNDO, RESET, TEXT, BACK }
+    /** One of the three: a choice, a page to open, or something else. */
+    class Card(val choice: Choice?, val page: Page?, val item: Item?, val x: Double, val y: Double, val halfW: Double, val halfH: Double) {
+        val hot = Spring(0.0, 0.18); val lit = Spring(0.0, 0.3)
+        fun away(px: Double, py: Double) = max(abs(px - x) - halfW, abs(py - y) - halfH)
+    }
+
+    val sheet = WebWindow(halfW, 2.0, 0).apply { shown.set(0.0); shown.to = 0.0 }
+    val open get() = sheet.shown.to == 1.0
+    var page = Page.MAIN; private set
+    private val back = Card(null, null, Item.BACK, 0.0, 284.0, Menu.W / 2, 57.0)
+    private fun four(a: Choice, b: Choice, c: Choice, d: Choice) = listOf(card(a, 0, UPPER, 2), card(b, 2, UPPER, 2), card(c, 0, UPPER + STEP, 2), card(d, 2, UPPER + STEP, 2), back)
+    private val pages = mapOf(
+        Page.MAIN to listOf(card(Choice.NIGHT, 0, ROW), card(Item.LIGHT, 1, ROW, 2), card(Choice.REST, 3, ROW),
+            card(Page.LOOK, 0, ROW + STEP), card(Page.WINDOWS, 1, ROW + STEP), card(Page.HANDS, 2, ROW + STEP), card(Page.SIGNS, 3, ROW + STEP),
+            card(Page.FEEL, 0, ROW + 2 * STEP), card(Item.FIT, 1, ROW + 2 * STEP), card(Item.WELCOME, 2, ROW + 2 * STEP), card(Page.PRIVACY, 3, ROW + 2 * STEP),
+            card(Item.UNDO, 0, ROW + 3 * STEP, 2), card(Item.RESET, 2, ROW + 3 * STEP, 2)),
+        Page.LOOK to listOf(card(Choice.COLOUR, 0, ROW, 2), card(Choice.GLASS, 2, ROW, 2), card(Choice.GLOW, 0, ROW + STEP, 2), card(Choice.DIM, 2, ROW + STEP, 2),
+            card(Choice.SHARP, 0, ROW + 2 * STEP, 4), Card(null, null, Item.BACK, 0.0, ROW + 3 * STEP - 40, Menu.W / 2, 57.0)),
+        Page.WINDOWS to four(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP),
+        Page.HANDS to four(Choice.HAND, Choice.HAND_COLOUR, Choice.CURSOR, Choice.PINCH),
+        Page.SIGNS to four(Choice.PALM, Choice.FIST, Choice.TWO, Choice.CROSS),
+        Page.FEEL to listOf(card(Choice.SOUNDS, 0, UPPER + STEP / 2, 2), card(Choice.BUZZ, 2, UPPER + STEP / 2, 2), back),
+        Page.PRIVACY to listOf(Card(null, null, Item.TEXT, 0.0, -70.0, Menu.LEFT, 271.0), back))
+    val cards get() = pages.getValue(page)
+    var hot: Card? = null
+
+    var now = Settings(); private set
+    /** How it was when the settings were opened. */
+    private var before = now
+    val changed get() = now != before
+    /** sliding: 1 while you're at the slider. All of them glide: no sudden change of light. */
+    val sliding = Spring(0.0, 0.4)
+    val night = Spring(0.0, 0.8); val light = Spring(1.0, 0.25)
+
+    /** As it was kept from the last time. */
+    fun set(s: Settings) { now = s; before = s; aim(); night.set(night.to); light.set(light.to) }
+    private fun aim() { night.to = now[Choice.NIGHT] / 2.0; light.to = now.light }
+    fun show() { before = now; page = Page.MAIN; sheet.shown.to = 1.0 }
+    fun hide() { sheet.shown.to = 0.0; hot = null }
+
+    /** Can it be pressed now? */
+    fun ready(c: Card) = when (c.item) { Item.TEXT -> false; Item.UNDO -> changed; Item.RESET -> now != Settings(); else -> true }
+    /** True: something is different now. */
+    fun press(c: Card): Boolean {
+        val was = now
+        if (c.choice != null) now = now.with(c.choice, (now[c.choice] + 1) % c.choice.count)
+        else if (c.page != null) turn(c.page)
+        else when (c.item) { Item.UNDO -> now = before; Item.RESET -> now = Settings(); Item.BACK -> turn(Page.MAIN); else -> Unit }
+        aim(); return now != was
+    }
+    private fun turn(p: Page) { page = p; hot = null; for (c in cards) { c.hot.set(0.0); c.lit.set(if (on(c)) 1.0 else 0.0) } }
+    /** The slider, pulled to x. */
+    fun slide(x: Double) { now = now.copy(light = DARKEST + (1 - DARKEST) * ((x - BAR_L) / (BAR_R - BAR_L)).coerceIn(0.0, 1.0)); aim() }
+    /** How full the slider is. */
+    val full get() = ((light.x - DARKEST) / (1 - DARKEST)).coerceIn(0.0, 1.0)
+
+    /** Filled with its colour: what can be off, and isn't; and the two colours, to show them. */
+    fun on(c: Card) = c.choice != null && (if (c.choice.off) now.on(c.choice) else c.choice == Choice.COLOUR || c.choice == Choice.HAND_COLOUR)
+
+    fun find(x: Double, y: Double): Card? {
+        var best: Card? = null; var far = 14.0
+        for (c in cards) if (ready(c)) { val d = c.away(x, y); if (d < far) { far = d; best = c } }
+        return best
+    }
+    fun outside(x: Double, y: Double) = abs(x) > HALF_W + 60 || abs(y) > HALF_H + 60
+
+    fun step(dt: Long) {
+        for (c in cards) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt); c.lit.to = if (on(c)) 1.0 else 0.0; c.lit.step(dt) }
+        sliding.to = if (hot?.item == Item.LIGHT) 1.0 else 0.0; sliding.step(dt); sheet.step(dt); night.step(dt); light.step(dt)
+    }
+
+    companion object {
+        const val HALF_W = Menu.LEFT + 20; const val HALF_H = 479.0
+        private const val HIGH = 210.0; private const val STEP = HIGH + Menu.GAP
+        /** The middle of the first row: of four, and on the pages. */
+        private const val ROW = -1.5 * STEP; private const val UPPER = -190.0
+        const val BAR_L = -343.0; const val BAR_R = 343.0; const val BAR_Y = ROW + 55; const val BAR_H = 23.0
+        const val DARKEST = 0.15
+        /** In the menu's four columns; wide: over so many of them. */
+        private fun card(what: Any, column: Int, y: Double, wide: Int = 1): Card {
+            val w = wide * Menu.W + (wide - 1) * Menu.GAP
+            return Card(what as? Choice, what as? Page, what as? Item, -Menu.LEFT + column * (Menu.W + Menu.GAP) + w / 2, y, w / 2, HIGH / 2)
+        }
+    }
+}
+
+/** Tells you to rest your eyes after a while. Being away for some minutes counts as a break. */
+class Rest(halfW: Double) {
+    val sheet = WebWindow(halfW, 2.0, 0).apply { shown.set(0.0); shown.to = 0.0 }
+    private var used = 0L; private var last = 0L; private var until = 0L
+    /** For tests: as if it were nearly time. */
+    fun soon(minutes: Int) { used = minutes * 60_000L - 6000 }
+
+    /** Every frame. True: it's time, just now. */
+    fun frame(now: Long, minutes: Int, head: DoubleArray): Boolean {
+        val dt = if (last == 0L) 0 else now - last; last = now
+        if (dt > AWAY) used = 0 else used += dt
+        val yaw = Quat.yaw(head); val pitch = Quat.pitch(head); var told = false
+        if (minutes == 0) { used = 0; sheet.shown.to = 0.0 }
+        else if (used >= minutes * 60_000L) { used = 0; until = now + STAYS; sheet.put(yaw, pitch); sheet.shown.to = 1.0; told = true }
+        if (now > until) sheet.shown.to = 0.0
+        if (sheet.shown.x > 0.01 && (abs(HandPointer.around((yaw - sheet.goalYaw) * HandPointer.POINTS, 0.0)) > 0.35 * HandPointer.POINTS || abs(pitch - sheet.goalPitch) > 0.3)) sheet.glide(yaw, pitch)
+        sheet.step(dt.coerceAtMost(100)); return told
+    }
+    companion object { const val AWAY = 300_000L; const val STAYS = 12_000L
+        /** The note on its sheet, a little below where you look: half its size. */
+        const val Y = 330.0; const val W = 560.0; const val H = 92.0 }
+}

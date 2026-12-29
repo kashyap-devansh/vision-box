@@ -150,6 +150,7 @@ class HandPointer {
     enum class Event { DOWN, UP, CANCEL }
 
     private val gate = PinchGate()
+    var reach: Double get() = gate.reach; set(v) { gate.reach = v; otherGate.reach = v }
     val pointer = Input.Pointer()
     /** There is a hand, and it's trusted. */
     var visible = false; private set

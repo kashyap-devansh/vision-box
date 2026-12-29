@@ -45,11 +45,11 @@ class WelcomeTest {
         for (i in 1 until Globe.N) assertTrue("far ones first", far(g.order[i - 1]) >= far(g.order[i]))
         p.until(Welcome.Step.OPEN, 3000); assertEquals(3, p.desk.windows.size); for (i in 0..2) assertEquals("not yet", 0.0, p.w.reveal(-i), 0.0)
         // Never two pictures of different size at once
-        var n = 0; while (p.w.reveal(-2) < 1.0 && n++ < 200) { p.go(16); for (c in 0..2) if (p.w.reveal(-c) > 0.02) { val w = p.desk.windows.first { it.id == -c }; assertEquals("window $c", w.scale * WebWindow.W / 2, g.halfW[g.chosen[c]], 0.02) } }
+        var n = 0; while (p.w.reveal(-2) < 1.0 && n++ < 200) { p.go(16); for (c in 0..2) if (p.w.reveal(-c) > 0.02) { val w = p.desk.windows.first { it.id == -c }; assertEquals("window $c", w.far * kotlin.math.tan(w.scale * WebWindow.W / 2 / w.far), g.halfW[g.chosen[c]], 0.02) } }
         assertTrue("they come", n in 20..199)
         // Where a screen turns into its window, both are at one place, as large, turned alike
         for (c in 0..2) {
-            val w = p.desk.windows.first { it.id == -c }; val i = g.chosen[c]; if (c == 0) { for (k in 0..2) assertEquals(w.middle[k], g.at[i * 3 + k], 0.03); assertEquals(w.scale * WebWindow.W / 2, g.halfW[i], 0.01); assertTrue(Quat.angle(w.turn, g.turn[i]) < 0.02) }
+            val w = p.desk.windows.first { it.id == -c }; val i = g.chosen[c]; if (c == 0) { for (k in 0..2) assertEquals(w.middle[k], g.at[i * 3 + k], 0.03); assertEquals(w.far * kotlin.math.tan(w.scale * WebWindow.W / 2 / w.far), g.halfW[i], 0.01); assertTrue(Quat.angle(w.turn, g.turn[i]) < 0.02) }
         }
         p.go(1500); for (i in 0..2) assertEquals(1.0, p.w.reveal(-i), 0.0); assertEquals("nothing is asked yet", null, p.w.words); assertEquals(1, p.films)
     }

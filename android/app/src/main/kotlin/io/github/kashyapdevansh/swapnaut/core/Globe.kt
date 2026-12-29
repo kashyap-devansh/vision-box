@@ -7,6 +7,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 /* A turning globe made of small screens. They fly in from all around you; then it bursts open: a few of them grow into real
    windows, the others shoot past you. Places in metres from your eyes, times in seconds. */
@@ -61,7 +62,8 @@ class Globe(private val radius: Double, private val far: Double) {
                     val e = ease((u - 0.12 * c) / FLY); val up = sin(e * PI) * 0.12
                     for (m in 0..2) at[o + m] += (w.middle[m] * 0.995 - at[o + m]) * e
                     at[o + 1] += up; Quat.slerp(turn[i], w.turn, e, q); q.copyInto(turn[i])
-                    val full = w.scale * WebWindow.W / 2; halfW[i] += (full - halfW[i]) * e; halfH[i] = halfW[i] * 9 / 16; grown[i] = e; show[i] = k * (1 - ease((u - 0.12 * c - FLY - 0.1) / 0.4))
+                    // (a window is bent around you, the screen is flat: so it has to be a little wider to cover it)
+                    val full = w.scale * WebWindow.W / 2; val high = halfH[i]; halfW[i] += (w.far * tan(full / w.far) - halfW[i]) * e; halfH[i] = high + (full * 9 / 16 - high) * e; grown[i] = e; show[i] = k * (1 - ease((u - 0.12 * c - FLY - 0.1) / 0.4))
                 } else {
                     val e = u * u * 2.6 + u * 0.5; val f = 1 + (i * 0.37) % 1.0 * 0.8
                     // (outwards, and towards you: past your ears, never into your eyes)

@@ -18,6 +18,10 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         /** Chosen in the menu, and not open yet. */
         fun open(app: App)
         fun full()
+        /** In the settings: something is different now; or this is to be done again (FIT, WELCOME). */
+        fun changed(s: Settings) = Unit
+        fun again(i: Panel.Item) = Unit
+        fun rest() = Unit
         /** For the numbers: a pinch closed or opened, seen this many ms after it happened. */
         fun turned(e: HandPointer.Event, late: Long)
         /** For the numbers: something moved the windows. */
@@ -30,7 +34,9 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     val windows = ArrayList<WebWindow>()
     val front get() = windows.lastOrNull { !it.closing }
     private val ring = Ring<WebWindow>(); private var ringYaw = 0.0; private var ringPitch = 0.0;
-    val menu = Menu(halfW)
+    val menu = Menu(halfW); val panel = Panel(halfW); val rest = Rest(halfW)
+    /** What lies over the windows now, and takes every pinch: the settings or the menu. */
+    private val above get() = if (panel.open) panel.sheet else if (menu.open) menu.sheet else null
     val hand = HandPointer()
     private val input = Input(hand.pointer, this)
     /** What the cursor is on, and what is pressed (for showing it). */
@@ -77,15 +83,18 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     var allow = Allow.ALL
     val carrying get() = moving != null
     fun toggleMenu() { if (menu.open) hideMenu() else showMenu() }
-    fun showMenu() { input.cancel(); held = null; menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); menu.sheet.shown.to = 1.0 }
+    fun showMenu() { input.cancel(); held = null; panel.hide(); menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); menu.sheet.shown.to = 1.0 }
+    /** As it was kept from the last time. */
+    fun set(s: Settings) { panel.set(s); hand.reach = s.pinch }
+    fun showPanel() { input.cancel(); held = null; hideMenu(); panel.show(); panel.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02) }
     fun hideMenu() { menu.sheet.shown.to = 0.0; menu.hot = null }
     fun finger(e: HandPointer.Event?, x: Double, y: Double) { if (e != null) { if (fingerEvent == null) fingerEvent = e else fingerNext = e }; fx = x; fy = y }
 
     /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
-        hideMenu(); view.to = 1.0; val w = WebWindow(halfW, far, id, app)
+        hideMenu(); if (place == null) panel.hide(); view.to = 1.0; val w = WebWindow(halfW, far, id, app)
         if (place != null) { w.set(place.size, place.far); windows.add(0, w); ring.add(w); if (ring.middle === w) here(w) }
-        else { windows.add(w); ring.open(w); here(w) }
+        else { w.set(panel.now.size, panel.now.far * far / 2.0); windows.add(w); ring.open(w); here(w) }
         // It appears where it belongs, the others glide
         w.put(ringYaw, ringPitch); arrange(); val y = w.goalYaw; val p = w.goalPitch; w.set(w.grow.to, w.goalFar); w.put(y, p)
         shine(); return w
@@ -97,7 +106,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     private fun bring(w: WebWindow) { view.to = 1.0; use(w); ring.middle?.let { ring.swap(it, w) }; here(w); arrange() }
 
     private fun choose(c: Menu.Card) {
-        hideMenu(); c.window?.let { if (it in windows && !it.closing) bring(it); return }
+        hideMenu(); if (c === menu.gear) return showPanel()
+        c.window?.let { if (it in windows && !it.closing) bring(it); return }
         val app = c.app ?: return
         val there = if (app.id == App.BROWSER) null else windows.lastOrNull { it.app == app.id && !it.closing }
         if (there != null) bring(there) else if (windows.count { !it.closing } >= MOST) out.full() else out.open(app)
@@ -157,6 +167,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         if (!placed || asked) {
             base = Quat.pitch(head).coerceIn(-WebWindow.STEEP, WebWindow.STEEP)
             if (menu.open) if (placed) menu.sheet.glide(Quat.yaw(head), base - 0.02) else menu.sheet.put(Quat.yaw(head), base - 0.02)
+            if (panel.open) if (placed) panel.sheet.glide(Quat.yaw(head), base - 0.02) else panel.sheet.put(Quat.yaw(head), base - 0.02)
         }
         val m = ring.middle
         if (m != null && (!placed || asked)) { here(m); arrange(at = !placed) }
@@ -167,13 +178,15 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         var e = if (look != null) hand.look(look, lookFrom, now) else null
         e = hand.frame(now, picture, input.active, e)
         if (e == HandPointer.Event.DOWN || e == HandPointer.Event.UP) out.turned(e, now - hand.turnedAt)
-        if (allow != Allow.ALL) { hand.fistTaken(); hand.twoTaken(); hand.crossTaken(); if (allow != Allow.PALM) hand.palmTaken() }
+        val s = panel.now
+        if (allow == Allow.ALL) { if (!s.on(Choice.PALM)) hand.palmTaken(); if (!s.on(Choice.FIST)) hand.fistTaken(); if (!s.on(Choice.TWO)) hand.twoTaken(); if (!s.on(Choice.CROSS)) hand.crossTaken() }
+        else { hand.fistTaken(); hand.twoTaken(); hand.crossTaken(); if (allow != Allow.PALM) hand.palmTaken() }
         if (allow == Allow.NOTHING && e == HandPointer.Event.DOWN) e = null
-        if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (menu.open) hideMenu() else toFront() }
-        if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); toggleMenu() } }
+        if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (panel.open) panel.hide() else if (menu.open) hideMenu() else toFront() }
+        if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); if (panel.open) panel.hide() else toggleMenu() } }
         val any = front != null
-        if (hand.twoHeld) { hand.twoTaken(); if (!input.active && any && !menu.open) { out.note(if (hidden) "SHOW" else "HIDE"); out.buzz(); hideOrShow() } }
-        if (hand.crossHeld) { hand.crossTaken(); if (!input.active && any && !menu.open) { out.note("CLOSE ALL"); out.buzz(); closeAll() } }
+        if (hand.twoHeld) { hand.twoTaken(); if (!input.active && any && above == null) { out.note(if (hidden) "SHOW" else "HIDE"); out.buzz(); hideOrShow() } }
+        if (hand.crossHeld) { hand.crossTaken(); if (!input.active && any && above == null) { out.note("CLOSE ALL"); out.buzz(); closeAll() } }
         view.step(dt)
         val touch = fingerEvent
         if (touch != null || finger) {
@@ -188,7 +201,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         find(eye)
         input.hover(over != WebWindow.Part.NONE)
         when (e) {
-            HandPointer.Event.DOWN -> if (menu.open && over == WebWindow.Part.NONE) { if (!cursor || menu.outside(u - WebWindow.W / 2, v - WebWindow.H / 2)) hideMenu() } else if (finger && over == WebWindow.Part.NONE) { if (now - besideAt < TWICE) { out.note("TWICE"); showMenu() } else { out.note("BESIDE"); toFront() }; besideAt = now } else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
+            HandPointer.Event.DOWN -> if (above != null && over == WebWindow.Part.NONE) { val x = u - WebWindow.W / 2; val y = v - WebWindow.H / 2; if (panel.open) { if (!cursor || panel.outside(x, y)) panel.hide() } else if (!cursor || menu.outside(x, y)) hideMenu() } else if (finger && over == WebWindow.Part.NONE) { if (now - besideAt < TWICE) { out.note("TWICE"); showMenu() } else { out.note("BESIDE"); toFront() }; besideAt = now } else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
             HandPointer.Event.UP -> { input.release(spot()); held = null }
             HandPointer.Event.CANCEL -> { input.cancel(); held = null }
             null -> Unit
@@ -207,19 +220,19 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
             w.step(dt)
         }
         var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
-        menu.step(dt)
+        menu.step(dt); panel.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
         press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor) 1.0 else 0.0
         press.step(dt); near.step(dt); finds.step(dt)
     }
 
     /** The window under the cursor: the nearest to the front that has something there; else the sheet of the one you use. */
     private fun find(eye: DoubleArray) {
-        cursor = false; over = WebWindow.Part.NONE; menu.hot = null
+        cursor = false; over = WebWindow.Part.NONE; menu.hot = null; panel.hot = null
         if (!finger && !hand.visible) return
-        if (hidden && !menu.open) return
+        val top = above; if (hidden && top == null) return
         val h = held
         if (h != null) { if (h.meet(eye, dir)) { on(h); over = part(h) }; return }
-        if (menu.open) { if (menu.sheet.meet(eye, dir)) { on(menu.sheet); over = part(menu.sheet) }; return }
+        if (top != null) { if (top.meet(eye, dir)) { on(top); over = part(top) }; return }
         for (i in windows.indices.reversed()) {
             val w = windows[i]; if (w.closing || !w.meet(eye, dir)) continue
             val part = part(w)
@@ -230,7 +243,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     }
     private fun part(w: WebWindow): WebWindow.Part {
         val x = w.u - WebWindow.W / 2; val y = w.v - WebWindow.H / 2
-        return if (w === menu.sheet) { val c = if (menu.open) menu.find(x, y) else null; menu.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
+        return if (w === panel.sheet) { val c = if (panel.open) panel.find(x, y) else null; panel.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
+        else if (w === menu.sheet) { val c = if (menu.open) menu.find(x, y) else null; menu.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
         else {
             val p = w.part(w.u, w.v)
             // Its page works once it's before you.
@@ -238,20 +252,20 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         }
     }
     /** What a press is on: a part, or a card. */
-    private fun spot(): Any? = if (over == WebWindow.Part.CARD) menu.hot else over
+    private fun spot(): Any? = if (over == WebWindow.Part.CARD) panel.hot ?: menu.hot else over
     private fun on(w: WebWindow) { cursor = true; at = w; u = w.u; v = w.v }
 
     override fun target(): Input.Target = when (over) {
         WebWindow.Part.NONE -> Input.Target(Input.Kind.NOTHING)
         WebWindow.Part.PAGE -> Input.Target(Input.Kind.PAGE, at)
         WebWindow.Part.BAR, WebWindow.Part.HANDLE -> Input.Target(Input.Kind.GRAB, win = at)
-        else -> Input.Target(Input.Kind.BUTTON, spot())
+        else -> if (panel.hot?.item == Panel.Item.LIGHT) Input.Target(Input.Kind.SEEK) else Input.Target(Input.Kind.BUTTON, spot())
     }
 
     override fun page(el: Any?): Input.Hold {
         leaving?.finish(time); leaving = null
         val w = el as WebWindow
-        val t = PageTouch({ a, u, v, t -> out.page(w, a, u, v, t) }, u, v, time)
+        val t = PageTouch({ a, u, v, t -> out.page(w, a, u, v, t) }, u, v, time, panel.now.scroll)
         out.buzz(); w.touchU = u; w.touchV = v; w.touchAt = time
         return object : Input.Hold {
             override fun move() { t.move(u, v, time, hand.opening && !finger, hand.moving && !finger); if (t.sliding) hand.sliding = true }
@@ -283,18 +297,38 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         val w = held ?: return; out.buzz()
         when (el) {
             is Menu.Card -> choose(el)
+            is Panel.Card -> set(el)
             WebWindow.Part.BRING -> { ring.middle?.let { ring.swap(it, w) }; arrange() }
             WebWindow.Part.BACK -> out.back(w); WebWindow.Part.RELOAD -> out.reload(w); WebWindow.Part.CLOSE -> close(w)
             else -> w.grow.to = (w.grow.to * if (el == WebWindow.Part.BIGGER) WebWindow.STEP else 1 / WebWindow.STEP).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST)
         }
         if (el == WebWindow.Part.BIGGER || el == WebWindow.Part.SMALLER) arrange()
     }
+    private fun set(c: Panel.Card) {
+        val i = c.item; val was = panel.now
+        if (i == Panel.Item.FIT || i == Panel.Item.WELCOME) { panel.hide(); out.again(i) } else if (panel.press(c)) { follow(was, panel.now); out.changed(panel.now) }
+    }
+    /** The windows that are open show at once what was chosen. */
+    private fun follow(was: Settings, now: Settings) {
+        hand.reach = now.pinch
+        if (was.size != now.size || was.far != now.far) { for (w in windows) if (!w.closing) { if (was.size != now.size) w.grow.to = now.size; if (was.far != now.far) w.distance(now.far * far / 2.0) }; arrange() }
+        // (without its sign nobody could bring them back)
+        if (!now.on(Choice.TWO)) view.to = 1.0
+    }
     override fun has(win: Any) = win in windows
     override fun miss() = Unit
-    // Not here yet: lists, timelines, drawing (step 9)
+    // Not here yet: lists, drawing (step 9)
     private object Nothing : Input.Hold { override fun move() = Unit }
     override fun scroll(el: Any?, y0: Double): Input.Hold = Nothing
-    override fun seek(el: Any?): Input.Hold = Nothing
+    /** The slider in the settings: it goes where you point, until you let go. */
+    override fun seek(el: Any?): Input.Hold {
+        out.buzz(); panel.slide(u - WebWindow.W / 2)
+        return object : Input.Hold {
+            // (the fingers opening pull the cursor a little: that's no wish)
+            override fun move() { if (!hand.opening || finger) panel.slide(u - WebWindow.W / 2) }
+            override fun end(cancelled: Boolean) = out.changed(panel.now)
+        }
+    }
     override fun draw(): Input.Hold = Nothing
     override fun resize(win: Any, d: Double): Input.Resizing {
         val w = win as WebWindow; val size = w.grow.to; val far = d

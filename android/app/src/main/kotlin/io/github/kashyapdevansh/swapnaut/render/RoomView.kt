@@ -22,12 +22,15 @@ import androidx.annotation.RequiresApi
 import io.github.kashyapdevansh.swapnaut.R
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
+import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Fit
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
+import io.github.kashyapdevansh.swapnaut.core.Panel
+import io.github.kashyapdevansh.swapnaut.core.Settings
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
 import io.github.kashyapdevansh.swapnaut.core.Welcome
@@ -42,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** The place on the screen the room is drawn on, and the thread that draws it: 60 frames a second. */
 @SuppressLint("ViewConstructor")
-class RoomView(context: Context, private val vr: Boolean, private val pattern: Boolean, private val head: HeadTrack, private val roomCamera: RoomCamera, private val pages: Pages, private val useGpu: Boolean, private var lens: Lens, fitting: Boolean, private val greeting: Boolean, private val onFail: () -> Unit) : SurfaceView(context), SurfaceHolder.Callback {
+class RoomView(context: Context, private val vr: Boolean, private val pattern: Boolean, private val head: HeadTrack, private val roomCamera: RoomCamera, private val pages: Pages, private val useGpu: Boolean, private var lens: Lens, fitting: Boolean, private val greeting: Boolean, settings: Settings, private val onFail: () -> Unit) : SurfaceView(context), SurfaceHolder.Callback {
     private val thread = HandlerThread("draw", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
     private val gl = Handler(thread.looper)
     private val fresh = AtomicBoolean(false)     // the camera has a new picture
@@ -61,11 +64,16 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val l = renderer?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { l?.close() } } }
         override fun buzz() = tick.buzz()
         override fun open(app: App) { post { pages.open(app) } }
+        override fun changed(s: Settings) { roomCamera.sharp(s[Choice.SHARP]); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
+        override fun again(i: Panel.Item) { post { pages.again(i == Panel.Item.FIT) } }
+        override fun rest() { tick.thud(); restDrawn = false; if (desk.panel.now.on(Choice.SOUNDS)) post { MediaPlayer.create(context, R.raw.first_land)?.apply { setOnCompletionListener { it.release() }; start() } } }
         override fun full() { fullUntil = SystemClock.elapsedRealtime() + 4000 }
         override fun note(what: String) { notes += " $what" }
         override fun turned(e: HandPointer.Event, late: Long) { pinches.append(if (e == HandPointer.Event.DOWN) " [" else " ]").append(late); if (e != HandPointer.Event.DOWN) pinches.append('~').append(desk.moved.toInt()) }
     }, if (vr) 1.0 else 0.64, 2.0)
-    private val tick = Tick(context)
+    private val tick = Tick(context).also { it.strength = settings[Choice.BUZZ] }
+    init { desk.set(settings) }
+    private val choices = PanelDrawing(context); private var panelState = 0; private var restDrawn = false
     private var view: ViewSetup? = null; private val papers = HashMap<Int, Surface>()
     private var handWait = 0.0; private var handChange = 0.0; private var handPainted = 0L; private var handResults = 0L; private var handSpent = 0.0; private var pageCount = 0L
     private val pinches = StringBuilder()     // for the numbers: the gap between the tips at each look in mm; [ closed, ] opened, and how many ms after it happened
@@ -86,12 +94,18 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val last: String?; val still: Bitmap?
         fun seen(id: Int, still: Bitmap)
         fun fitted(l: Lens)
-        fun welcomed() }
+        fun welcomed()
+        fun changed(s: Settings)
+        /** Fit to the box once more, or the first minute. */
+        fun again(fit: Boolean) }
     private class Info(val title: String, val site: String, val loading: Boolean)
     private val infos = ConcurrentHashMap<Int, Info>()
 
     /** A new window; place: where it was the last time. */
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
+    fun showPanel() { gl.post { desk.showPanel() } }
+    /** For tests: the reminder in a few seconds. */
+    fun restSoon() { gl.post { desk.rest.soon(desk.panel.now.rest) } }
     fun toggleMenu() { gl.post { notes += " KEY"; fit?.next() ?: greeted()?.next() ?: desk.toggleMenu() } }
     /** Fitting the picture to the box, before anything else is shown. */
     private var greetedOnce = false
@@ -102,7 +116,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private var welcome: Welcome? = null; private var sounds: Sounds? = null; private val said by lazy { SayDrawing(context) }; private var sayState: Welcome.Say? = null; private val films = HashMap<Int, MediaPlayer>()
     private fun greet() {
         if (!greeting) return
-        sounds = Sounds(context)
+        sounds = if (desk.panel.now.on(Choice.SOUNDS)) Sounds(context) else null
         welcome = Welcome(desk, desk.halfW, desk.far, object : Welcome.Out {
             override fun films() {
                 for ((i, f) in FILMS.withIndex()) { infos[-i] = Info(context.getString(f.second), "NASA", false); desk.open(-i, if (i == 0) null else Desk.Place(-i, desk.far, 1.0)); layer(-i) }
@@ -181,12 +195,12 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
             desk.windows.forEach { layer(it.id) }
-            menuState = 0; pages.still?.let(r::setStill)
+            menuState = 0; panelState = 0; restDrawn = false; pages.still?.let(r::setStill)
             val camera = roomCamera.choice
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
-                roomCamera.start(r.camera, hands?.surface)
+                roomCamera.sharp(desk.panel.now[Choice.SHARP]); roomCamera.start(r.camera, hands?.surface)
             }
             if (!ticking) { ticking = true; next() }
         } catch (e: IllegalStateException) { Log.e(TAG, "Drawing can't start", e); close(); post(onFail) }
@@ -252,6 +266,9 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             var s = d; for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()
             if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, ::title, pages.last, time, battery)) }
         }
+        val p = desk.panel
+        if (p.sheet.shown.x > 0.01) { val s = (p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 2 + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }
+        if (!restDrawn && desk.rest.sheet.shown.to == 1.0) { restDrawn = true; r.setRest(choices.rest(p.now.rest)) }
         var n = 0; var same = true; for (i in desk.windows.indices.reversed()) { if (n == AWAKE) break; if (desk.windows[i].id !in awake) same = false; n++ }
         if (!same || n != awake.size) { val ids = desk.windows.takeLast(AWAKE).map { it.id }.toSet(); awake = ids; post { pages.awake(ids) } }
     }

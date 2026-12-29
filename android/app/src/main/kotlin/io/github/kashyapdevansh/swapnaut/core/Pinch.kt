@@ -20,6 +20,8 @@ class PinchGate(private val fists: Boolean = true) {
     var carrying = false
     /** A page is being scrolled: a looser grip will do, or it would end halfway. */
     var sliding = false
+    /** So near the tips must come; the user may choose it. */
+    var reach = ON
     private val lately = DoubleArray(8); private var looks = 0
     private var peak = 1.0      // the widest since the last pinch
     private var n = 0
@@ -40,10 +42,10 @@ class PinchGate(private val fists: Boolean = true) {
         opening = on && if (carrying) d > PART else parted || if (sliding) open > 0.01 && d > 0.02 else open > 0.007 && d > 0.015
         fist = fists && !on && t - upAt > 600 && d > 0.03 && TIPS.all { gap(w, it, 0) < gap(w, it - 3, 0) * 1.08 }
         // Closing fast and nearly there: they'll have met by the time this is seen
-        val soon = d < 0.03 && was < SEEN && was - d > 0.008
+        val soon = d < reach + 0.002 && was < SEEN && was - d > 0.008
         // Fingers that stayed near each other after a pinch aren't the next one: they must have been apart, or come closer again
-        val ready = peak > 0.034 || d < 0.018 && d < peak - 0.008
-        val want = if (fist) false else if (on) !parted else allowed && ready && (d < ON || soon) && flat < VETO && t - upAt >= LOCK
+        val ready = peak > reach + 0.006 || d < 0.018 && d < peak - 0.008
+        val want = if (fist) false else if (on) !parted else allowed && ready && (d < reach || soon) && flat < VETO && t - upAt >= LOCK
         if (want == on) { n = 0; return null }
         val sure = if (want) soon || d < TOUCH && was < SEEN && was - d > 0.004 else clear
         if (++n < 2 && !sure) return null

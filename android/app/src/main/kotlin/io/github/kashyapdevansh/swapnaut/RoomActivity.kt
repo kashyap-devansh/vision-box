@@ -11,9 +11,11 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.Lens
+import io.github.kashyapdevansh.swapnaut.core.Settings
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
 import io.github.kashyapdevansh.swapnaut.render.RoomView
@@ -30,23 +32,26 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        state?.getBundle(NEXT)?.let { intent.putExtras(it); intent.removeExtra(SETTINGS); intent.removeExtra(OPEN) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         vr = intent.getBooleanExtra(VR, false)
         val head = HeadTrack()
         sensor = HeadSensor(this, head)
         view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays), this, !intent.getBooleanExtra(CPU, false),
-            store.lens ?: Lens(), intent.getBooleanExtra(FIT, false), greeting) {
+            store.lens ?: Lens(), intent.getBooleanExtra(FIT, false), greeting, store.settings) {
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
         view.motion = sensor::report
         setContentView(view)
+        if (intent.getBooleanExtra(SETTINGS, false)) view.showPanel()
+        if (intent.getBooleanExtra(REST, false)) view.restSoon()
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
         else if (!greeting) {
             // As you left it, the one you used first. The menu only comes when it's asked for: the first times we say how
-            val there = store.windows()
+            val there = if (store.settings.on(Choice.KEEP)) store.windows() else emptyList()
             there.forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) }
             if (there.isEmpty() && !intent.getBooleanExtra(FIT, false) && store.hint()) Toast.makeText(this, R.string.show_palm, Toast.LENGTH_LONG).show()
         }
@@ -63,7 +68,16 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     private val store by lazy { Store(this) }
     private var greeted = false
     /** What was open the last time comes back now. */
-    override fun welcomed() { greeted = true; store.welcomed = true; store.windows().forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) } }
+    override fun welcomed() { greeted = true; store.welcomed = true; if (store.settings.on(Choice.KEEP)) store.windows().forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) } }
+    override fun changed(s: Settings) { store.settings = s }
+    /** The room is built anew for it, once what's open is safely kept. */
+    override fun again(fit: Boolean) { next = Bundle().apply { putBoolean(FIT, fit); putBoolean(WELCOME, !fit); putBoolean(VR, vr || fit) }; keep { if (!isDestroyed) recreate() } }
+    private var next: Bundle? = null
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); next?.let { out.putBundle(NEXT, it) } }
+    private fun keep(then: () -> Unit = {}) {
+        if (intent.hasExtra(OPEN) || greeting && !greeted) return then()
+        view.places { all -> store.windows(all.asReversed().mapNotNull { p -> pages[p.id]?.let { Triple(it.url, apps[p.id], p) } }); then() }
+    }
     override fun fitted(l: Lens) { store.lens = l; Log.i("Swapnaut", "box: apart %.1f mm, askew %.1f mm, bent %.2f".format(java.util.Locale.ROOT, l.apart * 1000, l.tilt * 1000, l.bend)) }
     override val last get() = if (store.video != null) store.title else null
     override val still get() = store.still
@@ -97,7 +111,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     }
 
     override fun onResume() { super.onResume(); front = true; view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
-    override fun onPause() { super.onPause(); front = false; view.quiet(true); pages.values.forEach { it.pause() }; if (!intent.hasExtra(OPEN) && (!greeting || greeted)) view.places { all -> store.windows(all.asReversed().mapNotNull { p -> pages[p.id]?.let { Triple(it.url, apps[p.id], p) } }) } }
+    override fun onPause() { super.onPause(); front = false; view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
     override fun onDestroy() { super.onDestroy(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
@@ -130,6 +144,6 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         return true
     }
 
-    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"
+    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"
         private const val PRESS = 600 }      // longer is a hand holding the phone
 }

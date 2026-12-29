@@ -37,9 +37,19 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     private var target: Surface? = null
     private var hands: Surface? = null
     private var opening = false
+    private var texture: SurfaceTexture? = null
+    /** How sharp the picture is: 0 as usual, 1 sharper, 2 4K. */
+    @Volatile private var level = 0
+    fun sharp(n: Int) {
+        if (n == level) return
+        level = n
+        // On from the camera that is open, with pictures of the other size
+        handler?.post { resize(); val d = device; val to = target; if (d != null && to != null) try { session(d, to) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { failed(e) } }
+    }
+    private fun resize() { val s = choice?.sizes?.get(level) ?: return; texture?.setDefaultBufferSize(s.width, s.height); Log.i(TAG, "Room picture ${s.width} x ${s.height}") }
 
     /** The camera to use, its picture's size and its angle. Null: this phone has no back camera. */
-    class Choice(val id: String, val size: Size, val small: Size, val angle: CameraAngle, val orientation: Int)
+    class Choice(val id: String, val sizes: List<Size>, val small: Size, val angle: CameraAngle, val orientation: Int)
     val choice: Choice? by lazy { try { choose() } catch (e: CameraAccessException) { Log.w(TAG, "No camera list", e); null } }
 
     /** From the time stamped on a picture to when its middle was taken: rows are taken one after the other. */
@@ -50,12 +60,15 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
             val c = manager.getCameraCharacteristics(id)
             if (c[CameraCharacteristics.LENS_FACING] != CameraMetadata.LENS_FACING_BACK) continue
             val sizes = c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(SurfaceTexture::class.java) ?: continue
-            // The sensor's whole height (4:3): most room. About 1440 x 1080: as sharp as the lenses show, and not hot.
-            val size = sizes.filter { it.width * 3 == it.height * 4 }.minByOrNull { abs(it.height - 1080) } ?: sizes.minByOrNull { abs(it.height - 1080) } ?: continue
+            // The sensor's whole height (4:3): most room. About 1440 x 1080 as usual: not hot. Then those to choose in the settings, up to 4K.
+            val whole = sizes.filter { it.width * 3 == it.height * 4 }.ifEmpty { sizes.toList() }
+            val size = whole.minByOrNull { abs(it.height - 1080) } ?: continue
+            val same = whole.filter { it.width * size.height == it.height * size.width && it.width <= 3840 }.ifEmpty { listOf(size) }
+            val all = listOf(size, same.minBy { abs(it.height - 1920) }, same.minBy { abs(it.height - 2880) })
             // For the hand model: the same view, small
             val shape = size.width.toDouble() / size.height
             val small = c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(ImageFormat.YUV_420_888)?.filter { abs(it.width.toDouble() / it.height - shape) < 0.02 && it.width % 2 == 0 }?.minByOrNull { abs(it.height - 480) } ?: size
-            return Choice(id, size, small, angle(c, size), c[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90)
+            return Choice(id, all, small, angle(c, size), c[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90)
         }
         return null
     }
@@ -73,12 +86,12 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     }
 
     @Synchronized fun start(texture: SurfaceTexture, forHands: Surface?) {
-        val c = choice ?: return onState(State.NONE)
+        if (choice == null) return onState(State.NONE)
         if (thread != null) return
         val t = HandlerThread("camera").also { it.start(); thread = it }
         val h = Handler(t.looper).also { handler = it }
         h.post {
-            texture.setDefaultBufferSize(c.size.width, c.size.height)
+            this.texture = texture; resize()
             target = Surface(texture); hands = forHands
             manager.registerAvailabilityCallback(available, h)   // (says at once whether it's free: that opens it)
         }
@@ -88,7 +101,7 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     @Synchronized fun stop() {
         val t = thread ?: return
         manager.unregisterAvailabilityCallback(available)
-        handler?.post { device?.close(); device = null; opening = false; target?.release(); target = null; hands = null }
+        handler?.post { device?.close(); device = null; opening = false; target?.release(); target = null; hands = null; texture = null }
         t.quitSafely(); t.join(1500)
         thread = null; handler = null
     }
@@ -127,9 +140,14 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
         val h = handler ?: return
         d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, { h.post(it) }, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
+                if (device !== d) return
                 try { s.setRepeatingRequest(request(d, to), times, h); onState(State.RUNNING) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { Log.i(TAG, "Closed while starting", e) }
             }
-            override fun onConfigureFailed(s: CameraCaptureSession) { Log.w(TAG, "Session refused"); onState(State.FAILED) }
+            override fun onConfigureFailed(s: CameraCaptureSession) {
+                Log.w(TAG, "Session refused")
+                // Too much for this phone: one less
+                if (level > 0) sharp(level - 1) else onState(State.FAILED)
+            }
         }))
     }
 

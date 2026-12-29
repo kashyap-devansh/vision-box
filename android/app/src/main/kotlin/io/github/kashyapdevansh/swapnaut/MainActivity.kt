@@ -14,7 +14,7 @@ import android.widget.TextView
 
 /** The start screen: full screen, landscape, the screen stays on. */
 class MainActivity : Activity() {
-    private var vr = true; private var fit = false; private var welcome = false
+    private var vr = true; private var fit = false; private var welcome = false; private var choose = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -26,9 +26,10 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.box).setOnClickListener { fit = store.lens == null; enter(true) }
         findViewById<View>(R.id.welcome).setOnClickListener { welcome = true; fit = false; enter(false) }
         findViewById<View>(R.id.fit).setOnClickListener { fit = true; enter(true) }
+        findViewById<View>(R.id.choose).setOnClickListener { choose = true; fit = false; welcome = false; enter(false) }
         findViewById<View>(R.id.hand).setOnClickListener { fit = false; enter(false) }
         // For tests over the cable: straight in, with a drawn grid in place of the camera
-        fit = intent.getBooleanExtra(RoomActivity.FIT, false); welcome = intent.getBooleanExtra(RoomActivity.WELCOME, false)
+        fit = intent.getBooleanExtra(RoomActivity.FIT, false); welcome = intent.getBooleanExtra(RoomActivity.WELCOME, false); choose = intent.getBooleanExtra(RoomActivity.SETTINGS, false)
         if (state == null && intent.getBooleanExtra(TEST, false)) enter(intent.getBooleanExtra(RoomActivity.VR, true))
         if (state == null && intent.hasExtra(RoomActivity.PATTERN)) open(intent.getBooleanExtra(RoomActivity.VR, true), true)
     }
@@ -57,7 +58,7 @@ class MainActivity : Activity() {
     }
 
     private fun open(vr: Boolean, pattern: Boolean) =
-        startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern).putExtra(RoomActivity.FIT, fit).putExtra(RoomActivity.UPRIGHT, intent.getBooleanExtra(RoomActivity.UPRIGHT, false)).putExtra(RoomActivity.WELCOME, welcome || !store.welcomed && !pattern).also { welcome = false }
+        startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern).putExtra(RoomActivity.FIT, fit).putExtra(RoomActivity.UPRIGHT, intent.getBooleanExtra(RoomActivity.UPRIGHT, false)).putExtra(RoomActivity.WELCOME, welcome || !store.welcomed && !pattern && !choose).putExtra(RoomActivity.SETTINGS, choose).putExtra(RoomActivity.REST, pattern && intent.getBooleanExtra(RoomActivity.REST, false)).also { welcome = false; choose = false }
             .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)).apply { intent.getStringArrayExtra(RoomActivity.OPEN)?.let { putExtra(RoomActivity.OPEN, it) } })
 
     private fun version() = getString(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.COMMIT)
@@ -66,7 +67,7 @@ class MainActivity : Activity() {
         val credits = assets.open("CREDITS.md").bufferedReader().use { it.readText() }
         AlertDialog.Builder(this)
             .setTitle(R.string.about)
-            .setMessage(version() + "\n\n" + credits)
+            .setMessage(version() + "\n\n" + getString(R.string.about_safe_is) + "\n\n" + credits)
             .setPositiveButton(R.string.close, null)
             .show()
     }
