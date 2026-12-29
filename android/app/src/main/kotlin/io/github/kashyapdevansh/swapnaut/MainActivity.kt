@@ -26,6 +26,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.box).setOnClickListener { enter(true) }
         findViewById<View>(R.id.hand).setOnClickListener { enter(false) }
         // For tests over the cable: straight in, with a drawn grid in place of the camera
+        if (state == null && intent.getBooleanExtra(TEST, false)) enter(intent.getBooleanExtra(RoomActivity.VR, true))
         if (state == null && intent.hasExtra(RoomActivity.PATTERN)) open(intent.getBooleanExtra(RoomActivity.VR, true), true)
     }
 
@@ -51,7 +52,8 @@ class MainActivity : Activity() {
     }
 
     private fun open(vr: Boolean, pattern: Boolean) =
-        startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern))
+        startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern)
+            .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)))
 
     private fun version() = getString(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.COMMIT)
 
@@ -64,5 +66,5 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private companion object { const val CAMERA = 1 }
+    private companion object { const val CAMERA = 1; const val TEST = "test" }
 }

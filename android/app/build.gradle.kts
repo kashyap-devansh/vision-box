@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kashyapdevansh.swapnaut"
         minSdk = 28
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 12
+        versionName = "0.5.5"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "COMMIT", "\"${commit.get()}\"")
     }
@@ -40,11 +40,12 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro")
             signingConfig = signingConfigs.getByName(if (keyFile != null) "release" else "debug")
         }
     }
 
+    androidResources { noCompress += "task" }
     buildFeatures { buildConfig = true }
 
     lint {
@@ -55,18 +56,20 @@ android {
     }
 }
 
-/* CREDITS.md goes into the app as it is, for the About page. */
-abstract class CopyCredits : DefaultTask() {
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val from: RegularFileProperty
+/* Into the app as they are: CREDITS.md for the About page, and the website's hand model (kept in the repository once). */
+abstract class CopyFiles : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val from: ConfigurableFileCollection
     @get:OutputDirectory abstract val into: DirectoryProperty
-    @TaskAction fun copy() {
-        from.get().asFile.copyTo(into.get().file("CREDITS.md").asFile, overwrite = true)
-    }
+    @TaskAction fun copy() { for (f in from) f.copyTo(into.get().file(f.name).asFile, overwrite = true) }
 }
-val copyCredits = tasks.register<CopyCredits>("copyCredits") { from = rootProject.layout.projectDirectory.file("CREDITS.md") }
-androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyCredits, CopyCredits::into) }
+val copyFiles = tasks.register<CopyFiles>("copyFiles") { from.from(rootProject.file("CREDITS.md"), rootProject.file("../vendor/mediapipe/hand_landmarker.task")) }
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyFiles, CopyFiles::into) }
 
 dependencies {
     compileOnly(libs.annotation)
+    implementation(libs.mediapipe) {
+        // For models that come later from the Play Store; ours is in the app. They'd start with the phone and add permissions
+        exclude(group = "com.google.android.play"); exclude(group = "androidx.work")
+    }
     testImplementation(libs.junit)
 }

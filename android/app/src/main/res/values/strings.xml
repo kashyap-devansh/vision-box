@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Swapnaut</string>
-    <string name="intro">Your room through the camera. Sit down before you put the box on.</string>
+    <string name="intro">YouTube in your room, by hand. Sit down before you put the box on.</string>
     <string name="start_box">VR box</string>
     <string name="start_hand">In hand</string>
     <string name="about">About</string>
@@ -10,14 +10,12 @@
     <string name="camera_why">Swapnaut shows your room through the camera, so it can\'t start without it. The pictures stay on your phone and are never saved.</string>
     <string name="again">Ask again</string>
     <string name="settings">Open settings</string>
-    <string name="stays">Turn your head: this stays in its place</string>
-    <string name="front_vr">Volume button: bring it back in front of you</string>
-    <string name="front_hand">Tap the screen: bring it back in front of you</string>
-    <string name="numbers">%1$.0f frames a second · picture %2$.0f ms old</string>
     <string name="no_gyro">This phone has no gyroscope: the view can\'t follow your head</string>
     <string name="camera_none">This phone has no back camera</string>
     <string name="camera_busy">Another app is using the camera. Close it, and the room comes back</string>
     <string name="camera_blocked">The camera is switched off for this app in the phone\'s settings</string>
     <string name="camera_failed">The camera didn\'t start. Go back and try again</string>
     <string name="cant_draw">This phone can\'t draw the room</string>
+    <string name="too_close">Hold your hand a little further away</string>
+    <string name="hands_failed">Finding your hand doesn\'t work on this phone. In the hand, tap the screen instead</string>
 </resources>

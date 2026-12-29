@@ -1,0 +1,210 @@
+package io.github.kashyapdevansh.swapnaut.core
+
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** One look of the hand model at one picture. */
+class HandLook(
+    /** When the picture was taken (elapsedRealtimeNanos). */
+    val taken: Long,
+    /** 21 points as tangents, x to the right and y down, with the screen's picture upright. Null: no hand. */
+    val points: DoubleArray?,
+    /** The hand's shape in metres, 21 times x (right), y (down), z (away). */
+    val shape: DoubleArray?,
+    /** How the screen's picture was turned in the phone then: 0, 90, 180, 270. */
+    val rotation: Int,
+    /** A fingertip that pinches is at the edge of the picture. */
+    val cut: Boolean = false,
+    /** The hand's height, as part of the picture's. */
+    val tall: Double = 0.0,
+)
+
+object Hand {
+    val BONES = intArrayOf(0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 11, 11, 12, 9, 13, 13, 14, 14, 15, 15, 16, 13, 17, 17, 18, 18, 19, 19, 20, 0, 17)
+
+    /** Where the hand is, in metres from the camera (x right, y down, z away): the place from which its shape gives just these
+     *  points. Each point says  shape + place  lies on its line of sight; that's 42 equations for 3 numbers (least squares).
+     *  False: it can't be told. */
+    fun place(p: DoubleArray, w: DoubleArray, out: DoubleArray): Boolean {
+        // x - u z = u wz - wx,  y - v z = v wz - wy
+        var su = 0.0; var sv = 0.0; var s2 = 0.0; var bx = 0.0; var by = 0.0; var bz = 0.0
+        for (i in 0..20) {
+            val u = p[i * 2]; val v = p[i * 2 + 1]
+            val a = u * w[i * 3 + 2] - w[i * 3]; val b = v * w[i * 3 + 2] - w[i * 3 + 1]
+            su += u; sv += v; s2 += u * u + v * v; bx += a; by += b; bz -= u * a + v * b
+        }
+        val d = s2 - (su * su + sv * sv) / 21
+        if (d < 1e-6) return false
+        val z = (bz + (su * bx + sv * by) / 21) / d
+        if (!z.isFinite() || z < 0.02 || z > 3) return false
+        out[0] = (bx + su * z) / 21; out[1] = (by + sv * z) / 21; out[2] = z
+        return true
+    }
+
+    /** Bones as long as a hand's? */
+    fun believable(p: DoubleArray, w: DoubleArray): Boolean {
+        for (v in p) if (!v.isFinite()) return false
+        for (v in w) if (!v.isFinite()) return false
+        val palm = PinchGate.gap(w, 0, 9); val finger = PinchGate.gap(w, 5, 8)
+        return palm in 0.045..0.14 && finger in 0.015..0.12
+    }
+
+    fun far(a: DoubleArray, b: DoubleArray) = sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))
+}
+
+/* From what the model sees to a cursor and pinches you can rely on. The cursor sits on the index fingertip, in the room: where
+   the finger was when the picture was taken, not where you look since. Places in points: POINTS to the radian, x to the
+   right, y down, from straight ahead of the world. */
+class HandPointer {
+    enum class Event { DOWN, UP, CANCEL }
+
+    private val gate = PinchGate()
+    val pointer = Input.Pointer()
+    /** There is a hand, and it's trusted. */
+    var visible = false; private set
+    val pinching get() = gate.on
+    /** Between thumb and index tip, in metres, as last seen. */
+    val gap get() = gate.gap
+    var carrying by gate::carrying
+    var sliding by gate::sliding
+    /** On their way apart. Not when they stay like that: then it's only a looser grip. */
+    var opening = false; private set
+    /** How far the palm went since the fingers closed, in points. Closing and opening them moves the tips, not the palm: this
+     *  tells a tap from a scroll. */
+    var moved = 0.0; private set
+    val moving get() = moved > MEANT
+    private val palm = DoubleArray(3); private val palm0 = DoubleArray(3); private var step = 0.0
+    /** Held long enough to mean "everything back in front of me"; true once. */
+    var fistHeld = false; private set
+    /** Too near the camera to tell a pinch. */
+    var tooClose = false; private set
+    /** Until when the cursor is held still after a pinch (ms). */
+    var lockedUntil = 0L; private set
+    /** Directions of the hand's points in the room, for drawing: 21 times x, y, z. */
+    val room = DoubleArray(63)
+
+    /** When the picture was taken in which the last pinch, or its end, was seen (ms). */
+    var turnedAt = 0L; private set
+    /** 0: fingers apart, 1: together. */
+    val near get() = if (!visible) 0.0 else ((0.075 - gate.gap) / 0.05).coerceIn(0.0, 1.0)
+    private val tip = TipFilter(1.2, 0.05, lead = 50.0)     // quicker than the website's: results come later here than the picture
+    private val pose = Quat.identity(); private val v = DoubleArray(3); private val p = DoubleArray(42)
+    private val at = DoubleArray(3); private val before = DoubleArray(3); private var placed = false
+    private var good = 0; private var seenAt = 0L; private var takenAt = 0L
+    private var openSince = 0L; private var fistSince = 0L; private var fistDone = false
+    private var down = false; private var lockX = 0.0; private var lockY = 0.0; private var refX = 0.0; private var refY = 0.0; private var haveRef = false
+    private var offX = 0.0; private var offY = 0.0
+    private var heldX = 0.0; private var heldY = 0.0   // the last place with the fingers closed
+    private var last = 0L
+    private val trailX = DoubleArray(TRAIL); private val trailY = DoubleArray(TRAIL); private val trailT = LongArray(TRAIL); private var trails = 0
+
+    /** A new look. q: how the screen was turned in the room when the picture was taken; now: ms. Null: nothing changed. */
+    fun look(l: HandLook, q: DoubleArray, now: Long): Event? {
+        val pts = l.points; val w = l.shape; val t = l.taken / 1_000_000
+        if (pts == null || w == null || !Hand.believable(pts, w)) { good = if (visible) good else 0; return null }   // (frame() lets go in time)
+        if (Hand.place(pts, w, at)) {
+            // Too far for one movement: it's another hand, or a mistake. Starts from nothing.
+            if (placed && t - takenAt < 200 && Hand.far(at, before) > JUMP) { val e = forget(t); at.copyInto(before); takenAt = t; good = 1; return e }
+            at.copyInto(before); placed = true
+        }
+        takenAt = t; seenAt = now
+        tooClose = l.tall > CLOSE
+        if (!visible) { if (++good < SURE) return null; visible = true; tip.reset(); trails = 0; offX = 0.0; offY = 0.0 }
+        q.copyInto(pose)
+        for (i in 0..20) {
+            Quat.rotate(q, pts[i * 2], -pts[i * 2 + 1], -1.0, v)
+            for (k in 0..2) room[i * 3 + k] = v[k]
+            p[i * 2] = pts[i * 2] * POINTS; p[i * 2 + 1] = pts[i * 2 + 1] * POINTS
+        }
+        val turn = gate.step(p, w, t, allowed = !l.cut && !tooClose)
+        if (turn != null) turnedAt = t
+        for (k in 0..2) palm[k] = PALM.sumOf { room[it * 3 + k] }
+        if (turn == PinchGate.Turn.DOWN) { palm.copyInto(palm0); moved = 0.0; step = 0.0 }
+        else if (gate.on || turn != null) {
+            val d = around(atan2(palm[0], -palm[2]) * POINTS, atan2(palm0[0], -palm0[2]) * POINTS) - atan2(palm0[0], -palm0[2]) * POINTS
+            val e = (atan2(palm[1], hypot(palm[0], palm[2])) - atan2(palm0[1], hypot(palm0[0], palm0[2]))) * POINTS
+            val far = hypot(d, e); moved = maxOf(moved, minOf(far, step)); step = far      // (two looks have to agree)
+        }
+        if (turn != null) tip.reset()       // the cursor changes from the index to the thumb, or back: no smearing in between
+        val n = if (gate.on) 4 else 8       // while pinching the thumb, where the fingers meet, is steadier
+        // Opening the fingers takes the thumb with it before the pinch is over: the cursor waits, so a tap stays a tap. Not for
+        // long, or a loosely held pinch could move nothing
+        if (!gate.opening) openSince = 0 else if (openSince == 0L) openSince = t
+        opening = gate.opening && t - openSince <= OPENING
+        if (!opening) tip.push(p[n * 2], p[n * 2 + 1], t.toDouble(), now.toDouble())
+        if (gate.fist) { if (fistSince == 0L) fistSince = now; if (!fistDone && now - fistSince >= FIST) { fistDone = true; fistHeld = true } } else { fistSince = 0; fistDone = false }
+        return when (turn) { PinchGate.Turn.DOWN -> Event.DOWN; PinchGate.Turn.UP -> Event.UP; null -> null }
+    }
+
+    fun fistTaken() { fistHeld = false }
+
+    /** Every frame, before the event from look() is acted on. picture: when the camera picture on the screen was taken (ms).
+     *  holding: something is being held, so a lost hand gets more patience. */
+    fun frame(now: Long, picture: Long, holding: Boolean, event: Event?): Event? {
+        if (visible && now - seenAt > (if (holding) HOLD else KEEP)) {
+            val opened = opening      // the hand went out of sight letting go: that's an end, not a mistake
+            return if (forget(now) == null && !holding) null else if (opened) Event.UP else Event.CANCEL
+        }
+        if (!visible || !tip.on) return event
+        tip.at(now.toDouble(), (picture - tip.t))
+        Quat.rotate(pose, tip.outX / POINTS, -tip.outY / POINTS, -1.0, v)
+        val x = around(atan2(v[0], -v[2]) * POINTS, pointer.x); val y = -atan2(v[1], hypot(v[0], v[2])) * POINTS
+        val dt = (now - last).coerceIn(0, 100); last = now
+        if (event == Event.DOWN) {
+            // Closing the fingers moves the tip: what counts is where you pointed just before
+            down = true; before(now - BACK); lockedUntil = now + LOCK; haveRef = false
+        }
+        if (down) {
+            if (!haveRef) { refX = x; refY = y; haveRef = true }
+            if (now < lockedUntil && hypot(x - refX, y - refY) < CLEAR && !moving) { offX = lockX - x; offY = lockY - y; pointer.x = lockX; pointer.y = lockY }
+            else { if (lockedUntil > now) { offX = lockX - refX; offY = lockY - refY; lockedUntil = now }; pointer.x = x + offX; pointer.y = y + offY }
+        } else {
+            val k = exp(-dt / 60.0); offX *= k; offY *= k      // back onto the fingertip, gliding
+            pointer.x = x + offX; pointer.y = y + offY
+        }
+        if (event == Event.UP) { offX = heldX - x; offY = heldY - y; pointer.x = heldX; pointer.y = heldY; down = false }
+        if (down) { heldX = pointer.x; heldY = pointer.y }
+        if (trails == TRAIL) { System.arraycopy(trailX, 1, trailX, 0, TRAIL - 1); System.arraycopy(trailY, 1, trailY, 0, TRAIL - 1); System.arraycopy(trailT, 1, trailT, 0, TRAIL - 1); trails-- }
+        trailX[trails] = pointer.x; trailY[trails] = pointer.y; trailT[trails] = now; trails++
+        return event
+    }
+
+    private fun before(t: Long) {
+        if (trails == 0) { lockX = pointer.x; lockY = pointer.y; return }
+        var i = trails - 1
+        while (i > 0 && trailT[i] > t) i--
+        lockX = trailX[i]; lockY = trailY[i]
+    }
+
+    private fun forget(t: Long): Event? {
+        val held = gate.on
+        gate.lost(t); visible = false; good = 0; placed = false; down = false; opening = false; tip.reset(); fistSince = 0; fistDone = false; tooClose = false; trails = 0
+        return if (held) Event.CANCEL else null
+    }
+
+    companion object {
+        const val POINTS = 400.0
+        /** 2 degrees: 16 mm for a hand 45 cm away. In 18 pinches of a real hand taps went up to 11, scrolls 22 to 121. */
+        const val MEANT = 14.0
+        private val PALM = intArrayOf(0, 5, 9, 13, 17)
+        const val SURE = 3; const val JUMP = 0.25; const val CLOSE = 0.6
+        const val KEEP = 150L; const val HOLD = 700L; const val FIST = 1000L; const val OPENING = 200L
+        const val BACK = 120L; const val LOCK = 120L; const val CLEAR = 16.0
+        private const val TRAIL = 30
+        private const val ROUND = 2 * PI * POINTS
+
+        /** The same direction, counted on from where it was: turning past straight behind must not jump. */
+        fun around(x: Double, near: Double): Double { var r = x; while (r - near > ROUND / 2) r -= ROUND; while (near - r > ROUND / 2) r += ROUND; return r }
+
+        /** The direction of a place in points. */
+        fun direction(x: Double, y: Double, out: DoubleArray) {
+            val a = x / POINTS; val b = -y / POINTS; val c = cos(b)
+            out[0] = sin(a) * c; out[1] = sin(b); out[2] = -cos(a) * c
+        }
+    }
+}

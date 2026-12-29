@@ -2,6 +2,7 @@ package io.github.kashyapdevansh.swapnaut.track
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
@@ -34,10 +35,11 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     // Below: only touched on the camera's thread
     private var device: CameraDevice? = null
     private var target: Surface? = null
+    private var hands: Surface? = null
     private var opening = false
 
     /** The camera to use, its picture's size and its angle. Null: this phone has no back camera. */
-    class Choice(val id: String, val size: Size, val angle: CameraAngle)
+    class Choice(val id: String, val size: Size, val small: Size, val angle: CameraAngle, val orientation: Int)
     val choice: Choice? by lazy { try { choose() } catch (e: CameraAccessException) { Log.w(TAG, "No camera list", e); null } }
 
     /** From the time stamped on a picture to when its middle was taken: rows are taken one after the other. */
@@ -50,7 +52,10 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
             val sizes = c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(SurfaceTexture::class.java) ?: continue
             // The sensor's whole height (4:3): most room. About 1440 x 1080: as sharp as the lenses show, and not hot.
             val size = sizes.filter { it.width * 3 == it.height * 4 }.minByOrNull { abs(it.height - 1080) } ?: sizes.minByOrNull { abs(it.height - 1080) } ?: continue
-            return Choice(id, size, angle(c, size))
+            // For the hand model: the same view, small
+            val shape = size.width.toDouble() / size.height
+            val small = c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(ImageFormat.YUV_420_888)?.filter { abs(it.width.toDouble() / it.height - shape) < 0.02 && it.width % 2 == 0 }?.minByOrNull { abs(it.height - 480) } ?: size
+            return Choice(id, size, small, angle(c, size), c[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90)
         }
         return null
     }
@@ -67,14 +72,14 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
         return CameraAngle.of(fx, fx, w / 2, h / 2, w, h, turned, shape)
     }
 
-    @Synchronized fun start(texture: SurfaceTexture) {
+    @Synchronized fun start(texture: SurfaceTexture, forHands: Surface?) {
         val c = choice ?: return onState(State.NONE)
         if (thread != null) return
         val t = HandlerThread("camera").also { it.start(); thread = it }
         val h = Handler(t.looper).also { handler = it }
         h.post {
             texture.setDefaultBufferSize(c.size.width, c.size.height)
-            target = Surface(texture)
+            target = Surface(texture); hands = forHands
             manager.registerAvailabilityCallback(available, h)   // (says at once whether it's free: that opens it)
         }
     }
@@ -83,7 +88,7 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     @Synchronized fun stop() {
         val t = thread ?: return
         manager.unregisterAvailabilityCallback(available)
-        handler?.post { device?.close(); device = null; opening = false; target?.release(); target = null }
+        handler?.post { device?.close(); device = null; opening = false; target?.release(); target = null; hands = null }
         t.quitSafely(); t.join(1500)
         thread = null; handler = null
     }
@@ -117,10 +122,10 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     }
 
     private fun session(d: CameraDevice, to: Surface) {
-        val out = OutputConfiguration(to)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) out.timestampBase = OutputConfiguration.TIMESTAMP_BASE_SENSOR   // the same clock as the motion sensors
+        val outs = listOfNotNull(to, hands).map { OutputConfiguration(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) for (o in outs) o.timestampBase = OutputConfiguration.TIMESTAMP_BASE_SENSOR   // the same clock as the motion sensors
         val h = handler ?: return
-        d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, listOf(out), { h.post(it) }, object : CameraCaptureSession.StateCallback() {
+        d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, { h.post(it) }, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
                 try { s.setRepeatingRequest(request(d, to), times, h); onState(State.RUNNING) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { Log.i(TAG, "Closed while starting", e) }
             }
@@ -132,9 +137,12 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
         val c = manager.getCameraCharacteristics(d.id)
         fun has(k: CameraCharacteristics.Key<IntArray>, v: Int) = c[k]?.contains(v) == true
         return d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-            addTarget(to)
+            addTarget(to); hands?.let(::addTarget)
             set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate(c[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]))
             if (has(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+            // (Off altogether was tried: not a millisecond sooner.) Making the picture prettier takes time, and it is shown small and through lenses
+            if (has(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES, CameraMetadata.NOISE_REDUCTION_MODE_FAST)) set(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_FAST)
+            if (has(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES, CameraMetadata.EDGE_MODE_FAST)) set(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_FAST)
             // Both would move the picture on their own, away from where the phone points
             set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
             if (has(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION, CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)) set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)

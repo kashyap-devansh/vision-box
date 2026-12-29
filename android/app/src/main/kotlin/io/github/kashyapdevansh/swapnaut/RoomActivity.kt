@@ -8,14 +8,18 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
+import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
+import io.github.kashyapdevansh.swapnaut.core.WebWindow
 import io.github.kashyapdevansh.swapnaut.render.RoomView
 import io.github.kashyapdevansh.swapnaut.track.HeadSensor
 import io.github.kashyapdevansh.swapnaut.track.RoomCamera
+import io.github.kashyapdevansh.swapnaut.web.WebPage
 
 /** Your room, for both eyes or in the hand. Only opened once the camera is allowed. */
 class RoomActivity : Activity(), DisplayManager.DisplayListener {
     private lateinit var view: RoomView
+    private lateinit var page: WebPage
     private lateinit var sensor: HeadSensor
     private var vr = false
 
@@ -25,7 +29,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener {
         vr = intent.getBooleanExtra(VR, false)
         val head = HeadTrack()
         sensor = HeadSensor(this, head)
-        view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays)) {
+        page = WebPage(this, WebWindow.W, WebWindow.H, HOME) { title, site, loading -> view.setPage(title, site, loading) }
+        view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays), page, !intent.getBooleanExtra(CPU, false)) {
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
@@ -53,7 +58,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener {
         sensor.stop()
     }
 
-    override fun onDestroy() { super.onDestroy(); view.end() }
+    override fun onResume() { super.onResume(); page.resume() }
+    override fun onPause() { super.onPause(); page.pause() }
+    override fun onDestroy() { super.onDestroy(); page.close(); view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
     private fun turned() {
@@ -68,7 +75,13 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_UP) view.toFront()
+        if (vr) { if (e.actionMasked == MotionEvent.ACTION_UP) view.toFront(); return true }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> view.finger(HandPointer.Event.DOWN, e.x, e.y)
+            MotionEvent.ACTION_MOVE -> view.finger(null, e.x, e.y)
+            MotionEvent.ACTION_UP -> view.finger(HandPointer.Event.UP, e.x, e.y)
+            MotionEvent.ACTION_CANCEL -> view.finger(HandPointer.Event.CANCEL, e.x, e.y)
+        }
         return true
     }
 
@@ -79,5 +92,5 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener {
         return true
     }
 
-    companion object { const val VR = "vr"; const val PATTERN = "pattern" }
+    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; private const val HOME = "https://m.youtube.com/" }
 }

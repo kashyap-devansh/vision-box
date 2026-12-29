@@ -4,6 +4,24 @@ import kotlin.math.min
 
 /** Where the edges of the camera's picture are, as tangents, with the phone upright and seen from behind its screen. */
 class CameraAngle(val left: Double, val right: Double, val bottom: Double, val top: Double) {
+    /** A place in the sensor's picture (0 to 1, from its top left) as tangents x to the right, y down, with the screen's
+     *  picture upright. rotation: how that's turned in the phone. */
+    fun onScreen(sx: Double, sy: Double, orientation: Int, rotation: Int, out: DoubleArray, at: Int) {
+        val x: Double; val y: Double      // on the upright phone, y up
+        when (orientation) {
+            90 -> { x = right - sy * (right - left); y = top - sx * (top - bottom) }
+            180 -> { x = right - sx * (right - left); y = bottom + sy * (top - bottom) }
+            270 -> { x = left + sy * (right - left); y = bottom + sx * (top - bottom) }
+            else -> { x = left + sx * (right - left); y = top - sy * (top - bottom) }
+        }
+        when (rotation) {
+            90 -> { out[at] = -y; out[at + 1] = -x }
+            180 -> { out[at] = -x; out[at + 1] = y }
+            270 -> { out[at] = y; out[at + 1] = x }
+            else -> { out[at] = x; out[at + 1] = -y }
+        }
+    }
+
     companion object {
         /** From the camera's own numbers: focal length and middle in pixels of its sensor (w x h px), how the sensor sits in
          *  the phone (0, 90, 180, 270), and the shape of the picture asked for (long side / short side, cut from the middle). */

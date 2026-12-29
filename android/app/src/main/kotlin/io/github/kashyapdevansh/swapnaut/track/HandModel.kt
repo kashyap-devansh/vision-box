@@ -1,0 +1,140 @@
+package io.github.kashyapdevansh.swapnaut.track
+
+import android.content.Context
+import android.graphics.ImageFormat
+import android.media.Image
+import android.media.ImageReader
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import android.view.Surface
+import com.google.mediapipe.framework.image.ByteBufferImageBuilder
+import com.google.mediapipe.framework.image.MPImage
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+import io.github.kashyapdevansh.swapnaut.core.Clock
+import io.github.kashyapdevansh.swapnaut.core.HandLook
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
+
+/* Finds your hand in small camera pictures, on a thread of its own: always the newest picture, the ones missed meanwhile are
+   dropped. Pictures are looked at in memory and thrown away. */
+class HandModel(private val context: Context, private val camera: RoomCamera.Choice, private val gpuFirst: Boolean, private val onState: (Boolean) -> Unit) {
+    /** The newest result, until someone takes it. */
+    val latest = AtomicReference<HandLook?>()
+    @Volatile var rotation = 90
+    @Volatile var toMiddle = 0L
+    /** For the numbers: results so far, ms each took altogether, and which chip. */
+    @Volatile var results = 0L; private set
+    @Volatile var spent = 0.0; private set
+    /** ms from a picture being taken to its arrival here, and for changing its colours, altogether. */
+    @Volatile var waited = 0.0; private set
+    @Volatile var changed = 0.0; private set
+    @Volatile var painted = 0L; private set
+    @Volatile var chip = ""; private set
+
+    private val thread = HandlerThread("hands", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
+    private val handler = Handler(thread.looper)
+    private val reader = ImageReader.newInstance(camera.small.width, camera.small.height, ImageFormat.YUV_420_888, 3)
+    val surface: Surface get() = reader.surface
+
+    /** A picture in the model's colours. Three of them go round: one being filled, one waiting, one being looked at. */
+    private class Shot(size: Int) { val rgba: ByteBuffer = ByteBuffer.allocateDirect(size * 4).order(ByteOrder.nativeOrder()); var taken = 0L; var rotation = 0; var over = false }
+    private val spare = ConcurrentLinkedQueue<Shot>(); private val waiting = AtomicReference<Shot?>()
+    // Below: only on the pictures' thread
+    private val painter = HandlerThread("pictures", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
+    private val colours = IntArray(camera.small.width * camera.small.height)
+
+    // Below: only on the hands' thread
+    @Volatile private var model: HandLandmarker? = null
+    private val w = camera.small.width; private val h = camera.small.height
+    private var ys = ByteArray(0); private var us = ByteArray(0); private var vs = ByteArray(0)
+    private var lastMs = 0L; private var errors = 0
+
+    init {
+        handler.post { if (!load(gpuFirst) && !(gpuFirst && load(false))) onState(false) }
+        repeat(3) { spare.add(Shot(w * h)) }
+        reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use(::take) }, Handler(painter.looper))
+    }
+
+    private fun load(gpu: Boolean): Boolean = try {
+        val base = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(if (gpu) Delegate.GPU else Delegate.CPU).build()
+        model = HandLandmarker.createFromOptions(context, HandLandmarker.HandLandmarkerOptions.builder().setBaseOptions(base).setRunningMode(RunningMode.VIDEO)
+            .setNumHands(1).setMinHandDetectionConfidence(0.5f).setMinHandPresenceConfidence(0.5f).setMinTrackingConfidence(0.5f).build())
+        chip = if (gpu) "gpu" else "cpu"; errors = 0; onState(true); true
+    } catch (e: RuntimeException) { failed(gpu, e) } catch (e: LinkageError) { failed(gpu, e) }     // (its C++ part or a class is missing)
+
+    private fun failed(gpu: Boolean, e: Throwable): Boolean { Log.w(TAG, "Hand model on ${if (gpu) "GPU" else "CPU"}", e); return false }
+
+    private fun take(image: Image) {
+        if (model == null) return
+        val shot = spare.poll() ?: return; val t0 = System.nanoTime()
+        shot.taken = Clock.toReal(image.timestamp, SystemClock.elapsedRealtimeNanos(), t0) + toMiddle
+        waited += (SystemClock.elapsedRealtimeNanos() - shot.taken) / 1e6
+        shot.rotation = rotation; shot.over = (camera.orientation - shot.rotation + 360) % 360 == 180      // upside down for the model otherwise
+        convert(image, shot.over, shot.rgba); changed += (System.nanoTime() - t0) / 1e6; painted++
+        waiting.getAndSet(shot)?.let(spare::add)        // (one nobody looked at: this is newer)
+        handler.post { waiting.getAndSet(null)?.let { look(it); spare.add(it) } }
+    }
+
+    private fun look(shot: Shot) {
+        val m = model ?: return
+        val t0 = System.nanoTime(); val taken = shot.taken; val turned = shot.rotation; val over = shot.over
+        val ms = maxOf(taken / 1_000_000, lastMs + 1); lastMs = ms
+        val r = try { m.detectForVideo(ByteBufferImageBuilder(shot.rgba, w, h, MPImage.IMAGE_FORMAT_RGBA).build(), ms) } catch (e: RuntimeException) {
+            Log.w(TAG, "Hand model", e)
+            if (++errors > 5) { model = null; try { m.close() } catch (x: RuntimeException) { Log.w(TAG, x) }; if (!load(false)) onState(false) }
+            return
+        }
+        val found = r.landmarks().firstOrNull(); val shape = r.worldLandmarks().firstOrNull()
+        if (found == null || shape == null || found.size < 21 || shape.size < 21) latest.set(HandLook(taken, null, null, turned)) else {
+            val p = DoubleArray(42); val s = DoubleArray(63); var top = 1f; var bottom = 0f; var cut = false
+            for (i in 0..20) {
+                val l = found[i]; val x = l.x().toDouble(); val y = l.y().toDouble()
+                camera.angle.onScreen(if (over) 1 - x else x, if (over) 1 - y else y, camera.orientation, turned, p, i * 2)
+                s[i * 3] = shape[i].x().toDouble(); s[i * 3 + 1] = shape[i].y().toDouble(); s[i * 3 + 2] = shape[i].z().toDouble()
+                top = minOf(top, l.y()); bottom = maxOf(bottom, l.y())
+                if ((i == 4 || i == 8) && (x < EDGE || x > 1 - EDGE || y < EDGE || y > 1 - EDGE)) cut = true
+            }
+            latest.set(HandLook(taken, p, s, turned, cut, (bottom - top).toDouble()))
+        }
+        results++; spent += (System.nanoTime() - t0) / 1e6
+    }
+
+    /** The camera's brightness and colour planes as ordinary red, green, blue; turned over if need be. */
+    private fun convert(image: Image, over: Boolean, rgba: ByteBuffer) {
+        val (py, pu, pv) = image.planes
+        ys = bytes(py.buffer, ys); us = bytes(pu.buffer, us); vs = bytes(pv.buffer, vs)
+        val ry = py.rowStride; val sy = py.pixelStride; val rc = pu.rowStride; val sc = pu.pixelStride; val last = w * h - 1
+        var k = 0
+        for (j in 0 until h) {
+            var a = j * ry; val c0 = (j shr 1) * rc
+            for (i in 0 until w) {
+                val l = ys[a].toInt() and 255; val c = c0 + (i shr 1) * sc; a += sy
+                val u = (us[c].toInt() and 255) - 128; val v = (vs[c].toInt() and 255) - 128
+                var r = l + ((359 * v) shr 8); var g = l - ((88 * u + 183 * v) shr 8); var b = l + ((454 * u) shr 8)
+                r = if (r < 0) 0 else if (r > 255) 255 else r; g = if (g < 0) 0 else if (g > 255) 255 else g; b = if (b < 0) 0 else if (b > 255) 255 else b
+                colours[if (over) last - k else k] = (255 shl 24) or (b shl 16) or (g shl 8) or r
+                k++
+            }
+        }
+        rgba.rewind(); rgba.asIntBuffer().put(colours)
+    }
+
+    private fun bytes(b: ByteBuffer, old: ByteArray): ByteArray { val n = b.remaining(); val a = if (old.size >= n) old else ByteArray(n); b.get(a, 0, n); return a }
+
+    /** The camera must have stopped writing before. */
+    fun close() {
+        reader.setOnImageAvailableListener(null, null); painter.quitSafely(); painter.join(1000)
+        handler.post { reader.close(); try { model?.close() } catch (e: RuntimeException) { Log.w(TAG, e) }; model = null }
+        thread.quitSafely(); thread.join(2000)
+    }
+
+    private companion object { const val TAG = "Swapnaut"; const val EDGE = 0.015 }
+}

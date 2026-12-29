@@ -1,0 +1,75 @@
+package io.github.kashyapdevansh.swapnaut.render
+
+/* How a window looks (chosen by the user from drawings, 29 December 2026): the page in a rim of frosted glass; light in the
+   page's own colours that rests at the corners and runs all the way round while you point at the window; separate pieces of
+   glass below with the buttons and the page's name, plus and minus at the side, and a bar to grab.
+   Everything is drawn on one curved sheet, measured in the page's pixels from the page's middle (q: x to the right, y down), so
+   shapes stay round, sharp and smooth-edged however near they are. No depth buffer: from back to front. Colours come out
+   multiplied by their opacity. A browser draws the same: that's how to try a change without a phone. */
+object WindowLook {
+    /** box: middle and half size, in pixels; scale: metres a pixel; bend: the sheet's radius; grow: 1, less while it appears. */
+    const val SHEET = """#version 300 es
+        layout(location = 0) in vec2 a; uniform mat4 m; uniform vec4 box; uniform float scale; uniform float bend; uniform float grow; out vec2 q;
+        void main() { q = box.xy + a * box.zw; vec2 p = q * scale * grow; float t = p.x / bend;
+          gl_Position = m * vec4(sin(t) * bend, -p.y, -cos(t) * bend, 1.); }"""
+
+    /** How far outside a rectangle with round corners (inside: less than 0), and how much of a pixel is covered. */
+    const val ROUND = """float away(vec2 p, vec2 r, float c) { vec2 d = abs(p) - r + c; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - c; }
+        float cover(float d) { return clamp(.5 - d / max(fwidth(d), .0001), 0., 1.); }"""
+
+    /** Behind the window: its shadow, and a little of the page's light on the wall. */
+    const val GLOW = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float show; out vec4 o;
+        $ROUND
+        void main() { float inside = away(q, area, corner); if (inside < -60.) { o = vec4(0.); return; }
+          float d = max(inside, 0.); vec2 at = clamp(q / area * .5 + .5, .08, .92); at.y = 1. - at.y;
+          vec3 c = vec3(0.); for (int i = 0; i < 9; i++) c += textureLod(t, at + (vec2(float(i % 3), float(i / 3)) - 1.) * .1, 7.).rgb / 9.;
+          float l = exp(-d / 70.) * smoothstep(260., 60., d); float s = smoothstep(160., 0., max(away(q - vec2(0., 30.), area, corner), 0.)) * .5;
+          o = vec4(c * l * .5, s) * show; }"""
+
+    /** The glass and the light. t: the page; room: what's behind, tiny; ink: what's written on the pieces below. area: half the
+     *  page. finger: the cursor, and how much it's there. awake: pointed at. spot: the button lit (middle, hot, push). grip: the
+     *  grab bar lit. busy: loading, 0 to 1 once around. */
+    const val GLASS = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform sampler2D ink; uniform sampler2D room; uniform vec2 size; uniform vec2 area; uniform vec3 finger;
+        uniform float awake; uniform vec4 spot; uniform float grip; uniform float busy; uniform float show; out vec4 o;
+        $ROUND
+        vec3 around(vec2 p) { vec2 at = clamp(p / area * .5 + .5, .08, .92); at.y = 1. - at.y; vec3 c = vec3(0.);
+          for (int i = 0; i < 9; i++) c += textureLod(t, at + (vec2(float(i % 3), float(i / 3)) - 1.) * .16, 7.5).rgb / 9.;
+          float m = max(max(c.r, c.g), max(c.b, .02)); return mix(vec3(1.), mix(vec3(m), c, 1.35) / m, .82); }
+        vec3 frost(vec2 s) { vec3 c = vec3(0.); for (int i = 0; i < 9; i++) c += textureLod(room, s + (vec2(float(i % 3), float(i / 3)) - 1.) * vec2(.022, .045), 1.).rgb / 9.;
+          return max(mix(vec3(dot(c, vec3(.3, .6, .1))), c, 1.5), 0.); }
+        void main() {
+          float d = away(q, area + 24., 60.); float page = away(q, area, 36.); float y = area.y + 84.;
+          float name = away(q - vec2(96., y), vec2(262., 42.), 42.); float left = away(q - vec2(-268., y), vec2(90., 42.), 42.);
+          vec2 r = vec2(q.x - area.x - 92., abs(q.y) - 50.); float side = length(r) - 40.; float piece = min(min(name, left), side); float grab = away(q - vec2(0., area.y + 152.), vec2(120. + 12. * grip, 6.5 + 2. * grip), 6.5 + 2. * grip);
+          float a = cover(d); float rim = cover(abs(d + 1.2) - 1.); float light = cover(abs(d + 2.2) - 2.); float b = cover(piece); float brim = cover(abs(piece + 1.3) - 1.1); float g = cover(grab) * (.8 + .2 * grip);
+          float sign_ = max(cover(abs(r.y) - 2.8) * cover(abs(r.x) - 14.), q.y < 0. ? cover(abs(r.x) - 2.8) * cover(abs(r.y) - 14.) : 0.); float disc = cover(length(q - spot.xy) - 35.) * spot.z;
+          vec4 w = texture(ink, vec2(q.x / 716. + .5, (q.y - y) / 84. + .5));
+          o = vec4(0.); if (page < -8. || (d > 80. && piece > 4. && grab > 4.)) return;
+          float near = exp(-dot(q - finger.xy, q - finger.xy) / 26000.) * finger.z; vec3 s = around(q); vec3 f = a + b > 0. ? frost(gl_FragCoord.xy / size) : vec3(0.);
+          vec2 e = abs(q) - area; float ends = smoothstep(-330., -30., e.x) * smoothstep(-250., -30., e.y); float lit = mix(.10 + .90 * ends, 1., awake);
+          if (busy > 0.) lit = mix(lit * .5, 1.5, exp(-5. * fract(busy - atan(q.y / area.y, q.x / area.x) / 6.2832)));
+          float high = clamp(.5 - q.y / area.y * .5, 0., 1.);
+          vec3 c = f * .50 + vec3(.045, .045, .06) + .045 * high + s * exp(d / 13.) * .30 * lit; c = mix(c, vec3(.42 + .30 * high), rim * .75); c = mix(c, s * 1.05 + .06, light * min(lit, 1.)); c *= 1. - .35 * smoothstep(16., 0., page);
+          float up = side < 6. ? clamp(.5 - r.y * sign(q.y) / 80., 0., 1.) : clamp(.5 - (q.y - y) / 84., 0., 1.);
+          vec3 k = f * .46 + vec3(.055, .055, .072) + .06 * up + (vec3(.12) + s * .16) * near; k = mix(k, mix(k + .16, s * .85, spot.w), disc); k = mix(k, mix(vec3(.40 + .35 * up), s * 1.05, near), brim * .8);
+          if (side < 1.) k = mix(k, vec3(1.), sign_); else if (max(abs(q.x) - 358., abs(q.y - y) - 42.) < 0.) k = k * (1. - w.a) + w.rgb;
+          o = vec4(c, 1.) * a; o += vec4(s * exp(-max(d, 0.) / 17.) * .40 * lit * lit, 0.) * (1. - a) * smoothstep(80., 50., d); o = o * (1. - b) + vec4(k, 1.) * b; o = o * (1. - g) + vec4(vec3(.95), 1.) * g; o *= show; }"""
+
+    /** The page itself, with round corners. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and
+     *  strong (w) the ripple is. */
+    const val PAGE = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform vec4 touched; out vec4 o;
+        $ROUND
+        void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec3 c = mix(vec3(.05, .052, .07), texture(t, vec2(at.x, 1. - at.y)).rgb, ready);
+          float r = length(q - touched.xy); c = mix(c, vec3(1.), smoothstep(16., 0., abs(r - touched.z)) * touched.w * .6);
+          o = vec4(c, 1.) * cover(d) * show; }"""
+
+    /** The cursor: a ring that closes with your fingers and fills when they meet. near: 0 open to 1 together; down: 0 to 1. */
+    const val RING = """#version 300 es
+        precision highp float; in vec2 q; uniform vec2 at; uniform float near; uniform float down; uniform float show; out vec4 o;
+        float cover(float d) { return clamp(.5 - d / max(fwidth(d), .0001), 0., 1.); }
+        void main() { float r = length(q - at); float w = mix(24., 13., near); float line = cover(abs(r - w) - 2.4); float seed = cover(r - mix(6., 13., down)); vec3 c = mix(vec3(1.), vec3(.25, .62, 1.), seed); float k = max(line, seed);
+          o = (vec4(c * k, k) + vec4(vec3(.25, .62, 1.) * exp(-max(r - w, 0.) / 9.) * (.2 * near + .4 * down), smoothstep(w + 14., w, r) * .4) * (1. - k)) * show; }"""
+}
