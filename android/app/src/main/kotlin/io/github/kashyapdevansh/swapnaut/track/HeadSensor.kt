@@ -41,6 +41,9 @@ class HeadSensor(context: Context, private val track: HeadTrack) : SensorEventLi
         manager.registerListener(this, gyro, SensorManager.SENSOR_DELAY_FASTEST, h)
     }
 
+    /** For tests on a table: as if somebody held it upright, still. */
+    fun hold(turned: Int) { Quat.axis(0.0, 0.0, 1.0, turned * Math.PI / 180, q); track.add(SystemClock.elapsedRealtimeNanos(), q) }
+
     fun stop() {
         manager.unregisterListener(this)
         thread?.quitSafely(); thread = null

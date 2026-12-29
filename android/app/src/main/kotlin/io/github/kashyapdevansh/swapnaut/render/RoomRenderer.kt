@@ -4,24 +4,33 @@ import android.graphics.SurfaceTexture
 import android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES
 import android.opengl.GLES30.*
 import android.os.SystemClock
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.acos
-import kotlin.math.atan
+import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import io.github.kashyapdevansh.swapnaut.core.Clock
 import io.github.kashyapdevansh.swapnaut.core.Desk
+import io.github.kashyapdevansh.swapnaut.core.Globe
+import io.github.kashyapdevansh.swapnaut.core.Fit
 import io.github.kashyapdevansh.swapnaut.core.Hand
 import io.github.kashyapdevansh.swapnaut.core.HandLook
-import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
+import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.Menu
 import io.github.kashyapdevansh.swapnaut.core.Projection
 import io.github.kashyapdevansh.swapnaut.core.Quat
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
+import io.github.kashyapdevansh.swapnaut.core.Welcome
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /* Draws one frame: the scene for each eye into a texture, then both onto the screen, bent for the lenses and turned by how
    far the head went on in the meantime. All on the drawing thread; makes no new objects. */
@@ -74,7 +83,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val backTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val backFrame = IntArray(1); private val bh: Int
     private val sheet = strip(48)
     private val square = Mesh(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f), shortArrayOf(0, 1, 2, 2, 1, 3), 2)
-    private val screens = List(view.eyes) { view.mesh(it).let { m -> Mesh(m.vertices, m.indices, 2, 2) } }
+    private var screens = List(view.eyes) { view.mesh(it).let { m -> Mesh(m.vertices, m.indices, 2, 2) } }
     private val room = Program(FLAT, if (pattern) PATTERN else ROOM)
     private val glow = Program(WindowLook.SHEET, WindowLook.GLOW); private val glass = Program(WindowLook.SHEET, WindowLook.GLASS)
     private val paper = Program(WindowLook.SHEET, WindowLook.PAGE); private val ring = Program(WindowLook.SHEET, WindowLook.RING)
@@ -84,6 +93,23 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     /** The last video, as still() gave it. */
     fun setStill(b: android.graphics.Bitmap) { upload(stillTexture, b); haveStill = true }
     private val copy = Program(FLAT, COPY)
+    /** While it's there: the lens setup in place of the room. */
+    var fit: Fit? = null
+    /** While it's there: the first minute, over all the rest. */
+    var welcome: Welcome? = null
+    private val tile = Program(FLAT, TILE); private val globeInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    fun setGlobe(b: android.graphics.Bitmap) = upload(globeInk, b)
+    private val starLook = Program(FLAT, STAR); private val sayInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    private val logo = Program(WindowLook.SHEET, WindowLook.LOGO); private val spot = DoubleArray(3); private val dots = FloatArray(DOTS * 2)
+    fun setSay(b: android.graphics.Bitmap, title: Boolean) { upload(sayInk, b); if (title) sow(b) }
+    /** Places somewhere on the letters, for the lights they're made of. */
+    private fun sow(b: android.graphics.Bitmap) {
+        val row = IntArray(b.width * b.height); b.getPixels(row, 0, b.width, 0, 0, b.width, b.height); var i = 0; var n = 0L
+        while (i < DOTS && n < 200_000) { n++; val x = (n * 0.7548776662 % 1.0 * b.width).toInt(); val y = (n * 0.5698402910 % 1.0 * b.height).toInt(); if (row[y * b.width + x] and 255 > 200) { dots[i * 2] = (x + 0.5f) / b.width * 2 - 1; dots[i * 2 + 1] = (y + 0.5f) / b.height * 2 - 1; i++ } }
+        while (i in 1 until DOTS) { dots[i * 2] = dots[0]; dots[i * 2 + 1] = dots[1]; i++ }
+    }
+    private val fitLook = Program(FLAT, FIT); private val fitText = Program(FLAT, WORDS); private val fitInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    fun setFit(b: android.graphics.Bitmap) = upload(fitInk, b)
     private val bone = Program(FLAT, BONE_F)
     private val lens = Program(LENS_V, LENS_F)
     private val pw: Int; private val ph: Int           // an eye's picture, in pixels
@@ -136,9 +162,12 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         val shown = pattern || (pictures > 0 && angle != null)
         if (shown) { if (pattern) head.at(seen, taken) else { head.at(pictureTime, taken); pictureAge = seen - pictureTime } }
         if (look != null) { head.at(look.taken, from); Quat.axis(0.0, 0.0, 1.0, -look.rotation * PI / 180, rel); Quat.mul(from, rel, from) }
+        fit?.let { if (it.frame(SystemClock.elapsedRealtime(), look, from, pictureTime / 1_000_000)) reshape(it.lens) }
+        fit?.let { drawFit(it); return }
         // The eyes sit in front of and above the neck, so turning moves them a little too
         Quat.rotate(now, 0.0, NECK_UP, -NECK_FORWARD, middle); middle[1] -= NECK_UP
         desk.frame(SystemClock.elapsedRealtime(), now, middle, look, from, pictureTime / 1_000_000)
+        welcome?.frame(SystemClock.elapsedRealtime(), now)
         // Windows you can't see cost nothing: their websites draw, but nobody fetches it
         Quat.rotate(now, 0.0, 0.0, -1.0, p); val half = atan(hypot(view.tanX, view.tanY)) + 0.1
         for (i in desk.windows.indices) {
@@ -159,7 +188,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             if (shown) drawRoom()
             Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
             glEnable(GL_BLEND)
-            for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.seen) layers[win.id]?.let { drawWindow(win, it) } }
+            welcome?.let { darken(it.dark.x); drawMotes(it) }
+            for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
             drawMenu()
             val win = desk.at
             if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
@@ -167,12 +197,15 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
                 val x = (desk.u - WebWindow.W / 2).toFloat(); val y = (desk.v - WebWindow.H / 2).toFloat()
                 on(ring, win, x, y, 60f, 60f, desk.finds.x); glUniform2f(ring["at"], x, y); glUniform1f(ring["near"], desk.near.x.toFloat()); glUniform1f(ring["down"], desk.press.x.toFloat()); sheet.draw()
             }
+            welcome?.let { darken(it.veil.x); drawWave(it); drawGlobe(it); drawSay(it) }
             glDisable(GL_BLEND)
         }
 
         // Late correction: where is the head now?
         head.predict(seen, later); Quat.mul(later, screenTurn, later)
-        Quat.between(now, later, rel); Projection.turn(rel, tmp, turn)
+        Quat.between(now, later, rel); Projection.turn(rel, tmp, turn); toScreen()
+    }
+    private fun toScreen() {
         glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h); glClear(GL_COLOR_BUFFER_BIT)
         glUseProgram(lens.id); glUniform1i(lens["t"], 0)
         glUniformMatrix3fv(lens["turn"], 1, false, turn, 0); glUniform2f(lens["reach"], view.tanX.toFloat(), view.tanY.toFloat())
@@ -183,13 +216,133 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         }
     }
 
+    private fun darken(k: Double) { if (k <= 0.004) return; glUseProgram(dim.id); glUniformMatrix4fv(dim["m"], 1, false, same, 0); glUniform1f(dim["show"], k.coerceIn(0.0, 1.0).toFloat()); square.draw() }
+    /** A light at a place in the room, always facing you. half: metres; turned: how its rays stand. */
+    private fun light(x: Double, y: Double, z: Double, half: Double, show: Double, rays: Float, warm: Float) {
+        p[0] = middle[0] + x; p[1] = middle[1] + y; p[2] = middle[2] + z; toEye(p, a); val d = -a[2]; if (d < 0.1 || show < 0.004) return
+        matrix.fill(0f); matrix[0] = (half / d / view.tanX).toFloat(); matrix[5] = (half / d / view.tanY).toFloat(); matrix[12] = (a[0] / d / view.tanX).toFloat(); matrix[13] = (a[1] / d / view.tanY).toFloat(); matrix[15] = 1f
+        glUniformMatrix4fv(starLook["m"], 1, false, matrix, 0); glUniform3f(starLook["look"], show.toFloat(), rays, warm); square.draw()
+    }
+    /** Dust in the dark room, hanging where it is. */
+    private fun drawMotes(w: Welcome) {
+        if (w.dark.x < 0.02) return
+        glUseProgram(starLook.id); val t = SystemClock.elapsedRealtime() / 1000.0
+        for (i in 0 until MOTES) {
+            val yaw = i * 2.399963 + t * 0.006; val up = ((i * 0.618034) % 1.0) * 1.5 - 0.7; val far = 1.6 + (i * 0.37) % 1.0 * 2.2
+            light(sin(yaw) * far, up * far * 0.55 + sin(t * 0.25 + i) * 0.05, -cos(yaw) * far, 0.012, w.dark.x * (0.35 + 0.3 * sin(t * 0.8 + i * 1.7)), 0f, (i % 4) / 3f)
+        }
+    }
+    /** The wave of light that begins it all, and how it draws together into the star. */
+    private fun drawWave(w: Welcome) {
+        val time = SystemClock.elapsedRealtime(); val t = (time - w.bootAt) / 1000.0; val g = if (w.gatherAt == 0L) 0.0 else (time - w.gatherAt) / 1500.0; if (w.bootAt == 0L || g > 1.25) return
+        glUseProgram(starLook.id); val wide = atan(view.tanX) * 1.15; val high = minOf(view.tanY, 0.6)
+        for (i in 0 until WAVE) {
+            val u = (i * 0.618034) % 1.0; val lane = (i * 0.754878) % 1.0; val x0 = (u + t * (0.010 + 0.012 * lane)) % 1.0 * 2 - 1; val side = 1 - x0 * x0
+            val calm = (t / Welcome.HIT).coerceIn(0.0, 1.0); val swell = 0.55 + 0.45 * calm
+            val y0 = (sin(x0 * 2.6 + t * 0.55) * 0.34 + sin(x0 * 4.7 - t * 0.38 + lane * 2.2) * 0.13 + (lane - 0.5) * 0.42 * (0.35 + 0.65 * side)) * high * swell
+            // each a little later than the one before: they pour into it
+            val k = ((g - lane * 0.25) / 0.9).coerceIn(0.0, 1.0); val e = k * k * k * (k * (6 * k - 15) + 10); val yaw = w.lookYaw - x0 * wide * (1 - e); val pitch = w.lookPitch + y0 * (1 - e) + 0.03 * e; val far = 1.75 + (lane - 0.3) * 1.1 * (1 - e)
+            val start = ((t - 0.25 - abs(x0) * 0.9) / 1.6).coerceIn(0.0, 1.0); val pulse = 0.55 + 0.45 * sin(t * 1.3 + i * 2.4); val hit = 1 + 1.1 * exp(-(t - Welcome.HIT) * 1.6) * (if (t > Welcome.HIT) 1 else 0)
+            val c = cos(pitch); light(-sin(yaw) * c * far, sin(pitch) * far, -cos(yaw) * c * far, 0.010 + 0.020 * ((i * 0.37) % 1.0) * (1 + e), start * side.coerceAtLeast(0.0) * pulse * hit * 0.62 * (1 - 0.75 * ((g - 0.95) / 0.3).coerceIn(0.0, 1.0)), 0f, ((x0 + 1) / 2 * 0.8 + 0.25 * lane).toFloat())
+        }
+    }
+    /** The screens behind the light, the light, the screens before it. */
+    private fun drawGlobe(w: Welcome) {
+        if (!w.globeSeen) return
+        val g = w.globe; val c = g.middle; val half = sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]); var lit = false
+        for (n in g.order) {
+            val o = n * 3; val x = g.at[o]; val y = g.at[o + 1]; val z = g.at[o + 2]
+            if (!lit && sqrt(x * x + y * y + z * z) < half) { lit = true; drawStar(w) }
+            if (g.show[n] < 0.004) continue
+            a[0] = middle[0] + x; a[1] = middle[1] + y; a[2] = middle[2] + z; Quat.between(now, g.turn[n], face); toEye(a, p); if (p[2] > -0.25) continue
+            Quat.rotate(face, 0.0, 0.0, 1.0, b); val back = b[0] * p[0] + b[1] * p[1] + b[2] * p[2] > 0
+            glUseProgram(tile.id); glBindTexture(GL_TEXTURE_2D, globeInk); glUniform1i(tile["t"], 0)
+            Projection.flat(view.tanX, view.tanY, face, p[0], p[1], p[2], g.halfW[n] * 1.16, g.halfH[n] * 1.28, tmp, matrix); glUniformMatrix4fv(tile["m"], 1, false, matrix, 0)
+            val i = g.picture[n]; if (i < 3) glUniform4f(tile["cut"], i / 3f, 0f, 1 / 3f, 0.5f) else glUniform4f(tile["cut"], (i - 3) % 6 / 6f, 0.5f + (i - 3) / 6 * 0.25f, 1 / 6f, 0.25f)
+            // (very near ones fade: nothing jumps into your eyes)
+            val calm = ((-p[2] - 0.3) / 0.5).coerceIn(0.0, 1.0); glUniform4f(tile["look"], (g.show[n] * calm).toFloat(), g.grown[n].toFloat(), (n * 0.618034 % 1.0).toFloat(), if (back) 1f else 0f); square.draw()
+        }
+        if (!lit) drawStar(w)
+    }
+    private fun drawStar(w: Welcome) {
+        glUseProgram(starLook.id); val now = SystemClock.elapsedRealtime(); val t = now / 1000.0; val g = w.glow.x.coerceIn(0.0, 1.0)
+        if (g > 0.004) {
+            val s = w.size.x * (1 + 0.05 * sin(t * 2.4)); val c = w.star
+            light(c[0], c[1], c[2], 0.62 * s, g * 0.5, 0f, 0.35f); light(c[0], c[1], c[2], 0.20 * s, g * 0.9, 1f, 0f)
+        }
+        val age = (now - w.burstAt) / 1000.0; if (w.burstAt == 0L || age < 0 || age > 1.9) return
+        // It bursts across the window it becomes
+        val k = 1 - exp(-age * 2.6); val gone = (1 - age / 1.9); val far = sqrt(w.star[0] * w.star[0] + w.star[1] * w.star[1] + w.star[2] * w.star[2]); val rx = -w.star[2] / far; val rz = w.star[0] / far
+        light(w.star[0], w.star[1], w.star[2], 0.4 + k * 0.9, (1 - age / 0.8).coerceAtLeast(0.0) * 0.55, 0f, 0.2f)
+        for (i in 0 until SPARKS) {
+            val turn = i * 2.399963; val r = (0.08 + (i * 0.618034) % 1.0 * 1.2) * k; val x = cos(turn) * r * 1.25; val y = sin(turn) * r * 0.8 - age * age * 0.05; val near = 1 - 0.22 * k * ((i * 0.37) % 1.0)
+            light(w.star[0] * near + rx * x, w.star[1] * near + y, w.star[2] * near + rz * x, 0.018 + 0.022 * ((i * 0.23) % 1.0), gone * gone * (0.7 + 0.3 * sin(t * 9 + i)), if (i % 5 == 0) 1f else 0f, (i % 3) / 2f)
+        }
+    }
+    /** Where light i of the wave is after t seconds: yaw, pitch, and how far from its middle (-1 to 1). */
+    private fun wave(w: Welcome, i: Int, t: Double, o: DoubleArray) {
+        val u = (i * 0.618034) % 1.0; val lane = (i * 0.754878) % 1.0; val x0 = (u + t * (0.010 + 0.012 * lane)) % 1.0 * 2 - 1; val high = minOf(view.tanY, 0.6)
+        val y0 = (sin(x0 * 2.6 + t * 0.55) * 0.34 + sin(x0 * 4.7 - t * 0.38 + lane * 2.2) * 0.13 + (lane - 0.5) * 0.42 * (0.35 + 0.65 * (1 - x0 * x0))) * high * (0.55 + 0.45 * (t / Welcome.HIT).coerceIn(0.0, 1.0))
+        o[0] = w.lookYaw - x0 * atan(view.tanX) * 1.15; o[1] = w.lookPitch + y0; o[2] = x0
+    }
+    /** The lights that make the name: out of the wave into the letters, and later back. */
+    private fun drawDots(w: Welcome) {
+        if (w.titleAt == 0L) return
+        val time = SystemClock.elapsedRealtime(); val t = (time - w.bootAt) / 1000.0; val f = (time - w.titleAt) / 1000.0; val l = if (w.leftAt == 0L) 0.0 else (time - w.leftAt) / 1000.0; if (l > 1.5) return
+        glUseProgram(starLook.id); val win = w.sheet
+        for (i in 0 until DOTS) {
+            val x = dots[i * 2]; val some = (i * 0.414214) % 1.0; val across = ((x + 1) / 2 - 0.14) / 0.72
+            val go = Globe.ease((f - 0.35 * across - 0.35 * some) / 1.25); val back = Globe.ease((l - 0.25 * some) / 1.2)
+            // Bright on its way; when its letter stands there it goes out, but for a glimmer
+            val mine = f - Welcome.LETTERS - across; val here = (f / 0.4).coerceIn(0.0, 1.0) * (1 - 0.93 * ((mine - 0.25) / 0.7).coerceIn(0.0, 1.0)); val away = (l / 0.15).coerceIn(0.0, 1.0) * (1 - back)
+            val show = if (l > 0) maxOf(away, 0.0) else here; if (show < 0.01) continue
+            val e = go * (1 - back); wave(w, i, t, spot); val far = 1.75 + (some - 0.3) * 0.9; val c = cos(spot[1])
+            val gx = x * SAY_W * win.scale; val turned = gx / win.far; Quat.rotate(win.turn, sin(turned) * win.far, -dots[i * 2 + 1].toDouble() * SAY_H * win.scale, -cos(turned) * win.far, b)
+            // (a little curl on the way: not all in straight lines)
+            val curl = sin(e * PI) * 0.14; val angle = some * 2 * PI + e * 2.4
+            light(-sin(spot[0]) * c * far * (1 - e) + (b[0] - middle[0]) * e + cos(angle) * curl, sin(spot[1]) * far * (1 - e) + (b[1] - middle[1]) * e + sin(angle) * curl, -cos(spot[0]) * c * far * (1 - e) + (b[2] - middle[2]) * e,
+                0.013 + 0.014 * some, show * (0.6 + 0.3 * sin(t * 3 + i * 2.4)), 0f, across.coerceIn(0.0, 1.0).toFloat())
+        }
+    }
+    private fun drawSay(w: Welcome) {
+        drawDots(w)
+        if (w.title) {
+            val time = (SystemClock.elapsedRealtime() - w.titleAt) / 1000.0 - Welcome.LETTERS; if (time < 0 || w.sheet.shown.x < 0.01) return
+            glBindTexture(GL_TEXTURE_2D, sayInk); on(logo, w.sheet, 0f, 0f, SAY_W, SAY_H, w.sheet.shown.x); glUniform4f(logo["card"], 0f, 0f, SAY_W, SAY_H)
+            glUniform1f(logo["time"], time.toFloat()); glUniform1f(logo["gone"], if (w.leftAt == 0L) 0f else (1 - w.sheet.shown.x).toFloat().coerceIn(0f, 1f)); sheet.draw(); return
+        }
+        if (w.words == null || w.sheet.shown.x < 0.01) return
+        glBindTexture(GL_TEXTURE_2D, sayInk); on(ink, w.sheet, 0f, 0f, SAY_W, SAY_H, w.sheet.shown.x); glUniform4f(ink["card"], 0f, 0f, SAY_W, SAY_H); sheet.draw()
+    }
+
+    private fun reshape(l: Lens) { view.lens = l; screens.forEach { it.close() }; screens = List(view.eyes) { view.mesh(it).let { m -> Mesh(m.vertices, m.indices, 2, 2) } } }
+    /** Stays before your eyes however you turn: it's about the box, not the room. */
+    private fun drawFit(f: Fit) {
+        glViewport(0, 0, pw, ph); glActiveTexture(GL_TEXTURE0); val alone = f.step == Fit.Step.SPACING || f.step == Fit.Step.HEIGHT
+        for (e in 0 until view.eyes) {
+            val side = if (e == 0) 1f else -1f
+            glBindFramebuffer(GL_FRAMEBUFFER, frames[e]); glClear(GL_COLOR_BUFFER_BIT)
+            glUseProgram(fitLook.id); glUniformMatrix4fv(fitLook["m"], 1, false, same, 0); glUniform2f(fitLook["reach"], view.tanX.toFloat(), view.tanY.toFloat())
+            // (the lines as if 1 m away, where eyes rest that have nothing to hold on to; the rest at 2 m, as a window)
+            glUniform1f(fitLook["off"], side * (EYES / 2 / if (alone) 1.0 else 2.0).toFloat()); glUniform1f(fitLook["side"], side); glUniform1i(fitLook["kind"], when (f.step) { Fit.Step.SPACING -> 0; Fit.Step.HEIGHT -> 1; else -> 2 })
+            glUniform1f(fitLook["hand"], if (!f.hand.visible) 0f else if (f.held) 2f else 1f); square.draw()
+            // What to do: for one eye only while the eyes must not meet on anything
+            if (alone && e == 1) continue
+            glEnable(GL_BLEND); glUseProgram(fitText.id); glBindTexture(GL_TEXTURE_2D, fitInk); glUniform1i(fitText["t"], 0)
+            matrix.fill(0f); matrix[0] = (.62 / view.tanX).toFloat(); matrix[5] = (.155 / view.tanY).toFloat(); matrix[10] = 1f; matrix[15] = 1f
+            matrix[12] = (side * EYES / 4 / view.tanX).toFloat(); matrix[13] = (-.52 / view.tanY).toFloat()
+            glUniformMatrix4fv(fitText["m"], 1, false, matrix, 0); square.draw(); glDisable(GL_BLEND)
+        }
+        turn.fill(0f); turn[0] = 1f; turn[4] = 1f; turn[8] = 1f; toScreen()
+    }
+
     /** The camera's picture, in the direction the phone pointed when it was taken. */
     private fun drawRoom() {
         val a = angle ?: DEFAULT
         Quat.between(now, taken, rel)
         Quat.rotate(rel, (a.left + a.right) / 2, (a.bottom + a.top) / 2, -1.0, p)
         Projection.flat(view.tanX, view.tanY, rel, p[0], p[1], p[2], (a.right - a.left) / 2, (a.top - a.bottom) / 2, tmp, matrix)
-        glUseProgram(room.id); glUniformMatrix4fv(room["m"], 1, false, matrix, 0)
+        glUseProgram(room.id); glUniformMatrix4fv(room["m"], 1, false, matrix, 0); glUniform1f(room["dull"], ((welcome?.dark?.x ?: 0.0) / Welcome.DULL).coerceIn(0.0, 1.0).toFloat())
         if (!pattern) { glBindTexture(GL_TEXTURE_EXTERNAL_OES, cameraTexture); glUniform1i(room["t"], 0); glUniformMatrix4fv(room["uv"], 1, false, uv, 0) }
         square.draw()
     }
@@ -204,7 +357,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     private fun drawWindow(win: WebWindow, l: Layer) {
-        val show = win.shown.x * desk.view.x; val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        val show = win.shown.x * desk.view.x * (welcome?.reveal(win.id) ?: 1.0); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
         glBindTexture(GL_TEXTURE_2D, l.texture)
         on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); sheet.draw()
 
@@ -221,7 +374,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private fun drawMenu() {
         val m = desk.menu
         val s = m.sheet; if (s.shown.x <= 0.01) return
-        glUseProgram(dim.id); glUniformMatrix4fv(dim["m"], 1, false, same, 0); glUniform1f(dim["show"], (s.shown.x * 0.42).coerceIn(0.0, 1.0).toFloat()); square.draw()
+        darken(s.shown.x * 0.42)
         // the one pointed at last: its light lies over the others
         for (k in 0..1) {
             for (i in m.windows.indices) { val c = m.windows[i]; if ((c === m.hot) == (k == 1)) card(s, c, layers[c.window?.id], if (c.window === desk.front) 0xff9a5a else 0x8aa0ff) }
@@ -269,13 +422,14 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         }
     }
     private fun place(r: DoubleArray, i: Int, far: Double, out: DoubleArray) {
-        val x = r[i * 3]; val y = r[i * 3 + 1]; val z = r[i * 3 + 2]; val k = far / kotlin.math.sqrt(x * x + y * y + z * z)
+        val x = r[i * 3]; val y = r[i * 3 + 1]; val z = r[i * 3 + 2]; val k = far / sqrt(x * x + y * y + z * z)
         p[0] = middle[0] + x * k; p[1] = middle[1] + y * k; p[2] = middle[2] + z * k; toEye(p, out)
     }
 
     fun close() { camera.release(); layers.values.forEach { it.page.release() } }   // (the rest goes with the OpenGL context)
 
     private companion object {
+        const val WAVE = 240; const val DOTS = 340; const val MOTES = 44; const val SPARKS = 54; const val SAY_W = 900f; const val SAY_H = 210f
         const val EYES = 0.063; const val NECK_UP = 0.075; const val NECK_FORWARD = 0.08; const val BONE = 0.0035; const val BACK = 192
         val DEFAULT = CameraAngle(-0.46, 0.46, -0.62, 0.62)
 
@@ -294,15 +448,46 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             void main() { float k = (1. - smoothstep(.5, 1., abs(v.y * 2. - 1.))) * .55; o = vec4(vec3(.75, .92, 1.) * k, k); }"""
         // The room's picture fades out at its edges
         const val FADE = "vec2 e = smoothstep(vec2(0.), vec2(.05), v) * smoothstep(vec2(0.), vec2(.05), 1. - v);"
+        // Without most of its colours, and flatter
+        const val GREY = "c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * vec3(.92, .97, 1.08) * .85, dull * .85);"
         const val ROOM = """#version 300 es
             #extension GL_OES_EGL_image_external_essl3 : require
-            precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; out vec4 o;
-            void main() { $FADE o = vec4(texture(t, (uv * vec4(v, 0., 1.)).xy).rgb * e.x * e.y, 1.); }"""
+            precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; uniform float dull; out vec4 o;
+            void main() { $FADE vec3 c = texture(t, (uv * vec4(v, 0., 1.)).xy).rgb; $GREY o = vec4(c * e.x * e.y, 1.); }"""
         // For tests: a grid in place of the camera (so a screenshot shows nobody's room)
         const val PATTERN = """#version 300 es
-            precision highp float; in vec2 v; out vec4 o;
+            precision highp float; in vec2 v; uniform float dull; out vec4 o;
             void main() { $FADE vec2 g = abs(fract(v * vec2(12., 16.)) - .5); float l = step(.47, max(g.x, g.y));
-              o = vec4(mix(vec3(.1, .13, .2) + vec3(v, 0.) * .25, vec3(.9), l) * e.x * e.y, 1.); }"""
+              vec3 c = mix(vec3(.1, .13, .2) + vec3(v, 0.) * .25, vec3(.9), l); $GREY o = vec4(c * e.x * e.y, 1.); }"""
+        // A small screen of the globe: a picture, its edge glowing. cut: which part of the sheet; look: how much to see, how much a window, its colour, seen from behind
+        const val TILE = """#version 300 es
+            precision highp float; in vec2 v; uniform sampler2D t; uniform vec4 cut; uniform vec4 look; out vec4 o;
+            void main() { vec2 q = (v * 2. - 1.) * vec2(1.16, 1.28); vec2 half2 = vec2(1., .5625); vec2 p = q * half2; float corner = mix(.13, .0375, look.y);
+              vec2 d = abs(p) - half2 + corner; float r = length(max(d, 0.)) + min(max(d.x, d.y), 0.) - corner; float w = fwidth(r) + .0001; float inside = 1. - smoothstep(-w, w, r);
+              vec2 uv = q * .5 + .5; uv.y = 1. - uv.y; if (look.w > .5) uv.x = 1. - uv.x; vec3 pic = texture(t, cut.xy + clamp(uv, .004, .996) * cut.zw).rgb * (look.w > .5 ? .22 : 1.);
+              vec3 c = mix(mix(vec3(.2, .52, 1.), vec3(.66, .4, 1.), smoothstep(0., .5, look.z)), vec3(1., .6, .32), smoothstep(.5, 1., look.z));
+              float rim = exp(-abs(r) * 46.) * .9 + exp(-max(r, 0.) * 17.) * .32 * (1. - inside); float edge = (1. - smoothstep(.10, .15, r));
+              o = vec4((pic * inside * .94 + c * rim * (look.w > .5 ? .45 : 1.) * edge), inside) * look.x; }"""
+        // A light: a bright middle, a soft glow, and fine rays when asked. look: how bright, rays, how warm. It only adds light
+        const val STAR = """#version 300 es
+            precision highp float; in vec2 v; uniform vec3 look; out vec4 o;
+            void main() { vec2 q = v * 2. - 1.; float r = length(q); float edge = 1. - smoothstep(.6, 1., r);
+              float g = exp(-r * r * 200.) * 1.1 + exp(-r * 7.5) * .42; float x = exp(-abs(q.y) * 60.) * exp(-abs(q.x) * 4.5) + exp(-abs(q.x) * 60.) * exp(-abs(q.y) * 4.5);
+              vec3 c = mix(vec3(.62, .82, 1.), vec3(1., .70, .42), look.z); vec3 l = c * (g + x * look.y * .75) + vec3(exp(-r * r * 420.));
+              o = vec4(l * edge * look.x, 0.); }"""
+        // The lens setup: half a line for each eye, upright or lying; or a grid. Below, a light: grey no hand, white a hand, orange pinched
+        const val FIT = """#version 300 es
+            precision highp float; in vec2 v; uniform vec2 reach; uniform float off; uniform float side; uniform int kind; uniform float hand; out vec4 o;
+            float bar(vec2 q, vec2 size) { vec2 e = abs(q) - size; float w = fwidth(q.x) + .0001; return 1. - smoothstep(-w, w, max(e.x, e.y)); }
+            void main() { vec2 q = (v * 2. - 1.) * reach; q.x -= off; vec3 c = vec3(0.); vec3 mine = side > 0. ? vec3(.62, .84, 1.) : vec3(1., .66, .40);
+              if (kind == 0) c = mine * max(bar(q - vec2(0., .19 * side), vec2(.005, .17)), bar(q - vec2(0., .36 * side), vec2(.03, .005)));
+              else if (kind == 1) c = mine * max(bar(q + vec2(.21 * side, 0.), vec2(.17, .005)), bar(q + vec2(.38 * side, 0.), vec2(.005, .03)));
+              else { vec2 g = abs(fract(q / .15 + .5) - .5) * .15; float w = fwidth(q.x) + .0005; float l = 1. - smoothstep(.0015, .0015 + w, min(g.x, g.y));
+                c = vec3(.55, .72, .9) * l * (1. - smoothstep(.85, 1., max(abs(q.x), abs(q.y)))) * (q.y < -.35 && q.y > -.69 && abs(q.x) < .64 ? 0. : 1.); }
+              vec2 h = q - vec2(0., -.72); float r = length(h); float w2 = fwidth(h.x) + .0005; if (kind > 1 || side > 0.) c = mix(c, hand > 1.5 ? vec3(1., .6, .35) : hand > .5 ? vec3(1.) : vec3(.3), 1. - smoothstep(.014, .014 + w2, r));
+              o = vec4(c, 1.); }"""
+        const val WORDS = """#version 300 es
+            precision mediump float; in vec2 v; uniform sampler2D t; out vec4 o; void main() { o = texture(t, vec2(v.x, 1. - v.y)); }"""
         const val LENS_V = """#version 300 es
             layout(location = 0) in vec2 a; layout(location = 1) in vec2 d; uniform mat3 turn; uniform vec2 reach; uniform float colour;
             out vec2 r; out vec2 g; out vec2 b;

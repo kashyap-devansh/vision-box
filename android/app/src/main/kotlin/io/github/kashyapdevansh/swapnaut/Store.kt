@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Desk
+import io.github.kashyapdevansh.swapnaut.core.Lens
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -21,6 +22,16 @@ class Store(context: Context) {
 
     /** Three times: how to open the menu. */
     fun hint(): Boolean { val n = prefs.getInt("hints", 0); if (n >= 3) return false; prefs.edit().putInt("hints", n + 1).apply(); return true }
+
+    /** The first minute was seen to its end. */
+    var welcomed: Boolean
+        get() = prefs.getBoolean("welcomed", false)
+        set(v) { prefs.edit().putBoolean("welcomed", v).apply() }
+
+    /** The user's VR box, once it was fitted. */
+    var lens: Lens?
+        get() = if (prefs.contains("apart")) Lens().with(prefs.getFloat("apart", 0f).toDouble(), prefs.getFloat("tilt", 0f).toDouble(), prefs.getFloat("bend", 1f).toDouble()) else null
+        set(l) { if (l != null) prefs.edit().putFloat("apart", l.apart.toFloat()).putFloat("tilt", l.tilt.toFloat()).putFloat("bend", l.bend.toFloat()).apply() }
 
     /** The last video's address, if it was one. */
     val video: String? get() = prefs.getString("video", null)

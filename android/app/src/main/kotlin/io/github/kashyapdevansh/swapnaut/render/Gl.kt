@@ -75,11 +75,11 @@ fun upload(texture: Int, b: Bitmap) {
 
 /** Corners and triangles kept on the graphics chip. `floats` numbers for each corner, `parts` of them each. */
 class Mesh(vertices: FloatArray, indices: ShortArray, private vararg val parts: Int) {
-    private val vao = IntArray(1)
+    private val vao = IntArray(1); private val buffers = IntArray(2)
     private val count = indices.size
 
     init {
-        val buffers = IntArray(2); glGenVertexArrays(1, vao, 0); glGenBuffers(2, buffers, 0); glBindVertexArray(vao[0])
+        glGenVertexArrays(1, vao, 0); glGenBuffers(2, buffers, 0); glBindVertexArray(vao[0])
         val v = ByteBuffer.allocateDirect(vertices.size * 4).order(ByteOrder.nativeOrder()); v.asFloatBuffer().put(vertices)
         glBindBuffer(GL_ARRAY_BUFFER, buffers[0]); glBufferData(GL_ARRAY_BUFFER, v.capacity(), v, GL_STATIC_DRAW)
         val i = ByteBuffer.allocateDirect(count * 2).order(ByteOrder.nativeOrder()); i.asShortBuffer().put(indices)
@@ -89,5 +89,6 @@ class Mesh(vertices: FloatArray, indices: ShortArray, private vararg val parts: 
         glBindVertexArray(0)
     }
 
+    fun close() { glDeleteVertexArrays(1, vao, 0); glDeleteBuffers(2, buffers, 0) }
     fun draw() { glBindVertexArray(vao[0]); glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, 0) }
 }

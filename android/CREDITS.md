@@ -16,6 +16,9 @@ Guava, Flogger
 Copyright Google LLC, The Guava Authors, The Flogger Authors
 Apache License 2.0
 
+NASA (the films and pictures of the Earth in the first minute: 4K Earth Views, Johnson Space Center, 2021)
+Not under copyright. NASA does not endorse this app.
+
 Lucide (some of the menu's icons)
 Copyright Lucide Contributors; parts Copyright Cole Bemis (Feather)
 ISC License: https://lucide.dev/license

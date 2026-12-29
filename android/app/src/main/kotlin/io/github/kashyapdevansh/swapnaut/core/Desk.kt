@@ -7,7 +7,7 @@ import kotlin.math.pow
 
 /* What's in the room and what your hand does to it: the hand, the windows and the state of a press, put together once a frame.
    Times in ms. What happens outside (a page touched, a buzz) goes to `out`. halfW, far: how big and how far a new window is. */
-class Desk(private val out: Out, private val halfW: Double, private val far: Double) : Input.Actions {
+class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Actions {
     interface Out {
         fun page(w: WebWindow, a: PageTouch.Action, u: Double, v: Double, t: Long)
         fun back(w: WebWindow)
@@ -72,6 +72,10 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         input.cancel(); held = null; for (w in windows.filter { !it.closing }) { close(w); w.shown.set(0.0) }
         view.set(1.0)
     }
+    /** What hands may do now: during the welcome one thing after the other. */
+    enum class Allow { ALL, PALM, GRAB, NOTHING }
+    var allow = Allow.ALL
+    val carrying get() = moving != null
     fun toggleMenu() { if (menu.open) hideMenu() else showMenu() }
     fun showMenu() { input.cancel(); held = null; menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); menu.sheet.shown.to = 1.0 }
     fun hideMenu() { menu.sheet.shown.to = 0.0; menu.hot = null }
@@ -163,6 +167,8 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         var e = if (look != null) hand.look(look, lookFrom, now) else null
         e = hand.frame(now, picture, input.active, e)
         if (e == HandPointer.Event.DOWN || e == HandPointer.Event.UP) out.turned(e, now - hand.turnedAt)
+        if (allow != Allow.ALL) { hand.fistTaken(); hand.twoTaken(); hand.crossTaken(); if (allow != Allow.PALM) hand.palmTaken() }
+        if (allow == Allow.NOTHING && e == HandPointer.Event.DOWN) e = null
         if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (menu.open) hideMenu() else toFront() }
         if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); toggleMenu() } }
         val any = front != null

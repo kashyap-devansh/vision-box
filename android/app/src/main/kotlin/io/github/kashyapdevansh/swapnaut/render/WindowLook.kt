@@ -85,6 +85,20 @@ object WindowLook {
         precision highp float; in vec2 q; uniform sampler2D t; uniform vec4 card; uniform float show; out vec4 o;
         void main() { o = texture(t, (q - card.xy) / card.zw * .5 + .5) * show; }"""
 
+    /** The name, written by light: from left to right each part comes out of a blur, rising a little; later a shine runs over it.
+     *  time: seconds since the first letter; gone: how far it has dissolved again. */
+    const val LOGO = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec4 card; uniform float show; uniform float time; uniform float gone; out vec4 o;
+        vec4 soft(vec2 u, float l) { vec4 s = textureLod(t, u, l) * 2.; vec2 r = exp2(l) * .8 / vec2(textureSize(t, 0)); for (int i = 0; i < 8; i++) { float a = float(i) * .7854; s += textureLod(t, u + vec2(cos(a), sin(a)) * r, l); } return s / 10.; }
+        void main() { vec2 u = (q - card.xy) / card.zw * .5 + .5; float x = (u.x - .14) / .72; float mine = time - x * 1.0;
+          float k = clamp(mine / 1.0, 0., 1.); k = 1. - (1. - k) * (1. - k) * (1. - k); float blur = max((1. - k) * 5., gone * 4.5);
+          vec4 ink = blur < .05 ? texture(t, u) : soft(u - vec2(0., (1. - k) * .07), blur); ink *= smoothstep(0., .45, mine);
+          vec3 tint = mix(mix(vec3(.25, .55, 1.), vec3(.68, .42, 1.), smoothstep(0., .5, x)), vec3(1., .62, .34), smoothstep(.5, 1., x));
+          float front = exp(-pow((mine - .38) / .30, 2.)); float run = (time - 2.5) * .9 - .1; float shine = exp(-pow((x + (u.y - .5) * .25 - run) / .075, 2.));
+          float halo = soft(u, 4.6).r * (front * 1.5 + shine * 1.5 + .10 * smoothstep(0., 1., mine)) + soft(u, 3.).r * front * .8;
+          vec3 c = ink.rgb * mix(vec3(.90, .92, .96), tint * 1.25, (1. - k) * .8) * (1. + shine * .25) + tint * halo;
+          o = vec4(c, ink.a) * show; }"""
+
     /** The cursor: a ring that closes with your fingers and fills when they meet. near: 0 open to 1 together; down: 0 to 1. */
     const val RING = """#version 300 es
         precision highp float; in vec2 q; uniform vec2 at; uniform float near; uniform float down; uniform float show; out vec4 o;

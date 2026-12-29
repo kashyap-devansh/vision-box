@@ -14,8 +14,10 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import io.github.kashyapdevansh.swapnaut.R
+import io.github.kashyapdevansh.swapnaut.core.Fit
 import io.github.kashyapdevansh.swapnaut.core.Menu
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
+import io.github.kashyapdevansh.swapnaut.core.Welcome
 
 /** What's written on the glass under a window: back, reload, the page's name and its real address. The glass is WindowLook's. */
 class BarDrawing(private val context: Context) {
@@ -96,5 +98,53 @@ class MenuDrawing(private val context: Context) {
         val ICONS = mapOf("youtube" to R.drawable.icon_youtube, "browser" to R.drawable.icon_globe, "spotify" to R.drawable.icon_spotify, "cricinfo" to R.drawable.icon_cricinfo, "wikipedia" to R.drawable.icon_wikipedia,
             "maps" to R.drawable.icon_openstreetmap, "imdb" to R.drawable.icon_imdb, "amazon" to R.drawable.icon_amazon, "flipkart" to R.drawable.icon_flipkart, "ndtv" to R.drawable.icon_ndtv, "desmos" to R.drawable.icon_desmos,
             "excalidraw" to R.drawable.icon_excalidraw, "movies" to R.drawable.icon_internetarchive)
+    }
+}
+
+/** What the lens setup says: what to look for, and what to do. */
+class FitDrawing(private val context: Context) {
+    private val bitmap = Bitmap.createBitmap(1240, 310, Bitmap.Config.ARGB_8888); private val c = Canvas(bitmap)
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); textAlign = Paint.Align.CENTER; color = Color.WHITE }
+    private fun line(id: Int, y: Float, size: Float, alpha: Int) {
+        val s = context.getString(id); text.textSize = size; text.alpha = alpha
+        val wide = text.measureText(s); if (wide > 1200) text.textSize = size * 1200 / wide      // (never cut)
+        c.drawText(s, 620f, y, text)
+    }
+    fun draw(s: Fit.Step): Bitmap {
+        bitmap.eraseColor(Color.TRANSPARENT)
+        val (title, what) = when (s) {
+            Fit.Step.SHARP -> R.string.fit_sharp to R.string.fit_sharp_do
+            Fit.Step.SPACING -> R.string.fit_spacing to R.string.fit_spacing_do
+            Fit.Step.HEIGHT -> R.string.fit_height to R.string.fit_height_do
+            Fit.Step.STRAIGHT -> R.string.fit_straight to R.string.fit_straight_do
+            Fit.Step.READY -> R.string.fit_ready to R.string.fit_ready_do
+        }
+        line(title, 70f, 60f, 255); line(what, 160f, 44f, 235); line(if (s == Fit.Step.READY) R.string.fit_end else R.string.fit_next, 250f, 38f, 180)
+        return bitmap
+    }
+}
+
+/** The few words of the first minute, large and quiet. */
+class SayDrawing(private val context: Context) {
+    private val bitmap = Bitmap.createBitmap(1800, 420, Bitmap.Config.ARGB_8888); private val c = Canvas(bitmap)
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE; setShadowLayer(22f, 0f, 3f, Color.argb(190, 0, 0, 0)) }
+    private fun line(s: String, y: Float, size: Float, face: String, alpha: Int, wide: Float) {
+        text.typeface = Typeface.create(face, Typeface.NORMAL); text.textSize = size; text.alpha = alpha; text.letterSpacing = wide
+        val w = text.measureText(s); if (w > 1720) text.textSize = size * 1720 / w
+        c.drawText(s, 900f, y, text)
+    }
+    fun draw(s: Welcome.Say): Bitmap {
+        bitmap.eraseColor(Color.TRANSPARENT)
+        fun two(title: Int, more: Int) { line(context.getString(title), 190f, 104f, "sans-serif-medium", 255, -0.01f); line(context.getString(more), 285f, 54f, "sans-serif", 215, 0.01f) }
+        when (s) {
+            Welcome.Say.LOGO -> line(context.getString(R.string.app_name), 270f, 230f, "sans-serif-light", 255, 0.10f)
+            Welcome.Say.UP -> two(R.string.say_up, R.string.say_up_help)
+            Welcome.Say.HAND -> line(context.getString(R.string.say_hand), 220f, 104f, "sans-serif-medium", 255, -0.01f)
+            Welcome.Say.HAND_HELP -> two(R.string.say_hand, R.string.say_hand_help)
+            Welcome.Say.GRAB -> two(R.string.say_grab, R.string.say_grab_help)
+            Welcome.Say.PALM -> two(R.string.say_palm, R.string.say_palm_help)
+            Welcome.Say.NAME -> { line(context.getString(R.string.app_name), 200f, 210f, "sans-serif-medium", 255, 0.02f); line(context.getString(R.string.say_name), 320f, 64f, "sans-serif", 230, 0.03f) }
+        }
+        return bitmap
     }
 }

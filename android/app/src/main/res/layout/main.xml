@@ -57,6 +57,32 @@
             android:textSize="16sp" />
 
         <Button
+            android:id="@+id/fit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:background="@drawable/button"
+            android:minHeight="48dp"
+            android:paddingHorizontal="28dp"
+            android:text="@string/fit"
+            android:textAllCaps="false"
+            android:textColor="@color/text"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/welcome"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:background="@drawable/button"
+            android:minHeight="48dp"
+            android:paddingHorizontal="28dp"
+            android:text="@string/welcome"
+            android:textAllCaps="false"
+            android:textColor="@color/text"
+            android:textSize="16sp" />
+
+        <Button
             android:id="@+id/about"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
