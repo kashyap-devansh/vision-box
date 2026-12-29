@@ -22,6 +22,8 @@ class HandLook(
     val cut: Boolean = false,
     /** The hand's height, as part of the picture's. */
     val tall: Double = 0.0,
+    /** Another hand in the same picture. */
+    val second: HandLook? = null,
 )
 
 object Hand {
@@ -90,6 +92,34 @@ class HandPointer {
     /** Directions of the hand's points in the room, for drawing: 21 times x, y, z. */
     val room = DoubleArray(63)
 
+    /** The other hand, while there are two: is it seen, and its points in the room as in `room`. */
+    var other = false; private set
+    val otherRoom = DoubleArray(63)
+    /** Metres between two hands that both pinch; null: they don't. */
+    val apart: Double? get() = if (gate.on && other && otherGate.on) Hand.far(at, otherAt).coerceAtLeast(0.04) else null
+    private val otherGate = PinchGate(fists = false); private val otherAt = DoubleArray(3); private var otherSeen = 0L
+    private val place1 = DoubleArray(3); private val place2 = DoubleArray(3)
+
+    /** Which of the hands in a look is the one that points? The one nearest to where it was. Null: only the other one is there. */
+    private fun mine(l: HandLook): HandLook? {
+        val b = l.second; val pa = l.points; val sa = l.shape
+        if (!placed || pa == null || sa == null || !Hand.place(pa, sa, place1)) return l
+        if (b == null) return if (other && Hand.far(place1, otherAt) < Hand.far(place1, before)) null else l
+        val pb = b.points; val sb = b.shape
+        return if (pb != null && sb != null && Hand.place(pb, sb, place2) && Hand.far(place2, before) < Hand.far(place1, before)) b else l
+    }
+    private fun lookOther(l: HandLook?, q: DoubleArray, now: Long) {
+        val pts = l?.points; val w = l?.shape
+        if (l == null || pts == null || w == null || !Hand.believable(pts, w) || !Hand.place(pts, w, place1)) return
+        val t = l.taken / 1_000_000
+        if (other && Hand.far(place1, otherAt) > JUMP) { otherGate.lost(t); other = false }
+        for (k in 0..2) otherAt[k] = if (other) otherAt[k] + (place1[k] - otherAt[k]) * 0.5 else place1[k]
+        other = true; otherSeen = now
+        for (i in 0..20) { Quat.rotate(q, pts[i * 2], -pts[i * 2 + 1], -1.0, v); for (k in 0..2) otherRoom[i * 3 + k] = v[k]; p[i * 2] = pts[i * 2] * POINTS; p[i * 2 + 1] = pts[i * 2 + 1] * POINTS }
+        otherGate.step(p, w, t, allowed = !l.cut)
+        otherGate.carrying = otherGate.on
+    }
+
     /** When the picture was taken in which the last pinch, or its end, was seen (ms). */
     var turnedAt = 0L; private set
     /** 0: fingers apart, 1: together. */
@@ -106,7 +136,10 @@ class HandPointer {
     private val trailX = DoubleArray(TRAIL); private val trailY = DoubleArray(TRAIL); private val trailT = LongArray(TRAIL); private var trails = 0
 
     /** A new look. q: how the screen was turned in the room when the picture was taken; now: ms. Null: nothing changed. */
-    fun look(l: HandLook, q: DoubleArray, now: Long): Event? {
+    fun look(both: HandLook, q: DoubleArray, now: Long): Event? {
+        val l = mine(both)
+        if (l == null) { lookOther(both, q, now); return null }
+        lookOther(if (l === both) both.second else both, q, now)
         val pts = l.points; val w = l.shape; val t = l.taken / 1_000_000
         if (pts == null || w == null || !Hand.believable(pts, w)) { good = if (visible) good else 0; return null }   // (frame() lets go in time)
         if (Hand.place(pts, w, at)) {
@@ -149,6 +182,7 @@ class HandPointer {
     /** Every frame, before the event from look() is acted on. picture: when the camera picture on the screen was taken (ms).
      *  holding: something is being held, so a lost hand gets more patience. */
     fun frame(now: Long, picture: Long, holding: Boolean, event: Event?): Event? {
+        if (other && now - otherSeen > OTHER) { other = false; otherGate.lost(now) }
         if (visible && now - seenAt > (if (holding) HOLD else KEEP)) {
             val opened = opening      // the hand went out of sight letting go: that's an end, not a mistake
             return if (forget(now) == null && !holding) null else if (opened) Event.UP else Event.CANCEL
@@ -196,7 +230,7 @@ class HandPointer {
         const val MEANT = 14.0
         private val PALM = intArrayOf(0, 5, 9, 13, 17)
         const val SURE = 3; const val JUMP = 0.25; const val CLOSE = 0.6
-        const val KEEP = 150L; const val HOLD = 700L; const val FIST = 1000L; const val OPENING = 200L
+        const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val FIST = 1000L; const val OPENING = 200L
         const val BACK = 120L; const val LOCK = 120L; const val CLEAR = 16.0
         private const val TRAIL = 30
         private const val ROUND = 2 * PI * POINTS

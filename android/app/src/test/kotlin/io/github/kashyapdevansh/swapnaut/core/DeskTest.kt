@@ -79,6 +79,38 @@ class DeskTest {
         val at = r.desk.front!!.yaw; r.go(10, "point"); assertEquals("let go", at, r.desk.front!!.yaw, 1e-9)
     }
 
+    /** Two hands: the first holds the bar; the model names them in any order. */
+    private fun Room.two(n: Int, first: String?, x: Double, second: String?, flip: Boolean = false) = repeat(n) { i ->
+        val a = if (first == null) null else Fake.look(t - 50, first, onBar.first, onBar.second); val b = if (second == null) null else Fake.look(t - 50, second, x, onBar.second)
+        val (p, q) = if (flip && i % 2 == 0) b to a else a to b; val one = p ?: q
+        fun with(l: HandLook, o: HandLook?) = HandLook(l.taken, l.points, l.shape, l.rotation, l.cut, l.tall, o)
+        desk.frame(t, head, eye, if (one == null) HandLook((t - 50) * 1_000_000, null, null, 90) else with(one, if (p != null) q else null), head, t - 40); t += 16
+        desk.frame(t, head, eye, null, head, t - 40); t += 17
+    }
+
+    @Test fun twoHandsResize() {
+        for (flip in listOf(false, true)) {
+            val r = Room(); val w = r.desk.front!!; r.go(12, "point", onBar.first, onBar.second); assertTrue(!r.desk.wantsBoth); r.go(10, "pinch", onBar.first, onBar.second); assertTrue("holding: a second hand helps", r.desk.wantsBoth)
+            val yaw = w.yaw; val x = onBar.first + 0.2
+            r.two(8, "pinch", x, "point", flip); assertEquals("only one pinches", 1.0, w.size, 1e-3)
+            r.two(8, "pinch", x, "pinch", flip); assertEquals(1.0, w.size, 0.02)
+            for (i in 1..10) r.two(1, "pinch", x + i * 0.006, "pinch", flip); r.two(20, "pinch", x + 0.06, "pinch", flip)
+            assertEquals("1.3 times as far apart", 1.3, w.size, 0.03); assertEquals("it stays where it is", yaw, w.goalYaw, 0.01)
+            r.two(8, "pinch", x + 0.06, "point", flip); assertEquals("let go", 1.3, w.size, 0.03); assertTrue(!r.desk.wantsBoth)
+            r.two(8, "point", x, "point", flip); r.go(10, "point"); assertEquals(1.3, w.size, 0.03); assertTrue(r.log.isEmpty())
+        }
+    }
+
+    @Test fun aHandThatVanishesEndsTheResizing() {
+        for (gone in 0..2) {
+            val r = Room(); val w = r.desk.front!!; r.go(12, "point", onBar.first, onBar.second); r.go(10, "pinch", onBar.first, onBar.second); val x = onBar.first + 0.2
+            r.two(8, "pinch", x, "point"); r.two(12, "pinch", x, "pinch"); assertTrue(r.desk.wantsBoth)
+            r.two(30, if (gone == 1) null else "pinch", x, if (gone == 0) "pinch" else null); if (gone == 0) assertTrue(r.desk.wantsBoth) else assertTrue("$gone", !r.desk.wantsBoth)
+            r.two(30, null, x, null); assertTrue(!r.desk.wantsBoth); assertEquals(1.0, w.size, 0.03)
+            r.go(12, "point", onPage.first, onPage.second); r.go(8, "pinch", onPage.first, onPage.second); r.go(8, "point", onPage.first, onPage.second); assertEquals("and works on", listOf("DOWN", "UP"), r.log)
+        }
+    }
+
     @Test fun aFingerOnTheScreen() {
         val r = Room()
         r.desk.finger(HandPointer.Event.DOWN, 0.0, 0.05); r.desk.finger(HandPointer.Event.UP, 0.0, 0.05); repeat(4) { r.frame() }

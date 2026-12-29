@@ -179,7 +179,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         last = frame
         val t0 = System.nanoTime()
         r.rotation = turned; r.toMiddle = roomCamera.toMiddle
-        hands?.let { it.rotation = turned; it.toMiddle = roomCamera.toMiddle }
+        hands?.let { it.both = desk.wantsBoth; it.rotation = turned; it.toMiddle = roomCamera.toMiddle }
         if (since == 0L || t0 - since > SECOND) report(r, t0)
         drawBars(r); drawMenus(r)
         val look = hands?.latest?.getAndSet(null)
@@ -223,8 +223,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             val shots = maxOf(1L, (m?.painted ?: 0L) - handPainted)
             val fps = frames / s; val looks = found - handResults; val each = if (looks > 0) (spent - handSpent) / looks else 0.0
             val heat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power.currentThermalStatus else 0
-            Log.i(TAG, "fps %.1f late %d camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s page %.1f (%d of %d) heat %d state %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
-                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, pinches))
+            Log.i(TAG, "fps %.1f late %d camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s%s page %.1f (%d of %d) heat %d state %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
+                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, pinches))
         }
         pinches.setLength(0); since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
     }

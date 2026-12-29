@@ -12,6 +12,8 @@ import android.util.Log
 import android.view.Surface
 import com.google.mediapipe.framework.image.ByteBufferImageBuilder
 import com.google.mediapipe.framework.image.MPImage
+import com.google.mediapipe.tasks.components.containers.Landmark
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -30,6 +32,8 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
     val latest = AtomicReference<HandLook?>()
     @Volatile var rotation = 90
     @Volatile var toMiddle = 0L
+    /** Look for a second hand too: slower, because the whole picture is searched each time one is missing. */
+    @Volatile var both = false
     /** For the numbers: results so far, ms each took altogether, and which chip. */
     @Volatile var results = 0L; private set
     @Volatile var spent = 0.0; private set
@@ -52,23 +56,36 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
     private val colours = IntArray(camera.small.width * camera.small.height)
 
     // Below: only on the hands' thread
-    @Volatile private var model: HandLandmarker? = null
+    @Volatile private var model: HandLandmarker? = null; private var pair: HandLandmarker? = null
     private val w = camera.small.width; private val h = camera.small.height
     private var ys = ByteArray(0); private var us = ByteArray(0); private var vs = ByteArray(0)
     private var lastMs = 0L; private var errors = 0
 
     init {
         handler.post { if (!load(gpuFirst) && !(gpuFirst && load(false))) onState(false) }
+        handler.post(::loadPair)
         repeat(3) { spare.add(Shot(w * h)) }
         reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use(::take) }, Handler(painter.looper))
     }
 
     private fun load(gpu: Boolean): Boolean = try {
-        val base = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(if (gpu) Delegate.GPU else Delegate.CPU).build()
-        model = HandLandmarker.createFromOptions(context, HandLandmarker.HandLandmarkerOptions.builder().setBaseOptions(base).setRunningMode(RunningMode.VIDEO)
-            .setNumHands(1).setMinHandDetectionConfidence(0.5f).setMinHandPresenceConfidence(0.5f).setMinTrackingConfidence(0.5f).build())
+        model = make(gpu, 1)
         chip = if (gpu) "gpu" else "cpu"; errors = 0; onState(true); true
     } catch (e: RuntimeException) { failed(gpu, e) } catch (e: LinkageError) { failed(gpu, e) }     // (its C++ part or a class is missing)
+
+    /** The one for two hands. It looks at an empty picture first: the first time takes long. Without it there's just no resizing by hand. */
+    private fun loadPair() {
+        if (model == null) return
+        val t = System.nanoTime(); val shot = Shot(w * h)
+        try { pair = make(chip == "gpu", 2).also { lastMs++; it.detectForVideo(ByteBufferImageBuilder(shot.rgba, w, h, MPImage.IMAGE_FORMAT_RGBA).build(), lastMs) } } catch (e: RuntimeException) { Log.w(TAG, "No second hand", e) }
+        Log.i(TAG, "two hands ready: %.0f ms".format(java.util.Locale.ROOT, (System.nanoTime() - t) / 1e6))
+    }
+
+    private fun make(gpu: Boolean, hands: Int): HandLandmarker {
+        val base = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(if (gpu) Delegate.GPU else Delegate.CPU).build()
+        return HandLandmarker.createFromOptions(context, HandLandmarker.HandLandmarkerOptions.builder().setBaseOptions(base).setRunningMode(RunningMode.VIDEO)
+            .setNumHands(hands).setMinHandDetectionConfidence(0.5f).setMinHandPresenceConfidence(0.5f).setMinTrackingConfidence(0.5f).build())
+    }
 
     private fun failed(gpu: Boolean, e: Throwable): Boolean { Log.w(TAG, "Hand model on ${if (gpu) "GPU" else "CPU"}", e); return false }
 
@@ -84,27 +101,32 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
     }
 
     private fun look(shot: Shot) {
-        val m = model ?: return
+        val two = if (both) pair else null; val m = two ?: model ?: return
         val t0 = System.nanoTime(); val taken = shot.taken; val turned = shot.rotation; val over = shot.over
         val ms = maxOf(taken / 1_000_000, lastMs + 1); lastMs = ms
         val r = try { m.detectForVideo(ByteBufferImageBuilder(shot.rgba, w, h, MPImage.IMAGE_FORMAT_RGBA).build(), ms) } catch (e: RuntimeException) {
             Log.w(TAG, "Hand model", e)
+            if (two != null) { pair = null; try { two.close() } catch (x: RuntimeException) { Log.w(TAG, x) }; return }
             if (++errors > 5) { model = null; try { m.close() } catch (x: RuntimeException) { Log.w(TAG, x) }; if (!load(false)) onState(false) }
             return
         }
-        val found = r.landmarks().firstOrNull(); val shape = r.worldLandmarks().firstOrNull()
-        if (found == null || shape == null || found.size < 21 || shape.size < 21) latest.set(HandLook(taken, null, null, turned)) else {
-            val p = DoubleArray(42); val s = DoubleArray(63); var top = 1f; var bottom = 0f; var cut = false
-            for (i in 0..20) {
-                val l = found[i]; val x = l.x().toDouble(); val y = l.y().toDouble()
-                camera.angle.onScreen(if (over) 1 - x else x, if (over) 1 - y else y, camera.orientation, turned, p, i * 2)
-                s[i * 3] = shape[i].x().toDouble(); s[i * 3 + 1] = shape[i].y().toDouble(); s[i * 3 + 2] = shape[i].z().toDouble()
-                top = minOf(top, l.y()); bottom = maxOf(bottom, l.y())
-                if ((i == 4 || i == 8) && (x < EDGE || x > 1 - EDGE || y < EDGE || y > 1 - EDGE)) cut = true
-            }
-            latest.set(HandLook(taken, p, s, turned, cut, (bottom - top).toDouble()))
-        }
+        var first: HandLook? = null
+        for (n in r.landmarks().indices.reversed()) hand(r.landmarks()[n], r.worldLandmarks().getOrNull(n), taken, turned, over, first)?.let { first = it }
+        latest.set(first ?: HandLook(taken, null, null, turned))
         results++; spent += (System.nanoTime() - t0) / 1e6
+    }
+
+    private fun hand(found: List<NormalizedLandmark>, shape: List<Landmark>?, taken: Long, turned: Int, over: Boolean, second: HandLook?): HandLook? {
+        if (shape == null || found.size < 21 || shape.size < 21) return null
+        val p = DoubleArray(42); val s = DoubleArray(63); var top = 1f; var bottom = 0f; var cut = false
+        for (i in 0..20) {
+            val l = found[i]; val x = l.x().toDouble(); val y = l.y().toDouble()
+            camera.angle.onScreen(if (over) 1 - x else x, if (over) 1 - y else y, camera.orientation, turned, p, i * 2)
+            s[i * 3] = shape[i].x().toDouble(); s[i * 3 + 1] = shape[i].y().toDouble(); s[i * 3 + 2] = shape[i].z().toDouble()
+            top = minOf(top, l.y()); bottom = maxOf(bottom, l.y())
+            if ((i == 4 || i == 8) && (x < EDGE || x > 1 - EDGE || y < EDGE || y > 1 - EDGE)) cut = true
+        }
+        return HandLook(taken, p, s, turned, cut, (bottom - top).toDouble(), second)
     }
 
     /** The camera's brightness and colour planes as ordinary red, green, blue; turned over if need be. */
@@ -132,7 +154,7 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
     /** The camera must have stopped writing before. */
     fun close() {
         reader.setOnImageAvailableListener(null, null); painter.quitSafely(); painter.join(1000)
-        handler.post { reader.close(); try { model?.close() } catch (e: RuntimeException) { Log.w(TAG, e) }; model = null }
+        handler.post { reader.close(); for (m in listOf(model, pair)) try { m?.close() } catch (e: RuntimeException) { Log.w(TAG, e) }; model = null; pair = null }
         thread.quitSafely(); thread.join(2000)
     }
 

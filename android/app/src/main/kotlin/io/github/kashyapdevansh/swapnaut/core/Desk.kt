@@ -44,6 +44,8 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     private var leaving: PageTouch? = null
     /** The window something is being done to: until it's let go of the cursor stays on it. */
     private var held: WebWindow? = null
+    /** Is a second hand of use now? Looking for one takes time. */
+    val wantsBoth get() = moving != null && !finger
     /** How far the hand went during the pinch (for the numbers). */
     val moved get() = hand.moved
     private val dir = DoubleArray(3); private val gaze = Quat.identity()
@@ -146,6 +148,8 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
             HandPointer.Event.CANCEL -> { input.cancel(); held = null }
             null -> Unit
         }
+        // Both hands: the window you hold gets bigger or smaller
+        if (!finger && (moving != null || input.state == Input.State.RESIZE)) input.resize(hand.apart, moving)
         input.step(now, closed)
         if (!input.active) held = null
         if (finger && (e == HandPointer.Event.UP || e == HandPointer.Event.CANCEL)) finger = false
@@ -240,15 +244,23 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
             WebWindow.Part.BACK -> out.back(w); WebWindow.Part.RELOAD -> out.reload(w); WebWindow.Part.CLOSE -> close(w)
             else -> w.grow.to = (w.grow.to * if (el == WebWindow.Part.BIGGER) WebWindow.STEP else 1 / WebWindow.STEP).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST)
         }
+        if (el == WebWindow.Part.BIGGER) makeRoom(w)
     }
     override fun has(win: Any) = win in windows
     override fun miss() = Unit
-    // Not here yet: lists, timelines, drawing (step 9), and two hands
+    // Not here yet: lists, timelines, drawing (step 9)
     private object Nothing : Input.Hold { override fun move() = Unit }
     override fun scroll(el: Any?, y0: Double): Input.Hold = Nothing
     override fun seek(el: Any?): Input.Hold = Nothing
     override fun draw(): Input.Hold = Nothing
-    override fun resize(win: Any, d: Double) = object : Input.Resizing { override fun move(d: Double) = Unit; override fun end() = Unit }
+    override fun resize(win: Any, d: Double): Input.Resizing {
+        val w = win as WebWindow; val size = w.grow.to; val far = d
+        moving = w; hand.carrying = true; out.buzz()
+        return object : Input.Resizing {
+            override fun move(d: Double) { w.grow.to = (size * d / far).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST) }
+            override fun end() { moving = null; hand.carrying = false; if (w.grow.to > size) makeRoom(w) }
+        }
+    }
     override fun box(el: Any?): Any? = null
     override fun front(win: Any) = use(win as WebWindow)
 

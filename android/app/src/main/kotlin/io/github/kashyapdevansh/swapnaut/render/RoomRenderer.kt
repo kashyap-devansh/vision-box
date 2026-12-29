@@ -163,7 +163,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.seen) layers[win.id]?.let { drawWindow(win, it) } }
             drawMenu()
             val win = desk.at
-            if (desk.hand.visible) drawHand((win?.far ?: 2.0) * 0.97)
+            if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
             if (win != null && desk.finds.x > 0.01) {
                 val x = (desk.u - WebWindow.W / 2).toFloat(); val y = (desk.v - WebWindow.H / 2).toFloat()
                 on(ring, win, x, y, 60f, 60f, desk.finds.x); glUniform2f(ring["at"], x, y); glUniform1f(ring["near"], desk.near.x.toFloat()); glUniform1f(ring["down"], desk.press.x.toFloat()); sheet.draw()
@@ -263,8 +263,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     /** Your hand's bones, thin and see-through, over the window that hides it; as far away as the window, so both are sharp. */
-    private fun drawHand(far: Double) {
-        glUseProgram(bone.id); val r = desk.hand.room; val n = Hand.BONES
+    private fun drawHand(far: Double, r: DoubleArray) {
+        glUseProgram(bone.id); val n = Hand.BONES
         for (i in n.indices step 2) {
             place(r, n[i], far, a); place(r, n[i + 1], far, b)
             if (a[2] > -0.1 || b[2] > -0.1) continue
