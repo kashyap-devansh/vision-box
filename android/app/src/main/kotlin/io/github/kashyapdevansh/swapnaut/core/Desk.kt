@@ -59,7 +59,19 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     private var finger = false; private var fingerEvent: HandPointer.Event? = null; private var fingerNext: HandPointer.Event? = null; private var fx = 0.0; private var fy = 0.0
 
     /** Everything back before you, as it stands: the window you use in the middle. */
-    fun toFront() { asked = true }
+    fun toFront() { if (!hidden) asked = true }
+
+    /** How much of the windows is to be seen: 0 while they're hidden. They stay open, and where they are.
+     *  Only two fingers bring them back, or a window opened or chosen in the menu. */
+    val view = Spring(1.0, 0.35)
+    val hidden get() = view.to == 0.0
+    private fun hide() { input.cancel(); held = null; view.to = 0.0 }
+    private fun hideOrShow() { if (hidden) view.to = 1.0 else hide() }
+    /** For good, and at once. */
+    private fun closeAll() {
+        input.cancel(); held = null; for (w in windows.filter { !it.closing }) { close(w); w.shown.set(0.0) }
+        view.set(1.0)
+    }
     fun toggleMenu() { if (menu.open) hideMenu() else showMenu() }
     fun showMenu() { input.cancel(); held = null; menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); menu.sheet.shown.to = 1.0 }
     fun hideMenu() { menu.sheet.shown.to = 0.0; menu.hot = null }
@@ -67,7 +79,7 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
 
     /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
-        hideMenu(); val w = WebWindow(halfW, far, id, app)
+        hideMenu(); view.to = 1.0; val w = WebWindow(halfW, far, id, app)
         if (place != null) { w.set(place.size, place.far); windows.add(0, w); ring.add(w); if (ring.middle === w) here(w) }
         else { windows.add(w); ring.open(w); here(w) }
         // It appears where it belongs, the others glide
@@ -78,7 +90,7 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     private fun here(w: WebWindow) { ringYaw = Quat.yaw(gaze); ringPitch = Quat.pitch(gaze) + lift(w) }
 
     /** One that's open already, before you. */
-    private fun bring(w: WebWindow) { use(w); ring.middle?.let { ring.swap(it, w) }; here(w); arrange() }
+    private fun bring(w: WebWindow) { view.to = 1.0; use(w); ring.middle?.let { ring.swap(it, w) }; here(w); arrange() }
 
     private fun choose(c: Menu.Card) {
         hideMenu(); c.window?.let { if (it in windows && !it.closing) bring(it); return }
@@ -153,6 +165,10 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         if (e == HandPointer.Event.DOWN || e == HandPointer.Event.UP) out.turned(e, now - hand.turnedAt)
         if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (menu.open) hideMenu() else toFront() }
         if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); toggleMenu() } }
+        val any = front != null
+        if (hand.twoHeld) { hand.twoTaken(); if (!input.active && any && !menu.open) { out.note(if (hidden) "SHOW" else "HIDE"); out.buzz(); hideOrShow() } }
+        if (hand.crossHeld) { hand.crossTaken(); if (!input.active && any && !menu.open) { out.note("CLOSE ALL"); out.buzz(); closeAll() } }
+        view.step(dt)
         val touch = fingerEvent
         if (touch != null || finger) {
             // (if a hand was pressing: let go of that)
@@ -194,6 +210,7 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     private fun find(eye: DoubleArray) {
         cursor = false; over = WebWindow.Part.NONE; menu.hot = null
         if (!finger && !hand.visible) return
+        if (hidden && !menu.open) return
         val h = held
         if (h != null) { if (h.meet(eye, dir)) { on(h); over = part(h) }; return }
         if (menu.open) { if (menu.sheet.meet(eye, dir)) { on(menu.sheet); over = part(menu.sheet) }; return }

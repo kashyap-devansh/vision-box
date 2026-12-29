@@ -57,7 +57,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun buzz() = tick.buzz()
         override fun open(app: App) { post { pages.open(app) } }
         override fun full() { fullUntil = SystemClock.elapsedRealtime() + 4000 }
-        override fun note(what: String) { Log.i(TAG, "windows: $what") }
+        override fun note(what: String) { notes += " $what" }
         override fun turned(e: HandPointer.Event, late: Long) { pinches.append(if (e == HandPointer.Event.DOWN) " [" else " ]").append(late); if (e != HandPointer.Event.DOWN) pinches.append('~').append(desk.moved.toInt()) }
     }, if (vr) 1.0 else 0.64, 2.0)
     private val tick = Tick(context)
@@ -85,8 +85,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
 
     /** A new window; place: where it was the last time. */
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
-    fun toggleMenu() { Log.i(TAG, "windows: KEY"); gl.post { desk.toggleMenu() } }
-    private val words = MenuDrawing(context); private var menuState = 0; private var awake = emptySet<Int>(); private var fullUntil = 0L
+    fun toggleMenu() { gl.post { notes += " KEY"; desk.toggleMenu() } }
+    private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var awake = emptySet<Int>(); private var fullUntil = 0L
     private var battery = ""; private var batteryAt = 0L
     /** A YouTube window on its way out: what it shows is kept for the menu. */
     private fun keep(w: WebWindow) {
@@ -225,9 +225,9 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             val fps = frames / s; val looks = found - handResults; val each = if (looks > 0) (spent - handSpent) / looks else 0.0
             val heat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power.currentThermalStatus else 0
             Log.i(TAG, "fps %.1f late %d camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s%s page %.1f (%d of %d) heat %d state %s %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
-                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " " + desk.hand.report() + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
+                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " " + desk.hand.report() + (if (notes.isEmpty()) "" else " did$notes") + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
         }
-        pinches.setLength(0); since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
+        pinches.setLength(0); notes = ""; since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
     }
 
     private companion object {

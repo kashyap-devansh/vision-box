@@ -143,7 +143,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         Quat.rotate(now, 0.0, 0.0, -1.0, p); val half = atan(hypot(view.tanX, view.tanY)) + 0.1
         for (i in desk.windows.indices) {
             val w = desk.windows[i]; val m = w.middle
-            w.seen = acos(((m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / w.far).coerceIn(-1.0, 1.0)) < half + hypot(w.right, w.tall / 2)
+            w.seen = desk.view.x > 0.01 && acos(((m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / w.far).coerceIn(-1.0, 1.0)) < half + hypot(w.right, w.tall / 2)
             val l = layers[w.id]; if (w.seen && l != null && l.fresh.getAndSet(false)) l.take()
         }
 
@@ -204,7 +204,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     private fun drawWindow(win: WebWindow, l: Layer) {
-        val show = win.shown.x; val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        val show = win.shown.x * desk.view.x; val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
         glBindTexture(GL_TEXTURE_2D, l.texture)
         on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); sheet.draw()
 

@@ -240,6 +240,28 @@ class DeskTest {
         r.drag(c, side * 0.8); assertEquals("they change places", side + 0.15, c.yaw, 0.02); assertEquals(0.15, o.yaw, 0.02); apart(r.desk.windows)
     }
 
+    private fun Room.sign(pose: String, n: Int = 40) { go(12, "point"); go(n, pose); go(12, "point"); log.remove("UP") }
+
+    @Test fun twoFingersHideTheWindowsAndBringThemBack() {
+        val r = Room(); for (i in 2..6) { r.desk.open(i); repeat(90) { r.frame() } }; val before = r.desk.windows.map { listOf(it.id.toDouble(), it.yaw, it.pitch, it.far, it.size) }
+        r.sign("two"); assertTrue(r.desk.hidden); assertEquals(0.0, r.desk.view.x, 1e-2); assertEquals(6, r.desk.places().size)
+        r.go(12, "point", onPage.first, onPage.second); r.go(8, "pinch", onPage.first, onPage.second); r.go(8, "point", onPage.first, onPage.second); assertTrue("nothing there to press: ${r.log}", r.log.isEmpty()); assertTrue(r.desk.hidden)
+        repeat(600) { r.frame() }; r.sign("two"); assertFalse(r.desk.hidden); assertEquals(1.0, r.desk.view.x, 1e-2)
+        assertEquals("where they were", before, r.desk.windows.map { listOf(it.id.toDouble(), it.yaw, it.pitch, it.far, it.size) })
+        // nothing else brings them back, but a window opened or chosen
+        r.sign("two"); r.sign("fist"); r.desk.finger(HandPointer.Event.DOWN, 0.0, 0.0); r.frame(); r.desk.finger(HandPointer.Event.UP, 0.0, 0.0); repeat(60) { r.frame() }; assertTrue(r.desk.hidden); assertTrue(r.log.isEmpty()); r.sign("two"); assertFalse(r.desk.hidden)
+        r.sign("two"); r.desk.open(7); assertFalse(r.desk.hidden)
+    }
+
+    @Test fun crossedFingersCloseThemAllForGood() {
+        for (away in listOf(false, true)) {
+            val r = Room(); r.desk.open(2); repeat(90) { r.frame() }; if (away) { r.sign("two"); assertTrue(r.desk.hidden) }
+            r.sign("crossed"); assertEquals(setOf("closed 1", "closed 2"), r.log.toSet()); assertTrue(r.desk.windows.isEmpty()); assertTrue(r.desk.places().isEmpty()); assertFalse(r.desk.menu.open)
+            r.log.clear(); r.sign("two"); r.sign("crossed"); assertFalse("they don't come back", r.desk.hidden); assertTrue(r.desk.windows.isEmpty() && r.log.isEmpty())
+            r.desk.open(3); repeat(60) { r.frame() }; assertEquals(3, r.desk.front!!.id); assertEquals(1.0, r.desk.view.x, 1e-3)
+        }
+    }
+
     @Test fun menuCardsAreApart() {
         val m = Menu(1.0); m.show((1..9).map { WebWindow(1.0, 2.0, it) }); val all = m.apps + m.windows
         assertEquals(9, m.windows.size)

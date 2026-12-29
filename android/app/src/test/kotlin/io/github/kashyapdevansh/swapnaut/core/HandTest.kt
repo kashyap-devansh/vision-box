@@ -18,13 +18,19 @@ object Fake {
     private val pinch = base + curled + mapOf(4 to (-.45 to -1.45), 6 to (-.35 to -1.3), 7 to (-.42 to -1.42), 8 to (-.46 to -1.47))
     private val fist = base + curled + mapOf(4 to (.05 to -.6), 6 to (-.35 to -1.2), 7 to (-.42 to -1.0), 8 to (-.45 to -.8), 12 to (.05 to -.85), 16 to (.27 to -.82), 20 to (.46 to -.76))
     private val open = base + mapOf(4 to (-.95 to -.9), 6 to (-.35 to -1.4), 7 to (-.38 to -1.65), 8 to (-.4 to -1.88), 10 to (0.0 to -1.5), 11 to (0.0 to -1.8), 12 to (0.0 to -2.05), 14 to (.3 to -1.38), 15 to (.33 to -1.66), 16 to (.35 to -1.9), 18 to (.55 to -1.15), 19 to (.6 to -1.35), 20 to (.64 to -1.55))
+    private val two = fist + mapOf(6 to (-.38 to -1.4), 7 to (-.46 to -1.65), 8 to (-.54 to -1.88), 10 to (0.0 to -1.5), 11 to (0.0 to -1.8), 12 to (.02 to -2.05))
+    private val crossed = two + mapOf(7 to (-.24 to -1.62), 8 to (-.12 to -1.86), 11 to (-.1 to -1.76), 12 to (-.24 to -2.0))
+    private val flat = open + mapOf(7 to (-.33 to -1.62), 8 to (-.32 to -1.88))
+    private val together = two + mapOf(7 to (-.33 to -1.62), 8 to (-.32 to -1.88))
     private const val PALM = 0.085
 
-    fun shape(pose: String) = (if (pose == "pinch") pinch else if (pose == "fist") fist else if (pose == "open" || pose == "back") open else point).let { m -> DoubleArray(63).also { a -> for (i in 0..20) { a[i * 3] = m.getValue(i).first * PALM; a[i * 3 + 1] = m.getValue(i).second * PALM + 0.08; a[i * 3 + 2] = 0.01 * (i % 4) } } }
+    fun shape(pose: String) = (if (pose == "pinch") pinch else if (pose == "two") two else if (pose == "crossed") crossed else if (pose == "flat") flat else if (pose == "together") together else if (pose == "fist") fist else if (pose == "open" || pose == "back") open else point).let { m -> DoubleArray(63).also { a -> for (i in 0..20) { a[i * 3] = m.getValue(i).first * PALM; a[i * 3 + 1] = m.getValue(i).second * PALM + 0.08; a[i * 3 + 2] = 0.01 * (i % 4) } } }
 
     /** x, y: where the wrist's middle is (m); z: how far away. */
     fun look(t: Long, pose: String, x: Double = 0.0, y: Double = 0.0, z: Double = 0.45, cut: Boolean = false, tall: Double = 0.3): HandLook {
-        val w = shape(pose); val p = DoubleArray(42)
+        val w = shape(pose.removeSuffix(" sideways")); val p = DoubleArray(42)
+        // (turned about its length, so that its edge is to you)
+        if (pose.endsWith(" sideways")) for (i in 0..20) { val a = w[i * 3]; val b = w[i * 3 + 2]; w[i * 3] = a * 0.2 - b * 0.98; w[i * 3 + 2] = a * 0.98 + b * 0.2 }
         for (i in 0..20) { val d = w[i * 3 + 2] + z; p[i * 2] = (w[i * 3] + x) / d; p[i * 2 + 1] = (w[i * 3 + 1] + y) / d }
         return HandLook(t * 1_000_000, p, w, 90, cut, tall, left = pose == "open")
     }
@@ -189,5 +195,24 @@ class HandTest {
         touch().run { for (i in 1..60) move(100.0, 100.0 - minOf(i, 20) * 10, i * 16L); end(false, 976) }
         assertEquals("no jump at the start, then all the way", "UP 100 ${(100 - (200 - PageTouch.SLIP) * PageTouch.GAIN).toInt()}", log.last()); assertTrue(log[1], log[1].split(' ')[2].toInt() > 90); log.clear()
         touch().run { move(100.0, 0.0, 16); assertTrue(end(true, 32)) }; assertTrue(log.last().startsWith("CANCEL"))
+    }
+
+    @Test fun twoFingersApartAndCrossed() {
+        for ((pose, looks) in listOf("two" to 20, "crossed" to 12, "crossed sideways" to 22)) {
+            fun held(r: Run) = if (pose == "two") r.h.twoHeld else r.h.crossHeld
+            val r = Run(); r.pose("point", 25); r.pose(pose, looks / 2); assertFalse("too short", held(r)); r.pose(pose, looks / 2 + 4); assertTrue(pose, held(r))
+            assertFalse(r.h.palmHeld || r.h.fistHeld || (if (pose == "two") r.h.crossHeld else r.h.twoHeld)); r.h.twoTaken(); r.h.crossTaken()
+            r.pose(pose, 60); assertFalse("once", held(r)); r.pose("fist", 60); assertFalse("a fist right after it doesn't count", r.h.fistHeld)
+            r.pose("point", 20); r.pose(pose, looks + 4); assertTrue("again", held(r)); assertTrue(r.events.isEmpty())
+        }
+        for (other in listOf("point", "fist", "open", "back", "pinch", "together", "point sideways", "open sideways", "fist sideways")) { val r = Run(); r.pose("point", 25); r.pose(other, 60); assertFalse(other, r.h.twoHeld || r.h.crossHeld) }
+        run { val r = Run(); r.pose("point", 25); r.pose("two sideways", 60); assertFalse("a V from the side closes nothing", r.h.crossHeld) }
+        val r = Run(); r.pose("point", 25); for (i in 1..40) r.pose("two", 1, x = i * 0.02); assertFalse("on its way", r.h.twoHeld)
+    }
+
+    @Test fun crossedFingersSeenOnlyNowAndThen() {
+        // (sideways the model often takes the bent fingers for straight ones: like a flat hand from its edge)
+        fun run(share: Int, other: String, of: Int = 10): Boolean { val r = Run(); r.pose("point", 25); for (i in 0 until 60) r.pose(if (i * 7 % of < share) "crossed sideways" else other, 1); return r.h.crossHeld }
+        assertTrue("half of them", run(5, "flat sideways")); assertFalse("one in five", run(2, "flat sideways")); assertFalse("a flat hand", run(0, "flat sideways")); assertFalse("others speak against it", run(5, "point sideways"))
     }
 }
