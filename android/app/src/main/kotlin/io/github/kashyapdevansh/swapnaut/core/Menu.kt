@@ -37,9 +37,8 @@ class Menu(halfW: Double) {
         fun away(px: Double, py: Double) = max(abs(px - x) - halfW, abs(py - y) - halfH)
     }
 
-    /** The sheet it's on, and the one of the small bar below you. */
+    /** The sheet it's on. */
     val sheet = WebWindow(halfW, 2.0, 0).apply { shown.set(0.0); shown.to = 0.0 }
-    val dock = WebWindow(halfW, 2.0, -1, steep = 1.5)
     val open get() = sheet.shown.to == 1.0
     val apps: List<Card> = App.ALL.mapIndexed { i, a ->
         if (i == 0) Card(at(0) + (W + GAP) / 2, TOP + H + GAP / 2, W + GAP / 2, H + GAP / 2, a, null)
@@ -67,7 +66,7 @@ class Menu(halfW: Double) {
     fun step(dt: Long) {
         for (c in apps) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt) }
         for (c in windows) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt) }
-        sheet.step(dt); dock.step(dt)
+        sheet.step(dt);
     }
 
     companion object {
@@ -75,8 +74,6 @@ class Menu(halfW: Double) {
         const val LEFT = 2 * W + 1.5 * GAP
         /** Where all of it begins and ends; and the time, below the cards. */
         const val HIGH = -540.0; const val LOW = 634.0; const val PILL_Y = 582.0; const val PILL_W = 240.0; const val PILL_H = 46.0
-        /** Half the bar below you. */
-        const val DOCK_W = 330.0; const val DOCK_H = 54.0
         private fun at(column: Int) = -LEFT + W / 2 + column * (W + GAP)
     }
 }

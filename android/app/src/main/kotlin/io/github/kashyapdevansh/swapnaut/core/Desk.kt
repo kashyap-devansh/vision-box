@@ -20,13 +20,16 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         fun full()
         /** For the numbers: a pinch closed or opened, seen this many ms after it happened. */
         fun turned(e: HandPointer.Event, late: Long)
+        /** For the numbers: something moved the windows. */
+        fun note(what: String) = Unit
     }
-    /** Where a window is, from the one you use. */
-    class Place(val id: Int, val yaw: Double, val pitch: Double, val far: Double, val size: Double)
+    /** What's kept of a window; where it stands comes from the order. */
+    class Place(val id: Int, val far: Double, val size: Double)
 
     /** From back to front; the last is the one you use. */
     val windows = ArrayList<WebWindow>()
     val front get() = windows.lastOrNull { !it.closing }
+    private val ring = Ring<WebWindow>(); private var ringYaw = 0.0; private var ringPitch = 0.0;
     val menu = Menu(halfW)
     val hand = HandPointer()
     private val input = Input(hand.pointer, this)
@@ -49,9 +52,7 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     /** How far the hand went during the pinch (for the numbers). */
     val moved get() = hand.moved
     private val dir = DoubleArray(3); private val gaze = Quat.identity()
-    private var placed = false; private var started = 0L; private var time = 0L; private var asked = false; private var moving: WebWindow? = null; private var snapped = false; private var base = 0.0; private var had = false
-    /** How far below you the small bar is: under the windows. */
-    private val below = if (halfW < 0.8) 0.4 else 0.56
+    private var placed = false; private var started = 0L; private var time = 0L; private var asked = false; private var moving: WebWindow? = null; private var toward: WebWindow? = null; private var base = 0.0
     /** What's below the page counts too: in front of you is the middle of it all. */
     private fun lift(w: WebWindow) = 80 * w.scale / w.far
     // A finger on the screen, for the phone in the hand: it points where it touches. A quick tap can begin and end in one frame
@@ -60,20 +61,24 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     /** Everything back before you, as it stands: the window you use in the middle. */
     fun toFront() { asked = true }
     fun toggleMenu() { if (menu.open) hideMenu() else showMenu() }
-    fun showMenu() { input.cancel(); held = null; menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); menu.sheet.shown.to = 1.0; menu.dock.shown.to = 0.0 }
-    fun hideMenu() { menu.sheet.shown.to = 0.0; menu.dock.shown.to = 1.0; menu.hot = null }
+    fun showMenu() { input.cancel(); held = null; menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); menu.sheet.shown.to = 1.0 }
+    fun hideMenu() { menu.sheet.shown.to = 0.0; menu.hot = null }
     fun finger(e: HandPointer.Event?, x: Double, y: Double) { if (e != null) { if (fingerEvent == null) fingerEvent = e else fingerNext = e }; fx = x; fy = y }
 
-    /** A new window, before you; what's there makes room. place: where it was, from the one you used then. */
+    /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
-        hideMenu(); val w = WebWindow(halfW, far, id, app); val yaw = Quat.yaw(gaze); val pitch = Quat.pitch(gaze)
-        if (place != null) { w.set(place.size, place.far); val f = front; w.put((f?.goalYaw ?: yaw) + place.yaw, (f?.goalPitch ?: (pitch + lift(w))) + place.pitch); windows.add(0, w) }
-        else { w.put(yaw, pitch + lift(w)); windows.add(w); makeRoom(w) }
+        hideMenu(); val w = WebWindow(halfW, far, id, app)
+        if (place != null) { w.set(place.size, place.far); windows.add(0, w); ring.add(w); if (ring.middle === w) here(w) }
+        else { windows.add(w); ring.open(w); here(w) }
+        // It appears where it belongs, the others glide
+        w.put(ringYaw, ringPitch); arrange(); val y = w.goalYaw; val p = w.goalPitch; w.set(w.grow.to, w.goalFar); w.put(y, p)
         shine(); return w
     }
+    /** The middle of it all is where you look. */
+    private fun here(w: WebWindow) { ringYaw = Quat.yaw(gaze); ringPitch = Quat.pitch(gaze) + lift(w) }
 
     /** One that's open already, before you. */
-    private fun bring(w: WebWindow) { use(w); w.glide(Quat.yaw(gaze), Quat.pitch(gaze) + lift(w)); makeRoom(w) }
+    private fun bring(w: WebWindow) { use(w); ring.middle?.let { ring.swap(it, w) }; here(w); arrange() }
 
     private fun choose(c: Menu.Card) {
         hideMenu(); c.window?.let { if (it in windows && !it.closing) bring(it); return }
@@ -82,22 +87,46 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         if (there != null) bring(there) else if (windows.count { !it.closing } >= MOST) out.full() else out.open(app)
     }
 
-    fun close(w: WebWindow) { if (held === w) input.cancel(); w.shown.to = 0.0; shine() }
-
-    /** Where everything is; the one you use last. */
-    fun places(): List<Place> { val f = front ?: return emptyList(); return windows.filter { !it.closing }.map { Place(it.id, it.goalYaw - f.goalYaw, it.goalPitch - f.goalPitch, it.far, it.grow.to) } }
-
-    /** Windows that would be behind this one go aside, each to the side it's on, the next ones further out. */
-    private fun makeRoom(w: WebWindow) {
-        val others = windows.filter { it !== w && !it.closing && abs(it.goalPitch - w.goalPitch) < (it.tall + w.tall) / 2 }
-        fun off(o: WebWindow) = HandPointer.around(o.goalYaw * HandPointer.POINTS, w.goalYaw * HandPointer.POINTS) / HandPointer.POINTS - w.goalYaw
-        val right = others.filter { off(it) < -0.02 }.toMutableList(); val left = others.filter { off(it) > 0.02 }.toMutableList()
-        for (o in others) if (abs(off(o)) <= 0.02) (if (right.size <= left.size) right else left).add(o)
-        var edge = w.goalYaw - w.right
-        for (o in right.sortedByDescending(::off)) { if (w.goalYaw + off(o) + o.left > edge - GAP) o.glide(edge - GAP - o.left, w.goalPitch); edge = o.goalYaw - o.right }
-        edge = w.goalYaw + w.left
-        for (o in left.sortedBy(::off)) { if (w.goalYaw + off(o) - o.right < edge + GAP) o.glide(edge + GAP + o.right, w.goalPitch); edge = o.goalYaw + o.left }
+    fun close(w: WebWindow) {
+        if (held === w) input.cancel()
+        val middle = ring.middle === w; w.shown.to = 0.0; val next = front
+        ring.remove(w, next); if (middle && next != null) use(next)
+        arrange(); shine()
     }
+
+    /** All that are open, the outermost first; the last is the one before you. */
+    fun places(): List<Place> = ring.all().asReversed().map { Place(it.id, it.goalFar, it.grow.to) }
+
+    /** Everything to its place: side by side around you, as wide as they are; from the sixth on in a second row above, its
+     *  middle before you too. */
+    private fun arrange(at: Boolean = false) {
+        val m = ring.middle ?: return
+        fun go(w: WebWindow, yaw: Double, pitch: Double) { if (w !== moving) if (at) w.put(yaw, pitch) else w.glide(yaw, pitch) }
+        // How high first: how wide they are depends on it
+        var top = 0.0; var low = 0.0
+        for (w in ring.low) if (w != null) { w.back = 1.0; top = maxOf(top, WebWindow.H / 2 * w.pixel); low = maxOf(low, WebWindow.BELOW * w.pixel); go(w, w.goalYaw, ringPitch) }
+        var right = -m.right; var left = m.left; go(m, ringYaw, ringPitch)
+        for (i in 1 until Ring.SPOTS) {
+            val w = ring.low[i] ?: continue
+            if (i % 2 == 1) { val y = right - GAP - w.left; right = y - w.right; go(w, ringYaw + y, ringPitch) } else { val y = left + GAP + w.right; left = y + w.left; go(w, ringYaw + y, ringPitch) }
+        }
+        val row = ring.row(); if (row.isEmpty()) return
+        for (w in row) { w.back = BACK; go(w, w.goalYaw, ringPitch + top + GAP + WebWindow.BELOW * w.pixel) }
+        fun wide() = row.sumOf { it.left + it.right + GAP }
+        // Looking up steeply (lying down) it doesn't fit above: then it's below
+        if (wide() > 2 * Math.PI || row.any { it.goalPitch > TOP }) for (w in row) go(w, w.goalYaw, ringPitch - low - GAP - WebWindow.H / 2 * w.pixel)
+        var y = -wide() / 2
+        for (w in row) { y += w.right + GAP / 2; go(w, ringYaw + y, w.goalPitch); y += w.left + GAP / 2 }
+    }
+    /** Whose place a window in your hand is over: its own (it was at yaw, pitch), or another one's. */
+    private fun over(w: WebWindow, yaw: Double, pitch: Double): WebWindow {
+        fun away(y: Double, p: Double) = hypot(HandPointer.around(y * HandPointer.POINTS, w.goalYaw * HandPointer.POINTS) / HandPointer.POINTS - w.goalYaw, p - w.goalPitch)
+        var best = w; var far = away(yaw, pitch)
+        for (o in windows) if (o !== w && !o.closing) { val d = away(o.goalYaw, o.goalPitch); if (d < far) { far = d; best = o } }
+        return best
+    }
+
+    private var besideAt = Long.MIN_VALUE / 2
 
     private fun shine() { val f = front; for (w in windows) w.front.to = if (w === f) 1.0 else 0.0 }
     private fun use(w: WebWindow) { if (front === w) return; windows.remove(w); windows.add(w); shine() }
@@ -109,19 +138,12 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         if (started == 0L) started = now
         head.copyInto(gaze)
         // For the first moment everything stays before your eyes, while you lift the phone; then it's left where it is
-        val f = front
         if (!placed || asked) {
             base = Quat.pitch(head).coerceIn(-WebWindow.STEEP, WebWindow.STEEP)
             if (menu.open) if (placed) menu.sheet.glide(Quat.yaw(head), base - 0.02) else menu.sheet.put(Quat.yaw(head), base - 0.02)
-            if (placed) menu.dock.glide(Quat.yaw(head), base - below) else menu.dock.put(Quat.yaw(head), base - below)
         }
-        // The small bar turns with you, once you've turned far enough
-        val dockOff = HandPointer.around(Quat.yaw(head) * HandPointer.POINTS, menu.dock.goalYaw * HandPointer.POINTS) / HandPointer.POINTS - menu.dock.goalYaw
-        if (abs(dockOff) > FOLLOW) menu.dock.glide(menu.dock.goalYaw + dockOff, base - below)
-        if (f != null && (!placed || asked)) {
-            val y = HandPointer.around(Quat.yaw(head) * HandPointer.POINTS, f.goalYaw * HandPointer.POINTS) / HandPointer.POINTS - f.goalYaw; val p = Quat.pitch(head) + lift(f) - f.goalPitch
-            for (w in windows) if (!placed) w.put(w.goalYaw + y, w.goalPitch + p) else w.glide(w.goalYaw + y, w.goalPitch + p)
-        }
+        val m = ring.middle
+        if (m != null && (!placed || asked)) { here(m); arrange(at = !placed) }
         if (!placed) placed = now - started > SETTLE
         asked = false
 
@@ -129,7 +151,8 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         var e = if (look != null) hand.look(look, lookFrom, now) else null
         e = hand.frame(now, picture, input.active, e)
         if (e == HandPointer.Event.DOWN || e == HandPointer.Event.UP) out.turned(e, now - hand.turnedAt)
-        if (hand.fistHeld) { hand.fistTaken(); out.buzz(); if (menu.open && windows.any { !it.closing }) hideMenu() else toFront() }
+        if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (menu.open) hideMenu() else toFront() }
+        if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); toggleMenu() } }
         val touch = fingerEvent
         if (touch != null || finger) {
             // (if a hand was pressing: let go of that)
@@ -143,7 +166,7 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         find(eye)
         input.hover(over != WebWindow.Part.NONE)
         when (e) {
-            HandPointer.Event.DOWN -> if (menu.open && over == WebWindow.Part.NONE) { if ((!cursor || menu.outside(u - WebWindow.W / 2, v - WebWindow.H / 2)) && windows.any { !it.closing }) hideMenu() } else if (finger && over == WebWindow.Part.NONE) toFront() else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
+            HandPointer.Event.DOWN -> if (menu.open && over == WebWindow.Part.NONE) { if (!cursor || menu.outside(u - WebWindow.W / 2, v - WebWindow.H / 2)) hideMenu() } else if (finger && over == WebWindow.Part.NONE) { if (now - besideAt < TWICE) { out.note("TWICE"); showMenu() } else { out.note("BESIDE"); toFront() }; besideAt = now } else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
             HandPointer.Event.UP -> { input.release(spot()); held = null }
             HandPointer.Event.CANCEL -> { input.cancel(); held = null }
             null -> Unit
@@ -162,9 +185,7 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
             w.step(dt)
         }
         var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
-        if (windows.isEmpty() && had && !menu.open) showMenu()
-        had = windows.isNotEmpty()
-        menu.dock.light.to = if (over == WebWindow.Part.DOCK) 1.0 else 0.0; menu.step(dt)
+        menu.step(dt)
         press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor) 1.0 else 0.0
         press.step(dt); near.step(dt); finds.step(dt)
     }
@@ -176,10 +197,9 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         val h = held
         if (h != null) { if (h.meet(eye, dir)) { on(h); over = part(h) }; return }
         if (menu.open) { if (menu.sheet.meet(eye, dir)) { on(menu.sheet); over = part(menu.sheet) }; return }
-        if (menu.dock.meet(eye, dir)) { val part = part(menu.dock); if (part != WebWindow.Part.NONE) { on(menu.dock); over = part; return } }
         for (i in windows.indices.reversed()) {
             val w = windows[i]; if (w.closing || !w.meet(eye, dir)) continue
-            val part = w.part(w.u, w.v)
+            val part = part(w)
             if (part != WebWindow.Part.NONE || w.covers(w.u, w.v)) { on(w); over = part; return }
         }
         val f = front ?: return
@@ -188,8 +208,11 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     private fun part(w: WebWindow): WebWindow.Part {
         val x = w.u - WebWindow.W / 2; val y = w.v - WebWindow.H / 2
         return if (w === menu.sheet) { val c = if (menu.open) menu.find(x, y) else null; menu.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
-        else if (w === menu.dock) if (abs(x) < Menu.DOCK_W + 16 && abs(y) < Menu.DOCK_H + 16) WebWindow.Part.DOCK else WebWindow.Part.NONE
-        else w.part(w.u, w.v)
+        else {
+            val p = w.part(w.u, w.v)
+            // Its page works once it's before you.
+            if (w === ring.middle || w === moving) p else if (p == WebWindow.Part.PAGE) WebWindow.Part.BRING else p
+        }
     }
     /** What a press is on: a part, or a card. */
     private fun spot(): Any? = if (over == WebWindow.Part.CARD) menu.hot else over
@@ -213,25 +236,21 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         }
     }
 
-    /** It hangs on your hand: beside another window it snaps to it; pulled towards you or pushed away it comes or goes. */
+    /** It hangs on your hand. Over another window's place the two change places; the middle one takes all with it. Pulled towards you or pushed away it comes or goes. */
     override fun drag(win: Any?): Input.Hold {
-        val w = win as WebWindow; val p = hand.pointer; val yaw = w.goalYaw; val pitch = w.goalPitch; val x = p.x; val y = p.y; val depth = hand.depth; val far0 = w.far; val byHand = !finger
-        out.buzz(); moving = w; hand.carrying = true; snapped = false
+        val w = win as WebWindow; val p = hand.pointer; val yaw = w.goalYaw; val pitch = w.goalPitch; val x = p.x; val y = p.y; val depth = hand.depth; val far0 = w.goalFar; val byHand = !finger
+        out.note("GRAB${w.id}"); out.buzz(); moving = w; hand.carrying = true; toward = w
         return object : Input.Hold {
             override fun move() {
                 if (byHand) { val k = hand.depth / depth; w.distance(far0 * (if (k > PULL) k / PULL else if (k < 1 / PULL) k * PULL else 1.0).pow(1.6)) }
-                var ty = yaw - (p.x - x) / HandPointer.POINTS; var tp = pitch - (p.y - y) / HandPointer.POINTS; var snap = false; var best = SNAP
-                for (o in windows) {
-                    if (o === w || o.closing || abs(o.goalPitch - tp) > SNAP) continue
-                    val oy = HandPointer.around(o.goalYaw * HandPointer.POINTS, ty * HandPointer.POINTS) / HandPointer.POINTS
-                    val a = oy - o.right - GAP - w.left; val b = oy + o.left + GAP + w.right
-                    val to = if (abs(a - ty) < abs(b - ty)) a else b
-                    if (abs(to - ty) < best) { best = abs(to - ty); snap = true; ty = to; tp = o.goalPitch }
-                }
-                if (snap && !snapped) out.buzz()
-                snapped = snap; w.glide(ty, tp, quick = true)
+                w.glide(yaw - (p.x - x) / HandPointer.POINTS, pitch - (p.y - y) / HandPointer.POINTS, quick = true)
+                val o = over(w, yaw, pitch); if (o !== toward) { toward = o; out.buzz() }
             }
-            override fun end(cancelled: Boolean) { moving = null; hand.carrying = false }
+            override fun end(cancelled: Boolean) {
+                out.note("DROP${w.id}"); moving = null; hand.carrying = false; val o = over(w, yaw, pitch)
+                if (o !== w) ring.swap(w, o) else if (w === ring.middle) { ringYaw = w.goalYaw; ringPitch = w.goalPitch }
+                arrange()
+            }
         }
     }
 
@@ -240,11 +259,12 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
     override fun click(el: Any?) {
         val w = held ?: return; out.buzz()
         when (el) {
-            is Menu.Card -> choose(el); WebWindow.Part.DOCK -> showMenu()
+            is Menu.Card -> choose(el)
+            WebWindow.Part.BRING -> { ring.middle?.let { ring.swap(it, w) }; arrange() }
             WebWindow.Part.BACK -> out.back(w); WebWindow.Part.RELOAD -> out.reload(w); WebWindow.Part.CLOSE -> close(w)
             else -> w.grow.to = (w.grow.to * if (el == WebWindow.Part.BIGGER) WebWindow.STEP else 1 / WebWindow.STEP).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST)
         }
-        if (el == WebWindow.Part.BIGGER) makeRoom(w)
+        if (el == WebWindow.Part.BIGGER || el == WebWindow.Part.SMALLER) arrange()
     }
     override fun has(win: Any) = win in windows
     override fun miss() = Unit
@@ -258,15 +278,16 @@ class Desk(private val out: Out, private val halfW: Double, private val far: Dou
         moving = w; hand.carrying = true; out.buzz()
         return object : Input.Resizing {
             override fun move(d: Double) { w.grow.to = (size * d / far).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST) }
-            override fun end() { moving = null; hand.carrying = false; if (w.grow.to > size) makeRoom(w) }
+            override fun end() { moving = null; hand.carrying = false; arrange() }
         }
     }
     override fun box(el: Any?): Any? = null
     override fun front(win: Any) = use(win as WebWindow)
 
     private companion object {
-        const val SETTLE = 1200L; const val MOST = 6; const val FOLLOW = 0.3
-        const val GAP = 0.02; const val SNAP = 0.07      // between two windows, and from how near they snap (radians)
+        const val SETTLE = 1200L; const val MOST = 9; const val TWICE = 400L
+        const val TOP = 1.0; const val BACK = 1.15        // the upper row: so high may its middle be (radians), so many times as far away
+        const val GAP = 0.02                              // between two windows (radians)
         const val PULL = 1.2                              // so much nearer or further may the hand be before the window comes or goes
     }
 }

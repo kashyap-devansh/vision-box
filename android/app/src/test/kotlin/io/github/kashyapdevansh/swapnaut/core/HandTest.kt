@@ -17,15 +17,16 @@ object Fake {
     private val point = base + curled + mapOf(4 to (-.95 to -.9), 6 to (-.35 to -1.35), 7 to (-.38 to -1.6), 8 to (-.4 to -1.85))
     private val pinch = base + curled + mapOf(4 to (-.45 to -1.45), 6 to (-.35 to -1.3), 7 to (-.42 to -1.42), 8 to (-.46 to -1.47))
     private val fist = base + curled + mapOf(4 to (.05 to -.6), 6 to (-.35 to -1.2), 7 to (-.42 to -1.0), 8 to (-.45 to -.8), 12 to (.05 to -.85), 16 to (.27 to -.82), 20 to (.46 to -.76))
+    private val open = base + mapOf(4 to (-.95 to -.9), 6 to (-.35 to -1.4), 7 to (-.38 to -1.65), 8 to (-.4 to -1.88), 10 to (0.0 to -1.5), 11 to (0.0 to -1.8), 12 to (0.0 to -2.05), 14 to (.3 to -1.38), 15 to (.33 to -1.66), 16 to (.35 to -1.9), 18 to (.55 to -1.15), 19 to (.6 to -1.35), 20 to (.64 to -1.55))
     private const val PALM = 0.085
 
-    fun shape(pose: String) = (if (pose == "pinch") pinch else if (pose == "fist") fist else point).let { m -> DoubleArray(63).also { a -> for (i in 0..20) { a[i * 3] = m.getValue(i).first * PALM; a[i * 3 + 1] = m.getValue(i).second * PALM + 0.08; a[i * 3 + 2] = 0.01 * (i % 4) } } }
+    fun shape(pose: String) = (if (pose == "pinch") pinch else if (pose == "fist") fist else if (pose == "open" || pose == "back") open else point).let { m -> DoubleArray(63).also { a -> for (i in 0..20) { a[i * 3] = m.getValue(i).first * PALM; a[i * 3 + 1] = m.getValue(i).second * PALM + 0.08; a[i * 3 + 2] = 0.01 * (i % 4) } } }
 
     /** x, y: where the wrist's middle is (m); z: how far away. */
     fun look(t: Long, pose: String, x: Double = 0.0, y: Double = 0.0, z: Double = 0.45, cut: Boolean = false, tall: Double = 0.3): HandLook {
         val w = shape(pose); val p = DoubleArray(42)
         for (i in 0..20) { val d = w[i * 3 + 2] + z; p[i * 2] = (w[i * 3] + x) / d; p[i * 2 + 1] = (w[i * 3 + 1] + y) / d }
-        return HandLook(t * 1_000_000, p, w, 90, cut, tall)
+        return HandLook(t * 1_000_000, p, w, 90, cut, tall, left = pose == "open")
     }
 }
 

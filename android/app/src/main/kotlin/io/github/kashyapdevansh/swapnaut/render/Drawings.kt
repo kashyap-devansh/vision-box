@@ -52,7 +52,7 @@ class BarDrawing(private val context: Context) {
 /** What's written on the menu's cards and on the small bar below you. */
 class MenuDrawing(private val context: Context) {
     private val menu = Bitmap.createBitmap((2 * (Menu.LEFT + 20)).toInt(), (Menu.LOW - Menu.HIGH).toInt(), Bitmap.Config.ARGB_8888)
-    private val dock = Bitmap.createBitmap((2 * Menu.DOCK_W).toInt(), (2 * Menu.DOCK_H).toInt(), Bitmap.Config.ARGB_8888)
+
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; color = Color.WHITE; setShadowLayer(6f, 0f, 2f, Color.argb(150, 0, 0, 0)) }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -89,13 +89,6 @@ class MenuDrawing(private val context: Context) {
     private fun status(c: Canvas, x: Float, y: Float, time: String, battery: String) {
         icon(c, R.drawable.icon_clock, x - 172, y, 17f); write(c, time, x - 144, y + 11, 31f, 150f)
         icon(c, R.drawable.icon_battery, x + 52, y, 20f); write(c, battery, x + 84, y + 11, 31f, 120f)
-    }
-    fun dock(time: String, battery: String): Bitmap {
-        dock.eraseColor(Color.TRANSPARENT)
-        val c = Canvas(dock); c.translate(Menu.DOCK_W.toFloat(), Menu.DOCK_H.toFloat())
-        icon(c, R.drawable.icon_layout_grid, -270f, 0f, 24f); write(c, context.getString(R.string.apps), -232f, 13f, 37f, 140f)
-        status(c, 126f, 0f, time, battery)
-        return dock
     }
 
     private companion object {

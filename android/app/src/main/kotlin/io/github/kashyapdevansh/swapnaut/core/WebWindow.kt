@@ -27,7 +27,9 @@ class Spring(var x: Double = 0.0, private val response: Double = 0.3, private va
 /* A window with a website in it: a slice of a cylinder around you, so every part of it is as far away. Measured in the page's
    pixels from the page's top left; the bar floats above the page, the handle below. */
 class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = null, private val steep: Double = STEEP) {
-    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, CARD, DOCK }
+    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, CARD,
+        /** A window that isn't before you: a pinch on it brings it there. */
+        BRING }
     /** Metres from you. */
     var far = far; private set
     val Part.button get() = this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER || this == Part.CLOSE
@@ -40,7 +42,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     var size = 1.0; private set(v) { field = v; scale = usual * v }
     val turn = Quat.identity(); val middle = DoubleArray(3)
     var u = 0.0; private set; var v = 0.0; private set
-    private val q = Quat.identity(); private val d = DoubleArray(3); private val o = DoubleArray(3); private val back = Quat.identity()
+    private val q = Quat.identity(); private val d = DoubleArray(3); private val o = DoubleArray(3); private val undo = Quat.identity()
 
     // Movements for the eye: it appears, its light wakes, a button lights up, the handle grows, the one you use is brighter
     val shown = Spring(0.0, 0.5, 0.8).apply { to = 1.0 }
@@ -60,12 +62,17 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
 
     /** Where it's going, or is. */
     val goalYaw get() = if (gliding) (if (hurry) hurryYaw else toYaw).to else yaw
+    /** How far it is by your own choice; in the upper row it stands a little further back (so many times as far). */
+    var goalFar = far; private set
+    var back = 1.0; set(v) { if (field != v) { field = v; toFar.to = goalFar * v } }
     val goalPitch get() = if (gliding) (if (hurry) hurryPitch else toPitch).to else pitch
     /** From the middle to its left and right ends, with what's beside it, as an angle. */
-    // (high up or low down the circle around you is smaller, so the same width is a bigger part of it)
-    private val round get() = cos((abs(goalPitch) * 1.15).coerceAtMost(1.2))
-    val left get() = (W / 2 + 30) * usual * grow.to / toFar.to / round
-    val right get() = (SIDE_X + 46) * usual * grow.to / toFar.to / round
+    // (tilted up or down, its corners reach further round than its middle)
+    private fun round(px: Double): Double { val a = px * pixel; val p = abs(goalPitch); return atan2(sin(a), cos(a) * cos(p) - H / 2 * pixel * sin(p)) }
+    val left get() = round(W / 2 + 30.0)
+    val right get() = round(SIDE_X + 46.0)
+    /** A pixel, as an angle. */
+    val pixel get() = usual * grow.to / toFar.to
     val tall get() = (H + 200) * usual * grow.to / toFar.to
 
     /** Goes there by itself. quick: it's in your hand. */
@@ -75,7 +82,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         gliding = true; hurry = quick
         y.to = HandPointer.around(yaw * HandPointer.POINTS, this.yaw * HandPointer.POINTS) / HandPointer.POINTS; p.to = pitch.coerceIn(-steep, steep)
     }
-    fun distance(m: Double) { toFar.to = m.coerceIn(NEAREST, FARTHEST) }
+    fun distance(m: Double) { goalFar = m.coerceIn(NEAREST, FARTHEST); toFar.to = goalFar * back }
 
     fun step(dt: Long) {
         if (grow.x != grow.to) size = grow.step(dt)
@@ -85,7 +92,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     }
 
     /** At once, as saved. */
-    fun set(size: Double, far: Double) { grow.set(size.coerceIn(SMALLEST, BIGGEST)); this.size = grow.x; toFar.set(far.coerceIn(NEAREST, FARTHEST)); this.far = toFar.x; put(yaw, pitch) }
+    fun set(size: Double, far: Double) { grow.set(size.coerceIn(SMALLEST, BIGGEST)); this.size = grow.x; goalFar = far.coerceIn(NEAREST, FARTHEST); toFar.set(goalFar * back); this.far = toFar.x; put(yaw, pitch) }
 
     fun put(yaw: Double, pitch: Double, glides: Boolean = false) {
         if (!glides) gliding = false
@@ -97,8 +104,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     /** Where the line from the eye (a place) in the direction dir meets the window's sheet: u, v, also outside the window.
      *  False: it doesn't meet it at all. */
     fun meet(eye: DoubleArray, dir: DoubleArray): Boolean {
-        back[0] = -turn[0]; back[1] = -turn[1]; back[2] = -turn[2]; back[3] = turn[3]
-        Quat.rotate(back, dir[0], dir[1], dir[2], d); Quat.rotate(back, eye[0], eye[1], eye[2], o)
+        undo[0] = -turn[0]; undo[1] = -turn[1]; undo[2] = -turn[2]; undo[3] = turn[3]
+        Quat.rotate(undo, dir[0], dir[1], dir[2], d); Quat.rotate(undo, eye[0], eye[1], eye[2], o)
         val a = d[0] * d[0] + d[2] * d[2]; val b = o[0] * d[0] + o[2] * d[2]; val c = o[0] * o[0] + o[2] * o[2] - far * far
         if (a < 1e-4 || c >= 0) return false      // straight up or down, or not inside the cylinder
         val t = (sqrt(b * b - a * c) - b) / a
@@ -132,6 +139,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         const val BAR_W = 816; const val BAR_H = 84; const val BAR_Y = H + 84; const val BACK_X = -358; const val BUTTON = 80
         const val GRAB_Y = H + 152; const val SIDE_X = W / 2 + 92
         const val SMALLEST = 0.6; const val BIGGEST = 1.5; const val STEP = 1.12
+        /** From its middle down to below its handle. */
+        const val BELOW = GRAB_Y + 30 - H / 2
         const val NEAREST = 1.0; const val FARTHEST = 4.0
     }
 }

@@ -36,22 +36,23 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
+        view.motion = sensor::report
         setContentView(view)
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
         else {
-            // As you left it, the one you used first; or, the first time, the menu
+            // As you left it, the one you used first. The menu only comes when it's asked for: the first times we say how
             val there = store.windows()
             there.forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) }
-            if (there.isEmpty()) view.showMenu()
+            if (there.isEmpty() && store.hint()) Toast.makeText(this, R.string.show_palm, Toast.LENGTH_LONG).show()
         }
     }
 
     /** A website in a window of its own. */
     private fun open(home: String, url: String, app: String?, place: Desk.Place? = null) {
         val id = ++numbers
-        pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url) { title, site, loading -> view.setPage(id, title, site, loading); if (!loading && awake.isNotEmpty() && id !in awake) pages[id]?.pause() }
+        pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url) { title, site, loading -> view.setPage(id, title, site, loading) }
         apps[id] = app; view.open(id, app, place)
     }
     override fun open(app: App) = open(app.url, if (app.id == App.YOUTUBE) store.video ?: app.url else app.url, app.id)
@@ -61,7 +62,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     override val still get() = store.still
     // (called from the drawing thread)
     override fun seen(id: Int, still: Bitmap) { store.still = still; view.post { store.keep(pages[id]?.url ?: return@post, pages[id]?.name ?: "") } }
-    override fun awake(ids: Set<Int>) { awake = ids; if (front) pages.forEach { (id, p) -> if (id in ids) p.resume() else p.pause() } }
+    override fun awake(ids: Set<Int>) { awake = ids; if (front) pages.forEach { (id, p) -> if (id in ids) p.resume() else p.sleep() } }
     private var front = false
     override fun get(id: Int) = pages[id]
     override fun closed(id: Int) { apps.remove(id); pages.remove(id)?.close() }
@@ -88,7 +89,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         sensor.stop()
     }
 
-    override fun onResume() { super.onResume(); front = true; pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() } }
+    override fun onResume() { super.onResume(); front = true; pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
     override fun onPause() { super.onPause(); front = false; pages.values.forEach { it.pause() }; if (!intent.hasExtra(OPEN)) view.places { all -> store.windows(all.asReversed().mapNotNull { p -> pages[p.id]?.let { Triple(it.url, apps[p.id], p) } }) } }
     override fun onDestroy() { super.onDestroy(); pages.values.forEach { it.close() }; view.end() }
 

@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** From a hand in front of the camera to a touch on the website. */
 class DeskTest {
-    private class Room {
+    private class Room(halfW: Double = 0.65, far: Double = 1.4) {
         val log = ArrayList<String>(); var lastU = 0.0; var lastV = 0.0; var buzzes = 0
         val desk = Desk(object : Desk.Out {
             override fun page(w: WebWindow, a: PageTouch.Action, u: Double, v: Double, t: Long) { if (a != PageTouch.Action.MOVE || log.lastOrNull() != "MOVE") log.add(a.name); lastU = u; lastV = v }
@@ -19,7 +19,7 @@ class DeskTest {
             override fun full() { log.add("full") }
             override fun buzz() { buzzes++ }
             override fun turned(e: HandPointer.Event, late: Long) = Unit
-        }, 0.65, 1.4).also { it.open(1) }
+        }, halfW, far).also { it.open(1) }
         val head = Quat.identity(); val eye = DoubleArray(3); var t = 1000L
         /** n looks of 33 ms, two frames each. x, y: the wrist's place in metres, 45 cm away. */
         fun go(n: Int, pose: String?, x: Double = 0.0, y: Double = 0.0) = repeat(n) {
@@ -32,6 +32,20 @@ class DeskTest {
     // The fingertip of the made-up hand: this puts it on the page's middle, or on a part of the bar
     private val onPage = 0.03 to 0.09
     private val onBar = 0.055 to 0.198
+
+    @Test fun anOpenPalmBringsTheApps() {
+        val r = Room(); r.go(12, "point", onPage.first, onPage.second); r.go(8, "open"); assertFalse("too short", r.desk.menu.open)
+        r.go(15, "open"); assertTrue(r.desk.menu.open); r.go(60, "open"); assertTrue("told once", r.desk.menu.open)
+        r.go(12, "point"); r.go(28, "open"); assertFalse("again: away with it", r.desk.menu.open); assertTrue(r.log.isEmpty())
+        r.go(12, "point"); r.go(60, "back"); assertFalse("the back of the hand", r.desk.menu.open)
+        r.go(60, "point", onPage.first, onPage.second); r.go(8, "pinch", onPage.first, onPage.second); r.go(40, "pinch", onPage.first, onPage.second - .05); assertFalse(r.desk.menu.open)
+    }
+
+    @Test fun anEmptyRoomStaysEmptyUntilYouAsk() {
+        val r = Room(); r.desk.close(r.desk.front!!); repeat(200) { r.frame() }; assertTrue(r.desk.windows.isEmpty()); assertFalse(r.desk.menu.open)
+        Quat.axis(0.0, 1.0, 0.0, 1.2, r.head); repeat(30) { r.frame() }; r.go(30, "open"); assertTrue(r.desk.menu.open); assertEquals(1.2, r.desk.menu.sheet.yaw, 0.01)
+        r.go(12, "point"); r.go(30, "open"); assertFalse("and away again", r.desk.menu.open)
+    }
 
     @Test fun aPinchIsATapOnThePage() {
         val r = Room(); r.go(12, "point", onPage.first, onPage.second); assertEquals(WebWindow.Part.PAGE, r.desk.over)
@@ -167,57 +181,88 @@ class DeskTest {
 
     @Test fun theOneYouUseComesForwardAndClosing() {
         val r = Room(); r.desk.open(2); repeat(120) { r.frame() }; val one = r.desk.windows[0]; val yaw = one.yaw
-        Quat.axis(0.0, 1.0, 0.0, yaw, r.head); r.tap(one, 0.0, 0.0); assertEquals(listOf("DOWN", "UP"), r.log); assertEquals(1, r.desk.front!!.id); assertEquals("it stays where it is", yaw, one.yaw, 1e-9)
+        Quat.axis(0.0, 1.0, 0.0, yaw, r.head); r.tap(one, 0.0, 0.0); assertTrue("first it comes", r.log.isEmpty()); assertEquals(1, r.desk.front!!.id); assertEquals(0.0, one.yaw, 1e-3)
+        Quat.identity().copyInto(r.head); r.tap(one, 0.0, 0.0); assertEquals("then its page works", listOf("DOWN", "UP"), r.log); assertTrue(yaw != 0.0)
         r.log.clear(); r.tap(one, WebWindow.Part.CLOSE); assertEquals(listOf("closed 1"), r.log); assertEquals(listOf(2), r.desk.windows.map { it.id })
         Quat.identity().copyInto(r.head); r.tap(r.desk.front!!, WebWindow.Part.CLOSE); assertTrue(r.desk.windows.isEmpty()); assertEquals(null, r.desk.at)
-        repeat(3) { r.frame() }; assertTrue("never an empty room", r.desk.menu.open); r.log.clear()
-        r.desk.finger(HandPointer.Event.DOWN, 5.0, 0.0); r.frame(); r.desk.finger(HandPointer.Event.UP, 5.0, 0.0); r.frame(); assertTrue("nothing else to go to: it stays", r.desk.menu.open); assertTrue(r.log.isEmpty())
+        repeat(3) { r.frame() }; assertFalse("only when asked for", r.desk.menu.open); r.desk.showMenu(); repeat(60) { r.frame() }; r.log.clear()
+        r.desk.finger(HandPointer.Event.DOWN, 5.0, 0.0); r.frame(); r.desk.finger(HandPointer.Event.UP, 5.0, 0.0); r.frame(); assertFalse("beside it: away", r.desk.menu.open); assertTrue(r.log.isEmpty())
         r.desk.open(3); repeat(60) { r.frame() }; assertEquals(3, r.desk.front!!.id)
     }
 
-    @Test fun draggedNearAnotherItSnaps() {
-        val r = Room(); r.desk.open(2); repeat(120) { r.frame() }; val a = r.desk.windows[0]; val b = r.desk.windows[1]
-        b.put(a.yaw + (if (a.yaw < 0) 1 else -1) * (0.1 + if (a.yaw < 0) a.left + b.right else a.right + b.left), a.pitch + 0.03)
-        Quat.axis(0.0, 1.0, 0.0, b.yaw, r.head); r.tap(b, 0.0, WebWindow.GRAB_Y - WebWindow.H / 2.0, up = false)
-        // the finger 0.06 towards the other
-        val s = if (a.yaw < b.yaw) 1 else -1; val y0 = b.pitch
-        val d = DoubleArray(3); Quat.rotate(b.turn, 0.0, -(WebWindow.GRAB_Y - WebWindow.H / 2.0) * b.scale, -b.far, d); val back = doubleArrayOf(-r.head[0], -r.head[1], -r.head[2], r.head[3]); Quat.rotate(back, d[0], d[1], d[2], d)
-        val x = d[0] / -d[2]; val y = d[1] / d[2]
-        for (i in 1..10) { r.desk.finger(null, x + s * 0.006 * i, y); r.frame() }; repeat(60) { r.frame() }
-        assertEquals("same height", a.pitch, b.pitch, 1e-4); assertEquals("side by side", 0.02, abs(b.yaw - a.yaw) - (if (a.yaw < b.yaw) a.left + b.right else a.right + b.left), 1e-3)
-        for (i in 1..20) { r.desk.finger(null, x + s * 0.06 - s * 0.02 * i, y); r.frame() }; r.desk.finger(HandPointer.Event.UP, x - s * 0.34, y); repeat(60) { r.frame() }
-        assertTrue("and comes loose again: ${b.pitch} $y0", abs(b.pitch - y0) < 0.02)
+    /** Drags the front window by its handle, a finger on the screen, by so much to the left. */
+    private fun Room.drag(w: WebWindow, by: Double) {
+        Quat.axis(0.0, 1.0, 0.0, w.yaw, head); tap(w, 0.0, WebWindow.GRAB_Y - WebWindow.H / 2.0, up = false)
+        val y = (WebWindow.GRAB_Y - WebWindow.H / 2.0) * w.scale / w.far
+        for (i in 0..20) { desk.finger(null, -kotlin.math.tan(by * i / 20), y / kotlin.math.cos(by * i / 20)); frame() }
+        repeat(30) { frame() }; desk.finger(HandPointer.Event.UP, -kotlin.math.tan(by), y / kotlin.math.cos(by)); repeat(120) { frame() }
+    }
+
+    /** Nothing of a window, its bar and handle included, lies over another's page. */
+    private fun clear(ws: List<WebWindow>) {
+        val d = DoubleArray(3); val eye = DoubleArray(3)
+        for (w in ws) for (i in -10..10) for (k in 0..12) {
+            val low = k > 8; val x = i / 10.0 * (if (low) WebWindow.BAR_W / 2 else WebWindow.W / 2 + 20)
+            val y = if (low) WebWindow.H / 2 + (k - 8) / 4.0 * (WebWindow.BELOW - WebWindow.H / 2) else (k / 4.0 - 1) * (WebWindow.H / 2)
+            val a = x * w.scale / w.far
+            Quat.rotate(w.turn, kotlin.math.sin(a) * w.far, -y * w.scale, -kotlin.math.cos(a) * w.far, d)
+            for (o in ws) if (o !== w) assertFalse("${w.id} lies on ${o.id} at $x $y; ${ws.map { "%d: %.2f %.2f (%.2f %.2f)".format(it.id, it.yaw, it.pitch, it.left, it.right) }}", o.meet(eye, d) && o.covers(o.u, o.v))
+        }
+    }
+
+    /** In the headset, and in the hand (see RoomView). */
+    @Test fun theyStandAroundYouThenInASecondRow() = listOf(1.0, 0.64).forEach { size ->
+        val r = Room(size, 2.0); for (i in 2..5) { r.desk.open(i); repeat(120) { r.frame() } }
+        val w = r.desk.windows
+        fun low() = w.filter { it.pitch < 0.2 }
+        fun high() = w.filter { it.pitch > 0.3 }
+        apart(w); clear(w); assertEquals(5, low().size); assertEquals("two on each side", listOf(2, 2), listOf(w.count { it.yaw > 0.1 }, w.count { it.yaw < -0.1 }))
+        for (i in 6..9) {
+            r.desk.open(i); repeat(120) { r.frame() }; clear(w); assertEquals("above the others", i - 5, high().size); assertEquals(5, low().size)
+            val h = high(); assertEquals("around you", 0.0, h.minOf { it.yaw - it.right } + h.maxOf { it.yaw + it.left }, 1e-3)
+        }
+        assertTrue("all as big as before", w.all { it.size == 1.0 && it.goalFar == 2.0 }); assertEquals("before you: the newest", listOf(9), low().filter { abs(it.yaw) < 0.3 }.map { it.id })
+        assertTrue("not behind your back: ${w.map { it.yaw }}", w.all { abs(it.yaw) < 2.25 })
+        // a pinch on one above: it changes places with the one before you
+        val b = high()[0]; val yaw = b.yaw; val pitch = b.pitch; val q = DoubleArray(4); Quat.axis(0.0, 1.0, 0.0, yaw, r.head); Quat.axis(1.0, 0.0, 0.0, pitch, q); Quat.mul(r.head, q, r.head); r.log.clear(); r.tap(b, 0.0, 0.0)
+        assertEquals(0.0, b.yaw, 1e-3); assertEquals(2.0, b.far, 1e-3); assertTrue(b in low()); assertEquals(b, r.desk.front); val nine = w.first { it.id == 9 }; assertEquals(yaw, nine.yaw, 1e-3); assertEquals(pitch, nine.pitch, 1e-3); assertTrue("not for the page", r.log.isEmpty())
+        // looking up steeply: the second row is below
+        Quat.axis(1.0, 0.0, 0.0, 0.5, r.head); r.desk.toFront(); repeat(150) { r.frame() }; if (size == 1.0) assertEquals(4, w.count { it.pitch < b.pitch - 0.4 }); assertEquals(0.0, b.yaw, 1e-3); val o = w.filter { abs(it.yaw) < 1.5 }; clear(o)
+        Quat.identity().copyInto(r.head); r.desk.toFront(); repeat(150) { r.frame() }
+        // closing: the ones above come down
+        while (w.size > 1) { r.desk.close(w[w.size / 2]); repeat(120) { r.frame() }; clear(w); assertEquals("${w.size}", minOf(5, w.size), low().size); assertEquals(1, low().count { abs(it.yaw) < 0.3 })
+            assertTrue("no gaps", abs(low().count { it.yaw > 0.1 } - low().count { it.yaw < -0.1 }) <= 1) }
+    }
+
+    @Test fun draggedOverAnotherTheyChangePlaces() {
+        val r = Room(); r.desk.open(2); repeat(120) { r.frame() }; r.desk.open(3); repeat(120) { r.frame() }; val c = r.desk.front!!; val o = r.desk.windows.first { it.yaw > 0.3 }; val side = o.yaw
+        r.drag(c, 0.15); assertEquals("a little: all go with it", 0.15, c.yaw, 0.02); assertEquals(side + 0.15, o.yaw, 0.02)
+        r.drag(c, side * 0.8); assertEquals("they change places", side + 0.15, c.yaw, 0.02); assertEquals(0.15, o.yaw, 0.02); apart(r.desk.windows)
     }
 
     @Test fun menuCardsAreApart() {
-        val m = Menu(1.0); m.show((1..6).map { WebWindow(1.0, 2.0, it) }); val all = m.apps + m.windows
-        assertEquals(6, m.windows.size)
+        val m = Menu(1.0); m.show((1..9).map { WebWindow(1.0, 2.0, it) }); val all = m.apps + m.windows
+        assertEquals(9, m.windows.size)
         for (a in all) { assertTrue("${a.app?.id} inside", abs(a.x) + a.halfW <= Menu.LEFT + 1e-6 && a.y - a.halfH > Menu.HIGH && a.y + a.halfH < Menu.PILL_Y - Menu.PILL_H)
             assertEquals(a, m.find(a.x, a.y)); for (b in all) if (a !== b) assertTrue("${a.app?.id} ${b.app?.id}", maxOf(abs(a.x - b.x) - a.halfW - b.halfW, abs(a.y - b.y) - a.halfH - b.halfH) >= 20) }
     }
 
-    @Test fun theSmallBarStaysBelowTheWindow() {
-        for (pitch in listOf(0.4, 0.0, -0.6, -1.0, -1.3)) {
-            val r = Room(); Quat.axis(1.0, 0.0, 0.0, pitch, r.head); repeat(120) { r.frame() }; val w = r.desk.front!!; val m = r.desk.menu.dock
-            val low = w.pitch - (WebWindow.GRAB_Y + 20 - WebWindow.H / 2.0) * w.scale / w.far; assertTrue("$pitch: $low ${m.pitch}", m.pitch + Menu.DOCK_H * m.scale / m.far < low)
-        }
-    }
-
     @Test fun theMenuOpensThings() {
-        val r = Room(); val m = r.desk.menu; r.tap(m.dock, 0.0, 0.0); assertTrue(m.open); r.log.clear()
+        val r = Room(); val m = r.desk.menu; r.desk.showMenu(); repeat(60) { r.frame() }; assertTrue(m.open); r.log.clear()
         r.tap(m.sheet, m.apps[4].x, m.apps[4].y); assertEquals(listOf("open wikipedia"), r.log); assertTrue(!m.open)
         r.desk.open(2, app = "wikipedia"); repeat(90) { r.frame() }; r.desk.open(3); repeat(90) { r.frame() }; r.log.clear()
         r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, m.apps[4].x, m.apps[4].y)
         assertTrue("it's there already", r.log.isEmpty()); assertEquals(2, r.desk.front!!.id); assertEquals("before you", 0.0, r.desk.front!!.yaw, 1e-3); apart(r.desk.windows)
         r.desk.showMenu(); repeat(60) { r.frame() }; val c = m.windows.first { it.window!!.id == 1 }; r.tap(m.sheet, c.x, c.y); assertEquals(1, r.desk.front!!.id)
         r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, Menu.LEFT + 200, 0.0); assertTrue("beside it: away", !m.open); assertEquals(listOf<String>(), r.log)
-        for (i in 4..6) r.desk.open(i); repeat(90) { r.frame() }; r.log.clear(); r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, m.apps[1].x, m.apps[1].y); assertEquals(listOf("full"), r.log)
+        for (i in 4..9) r.desk.open(i); repeat(90) { r.frame() }; r.log.clear(); r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, m.apps[1].x, m.apps[1].y); assertEquals(listOf("full"), r.log)
     }
 
     @Test fun placesComeBack() {
-        val r = Room(); r.desk.open(2); repeat(120) { r.frame() }; r.desk.windows[0].set(0.8, 3.0); val p = r.desk.places()
-        val n = Room(); n.desk.close(n.desk.front!!); repeat(60) { n.frame() }; n.desk.open(9); n.desk.open(8, p[0]); repeat(120) { n.frame() }
-        val w = n.desk.windows.first { it.id == 8 }; assertEquals(r.desk.windows[0].yaw - r.desk.windows[1].yaw, w.yaw - n.desk.front!!.yaw, 1e-6); assertEquals(3.0, w.far, 1e-9); assertEquals(0.8, w.size, 1e-9)
+        val r = Room(); for (i in 2..7) { r.desk.open(i); repeat(60) { r.frame() } }; r.desk.windows[0].set(0.8, 3.0); r.desk.toFront(); repeat(120) { r.frame() }
+        val n = Room(); n.desk.close(n.desk.front!!); repeat(60) { n.frame() }; r.desk.places().asReversed().forEach { n.desk.open(it.id, it) }; repeat(120) { n.frame() }
+        for (w in r.desk.windows) { val o = n.desk.windows.first { it.id == w.id }; assertEquals("${w.id}", w.yaw, o.yaw, 1e-3); assertEquals(w.pitch, o.pitch, 1e-3); assertEquals(w.far, o.far, 1e-9); assertEquals(w.size, o.size, 1e-9) }
+        assertEquals("the same one before you", 7, n.desk.windows.minBy { abs(it.yaw) + abs(it.pitch) }.id)
     }
 
     @Test fun plusAndMinus() {

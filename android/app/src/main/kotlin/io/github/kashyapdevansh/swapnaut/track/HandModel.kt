@@ -111,12 +111,13 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
             return
         }
         var first: HandLook? = null
-        for (n in r.landmarks().indices.reversed()) hand(r.landmarks()[n], r.worldLandmarks().getOrNull(n), taken, turned, over, first)?.let { first = it }
+        for (n in r.landmarks().indices.reversed()) hand(r.landmarks()[n], r.worldLandmarks().getOrNull(n), taken, turned, over, first, r.handedness().getOrNull(n)?.firstOrNull()?.categoryName() == "Left")?.let { first = it }
         latest.set(first ?: HandLook(taken, null, null, turned))
         results++; spent += (System.nanoTime() - t0) / 1e6
     }
 
-    private fun hand(found: List<NormalizedLandmark>, shape: List<Landmark>?, taken: Long, turned: Int, over: Boolean, second: HandLook?): HandLook? {
+    /** left: as the model says. (Its papers speak of pictures in a mirror; tried on the phone, its "Left" is a left hand here.) */
+    private fun hand(found: List<NormalizedLandmark>, shape: List<Landmark>?, taken: Long, turned: Int, over: Boolean, second: HandLook?, left: Boolean): HandLook? {
         if (shape == null || found.size < 21 || shape.size < 21) return null
         val p = DoubleArray(42); val s = DoubleArray(63); var top = 1f; var bottom = 0f; var cut = false
         for (i in 0..20) {
@@ -126,7 +127,7 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
             top = minOf(top, l.y()); bottom = maxOf(bottom, l.y())
             if ((i == 4 || i == 8) && (x < EDGE || x > 1 - EDGE || y < EDGE || y > 1 - EDGE)) cut = true
         }
-        return HandLook(taken, p, s, turned, cut, (bottom - top).toDouble(), second)
+        return HandLook(taken, p, s, turned, cut, (bottom - top).toDouble(), second, left)
     }
 
     /** The camera's brightness and colour planes as ordinary red, green, blue; turned over if need be. */

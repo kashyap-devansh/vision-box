@@ -49,6 +49,40 @@ class HeadTrackTest {
         }
     }
 
+    /** real: how the head really turns; creep: what the sensor adds, a second. Gives the error at the end, and the most the picture moved wrongly after `from`. */
+    private fun creeping(seconds: Int, creep: (Double) -> Double, from: Double, noise: Double = 0.012, real: (Double) -> Double): Double {
+        val d = Drift(); val r = Random(4); val q = Quat.identity(); val p = Quat.identity(); var extra = 0.0; var start = Double.NaN; var worst = 0.0; val dt = 0.005
+        Quat.axis(1.0, 0.0, 0.0, -0.5, p)
+        for (i in 0..(seconds / dt).toInt()) {
+            val s = i * dt; val t = i * 5 * ms; extra += creep(s) * dt; val speed = (real(s + dt) - real(s)) / dt
+            d.gyro(t, r.nextDouble(-noise, noise), (speed + creep(s)) * cos(0.5) + r.nextDouble(-noise, noise), (speed + creep(s)) * sin(0.5) + r.nextDouble(-noise, noise))
+            Quat.mul(yaw(real(s) + extra), p, q); d.correct(t, q)
+            if (s >= from) { val e = Quat.yaw(q) - real(s); if (start.isNaN()) start = e; worst = maxOf(worst, abs(e - start)) }
+        }
+        return worst / deg
+    }
+
+    @Test fun creepIsFoundAndTakenAway() {
+        // half a degree a second, on a table: 30° a minute without this
+        val e = creeping(70, { 0.5 * deg }, 10.0, 0.003) { 0.0 }; assertTrue("$e° in a minute", e < 1.0)
+        // it starts later
+        val f = creeping(100, { s -> if (s < 30) 0.0 else 0.8 * deg }, 40.0, 0.003) { 0.0 }; assertTrue("$f°", f < 1.5)
+    }
+
+    @Test fun aHandsSlowTurnsAreNeverTakenForCreep() {
+        for (speed in listOf(0.2, 0.5, 1.0)) { val e = creeping(30, { 0.0 }, 0.0, 0.03) { s -> speed * deg * s }; assertTrue("$speed: $e°", e < 0.01) }
+    }
+
+    @Test fun realTurnsStayReal() {
+        val e = creeping(60, { 0.0 }, 0.0) { s -> 40 * deg * sin(maxOf(0.0, s % 14 - 6) * PI / 4) }; assertTrue("$e°", e < 2.5)
+        val slow = creeping(20, { 0.0 }, 0.0) { s -> 5 * deg * s }; assertTrue("slowly but really: $slow°", slow < 1.0)
+    }
+
+    @Test fun aShortRestTeachesLittle() {
+        // turning really but very slowly for two seconds, then looking around for a minute: none of it may be taken for creep
+        val e = creeping(62, { 0.0 }, 0.0, 0.03) { s -> if (s < 2) 0.2 * deg * s else 0.4 * deg + 40 * deg * sin((s - 2) * 0.8) }; assertTrue("$e°", e < 2.0)
+    }
+
     @Test fun oldAndDoubleReadingsAreLeftOut() {
         val h = HeadTrack(); val q = Quat.identity()
         assertFalse(h.at(0, q)); assertFalse(h.predict(0, q))

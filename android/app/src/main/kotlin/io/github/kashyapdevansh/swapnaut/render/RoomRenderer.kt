@@ -79,9 +79,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val glow = Program(WindowLook.SHEET, WindowLook.GLOW); private val glass = Program(WindowLook.SHEET, WindowLook.GLASS)
     private val paper = Program(WindowLook.SHEET, WindowLook.PAGE); private val ring = Program(WindowLook.SHEET, WindowLook.RING)
     private val cardLook = Program(WindowLook.SHEET, WindowLook.CARD); private val ink = Program(WindowLook.SHEET, WindowLook.INK); private val dim = Program(FLAT, DIM)
-    private val menuInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val dockInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val stillTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private var haveStill = false
+    private val menuInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val stillTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private var haveStill = false
     fun setMenu(b: android.graphics.Bitmap) = upload(menuInk, b)
-    fun setDock(b: android.graphics.Bitmap) = upload(dockInk, b)
     /** The last video, as still() gave it. */
     fun setStill(b: android.graphics.Bitmap) { upload(stillTexture, b); haveStill = true }
     private val copy = Program(FLAT, COPY)
@@ -220,11 +219,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUniform4f(paper["touched"], win.touchU.toFloat() - w2, win.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
     }
     private fun drawMenu() {
-        val m = desk.menu; val dock = m.dock
-        if (dock.shown.x > 0.01) {
-            card(dock, 0.0, 0.0, Menu.DOCK_W, Menu.DOCK_H, Menu.DOCK_H, 0xbcd0ff, dock.light.x, desk.pressed == WebWindow.Part.DOCK, 0, false)
-            write(dock, dockInk, 0.0, 0.0, Menu.DOCK_W, Menu.DOCK_H)
-        }
+        val m = desk.menu
         val s = m.sheet; if (s.shown.x <= 0.01) return
         glUseProgram(dim.id); glUniformMatrix4fv(dim["m"], 1, false, same, 0); glUniform1f(dim["show"], (s.shown.x * 0.42).coerceIn(0.0, 1.0).toFloat()); square.draw()
         // the one pointed at last: its light lies over the others

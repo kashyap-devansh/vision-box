@@ -17,7 +17,7 @@
     <string name="cant_draw">यह फ़ोन कमरा नहीं दिखा सकता</string>
     <string name="too_close">हाथ थोड़ा और दूर रखें</string>
     <string name="hands_failed">इस फ़ोन पर हाथ की पहचान नहीं चल रही। फ़ोन हाथ में लेकर स्क्रीन पर टैप करें</string>
-    <string name="apps">ऐप्स</string>
     <string name="go_on">आगे देखें: %1$s</string>
-    <string name="full">6 विंडो खुली हैं। पहले एक बंद करें</string>
+    <string name="full">9 विंडो खुली हैं। पहले एक बंद करें</string>
+    <string name="show_palm">ऐप्स खोलने के लिए अपनी खुली हथेली सामने दिखाएँ</string>
 </resources>

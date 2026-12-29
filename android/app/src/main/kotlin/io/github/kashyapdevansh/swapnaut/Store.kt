@@ -19,6 +19,9 @@ class Store(context: Context) {
     private val file = File(context.filesDir, "last.webp")
     private val writer = Executors.newSingleThreadExecutor()
 
+    /** Three times: how to open the menu. */
+    fun hint(): Boolean { val n = prefs.getInt("hints", 0); if (n >= 3) return false; prefs.edit().putInt("hints", n + 1).apply(); return true }
+
     /** The last video's address, if it was one. */
     val video: String? get() = prefs.getString("video", null)
     val title: String get() = prefs.getString("title", null) ?: ""
@@ -40,12 +43,12 @@ class Store(context: Context) {
 
     fun windows(all: List<Triple<String, String?, Desk.Place>>) {
         val a = JSONArray()
-        for ((url, app, p) in all) a.put(JSONObject().put("url", url).put("app", app ?: JSONObject.NULL).put("yaw", p.yaw).put("pitch", p.pitch).put("far", p.far).put("size", p.size))
+        for ((url, app, p) in all) a.put(JSONObject().put("url", url).put("app", app ?: JSONObject.NULL).put("far", p.far).put("size", p.size))
         prefs.edit().putString("windows", a.toString()).apply()
     }
     fun windows(): List<Triple<String, String?, Desk.Place>> = try {
         val a = JSONArray(prefs.getString("windows", null) ?: "[]")
-        List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("yaw"), o.getDouble("pitch"), o.getDouble("far"), o.getDouble("size"))) }
+        List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("far"), o.getDouble("size"))) }
             .filter { (url, app) -> url.startsWith("https://") && (app == null || App.ALL.any { it.id == app }) }
     } catch (_: JSONException) { emptyList() }
 }

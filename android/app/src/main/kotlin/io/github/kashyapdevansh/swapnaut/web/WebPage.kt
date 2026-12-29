@@ -61,7 +61,11 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     fun back() { show?.back() }
     fun reload() { show?.web?.reload() }
     fun pause() { show?.web?.onPause() }
-    fun resume() { show?.web?.onResume() }
+    fun resume() { asleep = false; show?.web?.onResume() }
+    /** Not used now: it stands still. But first it may load and draw itself once, or its window would be black. */
+    fun sleep() { asleep = true; if (drawn) pause() else show?.web?.onResume() }
+    private var asleep = false; private var drawn = false
+    private fun drawnSoon(v: WebView, wait: Long) { v.postDelayed({ if (show?.web === v && !drawn) { drawn = true; if (asleep) pause() } }, wait) }
     fun close() { show?.end(); show = null; display?.release(); display = null }
 
     private inner class Screen(context: Context, d: Display) : Presentation(context, d) {
@@ -80,6 +84,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
 
         @SuppressLint("SetJavaScriptEnabled")   // websites need it; none of them gets a way into the app
         private fun make() {
+            drawn = false
             web = WebView(context).also { v ->
                 v.settings.apply {
                     javaScriptEnabled = true; domStorageEnabled = true
@@ -92,7 +97,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
             }
         }
 
-        fun open(url: String) { web?.loadUrl(url) }
+        fun open(url: String) { web?.let { it.loadUrl(url); drawnSoon(it, AT_MOST) } }
         fun back() { if (full != null) leaveFull() else web?.run { if (canGoBack()) goBack() else if (url != null && url != home) loadUrl(home) } }
         fun end() { leaveFull(); web?.destroy(); web = null; dismiss() }
 
@@ -122,13 +127,14 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                 full = v; fullDone = done; web?.visibility = View.INVISIBLE; box.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
             }
             override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: ""; tell() }
-            override fun onProgressChanged(v: WebView, percent: Int) { val l = percent < 100; if (l != loading) { loading = l; tell() } }
+            override fun onProgressChanged(v: WebView, percent: Int) { val l = percent < 100; if (l != loading) { loading = l; tell(); if (!l) drawnSoon(v, PAINTS) } }
             override fun onHideCustomView() = leaveFull()
         }
     }
 
     companion object {
         private const val TAG = "Swapnaut"; private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        private const val PAINTS = 2500L; private const val AT_MOST = 25_000L      // after loading; and if that never ends (ms)
         private const val DENSITY = 300       // 1920 pixels are 1024 of a page's units: three videos in a row on YouTube
         fun site(url: String?) = url?.let { android.net.Uri.parse(it).host }?.removePrefix("www.") ?: ""
     }

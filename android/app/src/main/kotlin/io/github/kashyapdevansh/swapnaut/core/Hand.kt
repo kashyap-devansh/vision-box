@@ -24,6 +24,8 @@ class HandLook(
     val tall: Double = 0.0,
     /** Another hand in the same picture. */
     val second: HandLook? = null,
+    /** A left hand. */
+    val left: Boolean = false,
 )
 
 object Hand {
@@ -56,6 +58,18 @@ object Hand {
         return palm in 0.045..0.14 && finger in 0.015..0.12
     }
 
+    /** How much this is an open hand with its palm to you. out: facing (1: the palm, -1: the back), how broad it's seen, how
+     *  stretched the least stretched finger is (a bent one: under 1), and from thumb to index (m).
+     *  Pointing with a loose hand looks much like it. Recorded: palms meant so faced 0.93 and more with the thumb 7 to 12 cm
+     *  away; pointing 0.7 to 0.82 with 3 to 5 cm. */
+    fun palm(p: DoubleArray, w: DoubleArray, left: Boolean, out: DoubleArray): Boolean {
+        val ux = p[18] - p[0]; val uy = p[19] - p[1]; val sx = p[34] - p[10]; val sy = p[35] - p[11]
+        val side = (ux * sy - uy * sx) / (hypot(ux, uy) * hypot(sx, sy)).coerceAtLeast(1e-9)
+        out[0] = if (left) side else -side; out[1] = hypot(sx, sy) / hypot(ux, uy).coerceAtLeast(1e-9); out[3] = PinchGate.gap(w, 4, 8)
+        out[2] = 9.0; for (i in 8..20 step 4) out[2] = minOf(out[2], PinchGate.gap(w, i, 0) / PinchGate.gap(w, i - 2, 0).coerceAtLeast(1e-6))
+        return out[0] > 0.87 && out[1] > 0.45 && out[2] > 1.08 && out[3] > 0.065
+    }
+
     fun far(a: DoubleArray, b: DoubleArray) = sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]))
 }
 
@@ -85,6 +99,9 @@ class HandPointer {
     private val palm = DoubleArray(3); private val palm0 = DoubleArray(3); private var step = 0.0
     /** Held long enough to mean "everything back in front of me"; true once. */
     var fistHeld = false; private set
+    /** An open palm held up long enough to mean "the apps, please"; true once. */
+    var palmHeld = false; private set
+    fun palmTaken() { palmHeld = false }
     /** Too near the camera to tell a pinch. */
     var tooClose = false; private set
     /** Until when the cursor is held still after a pinch (ms). */
@@ -128,6 +145,7 @@ class HandPointer {
     private val pose = Quat.identity(); private val v = DoubleArray(3); private val p = DoubleArray(42)
     private val at = DoubleArray(3); private val before = DoubleArray(3); private var placed = false
     private var good = 0; private var seenAt = 0L; private var takenAt = 0L
+    private var palmSince = 0L; private var palmSeen = 0L; private var palmDone = false; private val palmAt = DoubleArray(3); private var upAt = 0L
     private var openSince = 0L; private var fistSince = 0L; private var fistDone = false
     private var down = false; private var lockX = 0.0; private var lockY = 0.0; private var refX = 0.0; private var refY = 0.0; private var haveRef = false
     private var offX = 0.0; private var offY = 0.0
@@ -141,6 +159,7 @@ class HandPointer {
         if (l == null) { lookOther(both, q, now); return null }
         lookOther(if (l === both) both.second else both, q, now)
         val pts = l.points; val w = l.shape; val t = l.taken / 1_000_000
+        looks++; if (pts != null) found++; if (pts != null && w != null && !Hand.believable(pts, w)) odd++
         if (pts == null || w == null || !Hand.believable(pts, w)) { good = if (visible) good else 0; return null }   // (frame() lets go in time)
         if (Hand.place(pts, w, at)) {
             // Too far for one movement: it's another hand, or a mistake. Starts from nothing.
@@ -174,7 +193,22 @@ class HandPointer {
         opening = gate.opening && t - openSince <= OPENING
         if (!opening) tip.push(p[n * 2], p[n * 2 + 1], t.toDouble(), now.toDouble())
         if (gate.fist) { if (fistSince == 0L) fistSince = now; if (!fistDone && now - fistSince >= FIST) { fistDone = true; fistHeld = true } } else { fistSince = 0; fistDone = false }
+        if (gate.on || turn != null) upAt = now
+        val isPalm = Hand.palm(pts, w, l.left, facts); tallest = l.tall; leftHand = l.left; if (isPalm) palms++
+        if (!gate.on && now - upAt > 600 && isPalm) {
+            palmSeen = now
+            // (held still: a hand on its way somewhere doesn't mean it)
+            if (palmSince == 0L || !palmDone && hypot(at[0] - palmAt[0], at[1] - palmAt[1]) > 0.08) { palmSince = now; at.copyInto(palmAt) }
+            if (!palmDone && now - palmSince >= PALM_HELD) { palmDone = true; palmHeld = true }
+        } else if (now - palmSeen > 250) { palmSince = 0; palmDone = false }
         return when (turn) { PinchGate.Turn.DOWN -> Event.DOWN; PinchGate.Turn.UP -> Event.UP; null -> null }
+    }
+
+    // For the numbers: since the last report, how many looks, with a hand, with one that can't be, and with a palm; and the last hand's facts
+    private var looks = 0; private var found = 0; private var odd = 0; private var palms = 0; private var tallest = 0.0; private var leftHand = false; private val facts = DoubleArray(4)
+    fun report(): String {
+        val s = "hand $found/$looks odd $odd palm $palms".let { if (found == odd) it else it + " (%s faces %.2f broad %.2f stretched %.2f thumb %.3f tall %.2f)".format(java.util.Locale.ROOT, if (leftHand) "left" else "right", facts[0], facts[1], facts[2], facts[3], tallest) }
+        looks = 0; found = 0; odd = 0; palms = 0; return s
     }
 
     fun fistTaken() { fistHeld = false }
@@ -220,7 +254,7 @@ class HandPointer {
 
     private fun forget(t: Long): Event? {
         val held = gate.on
-        gate.lost(t); visible = false; good = 0; placed = false; down = false; opening = false; tip.reset(); fistSince = 0; fistDone = false; tooClose = false; trails = 0
+        gate.lost(t); visible = false; good = 0; placed = false; down = false; opening = false; tip.reset(); fistSince = 0; fistDone = false; palmSince = 0; palmDone = false; tooClose = false; trails = 0
         return if (held) Event.CANCEL else null
     }
 
@@ -230,7 +264,7 @@ class HandPointer {
         const val MEANT = 14.0
         private val PALM = intArrayOf(0, 5, 9, 13, 17)
         const val SURE = 3; const val JUMP = 0.25; const val CLOSE = 0.6
-        const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val FIST = 1000L; const val OPENING = 200L
+        const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val FIST = 1000L; const val PALM_HELD = 500L; const val OPENING = 200L
         const val BACK = 120L; const val LOCK = 120L; const val CLEAR = 16.0
         private const val TRAIL = 30
         private const val ROUND = 2 * PI * POINTS
