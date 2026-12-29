@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One colour, for launchers that tint the icons -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.5"
+        android:pathData="M37,41 h34 a13,13 0 0 1 0,26 h-34 a13,13 0 0 1 0,-26 z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M41,46 a8,8 0 1 0 0.01,0 z M67,46 a8,8 0 1 0 0.01,0 z" />
+</vector>

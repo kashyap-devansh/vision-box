@@ -1,0 +1,12 @@
+# Exact versions, changed on purpose
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+junit = "4.13.2"
+
+[libraries]
+junit = { module = "junit:junit", version.ref = "junit" }
+kotlin-gradle = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }

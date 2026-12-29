@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The two lenses of the website's icon, inside the middle 66 dp that every launcher shows -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#33FFFFFF" android:strokeColor="#80FFFFFF" android:strokeWidth="0.8"
+        android:pathData="M37,41 h34 a13,13 0 0 1 0,26 h-34 a13,13 0 0 1 0,-26 z" />
+    <path android:pathData="M41,45 a9,9 0 1 0 0.01,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="38" android:centerY="51" android:gradientRadius="14">
+                <item android:offset="0" android:color="#D6ECFF" />
+                <item android:offset="0.5" android:color="#5FA8FF" />
+                <item android:offset="1" android:color="#234F96" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M67,45 a9,9 0 1 0 0.01,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="64" android:centerY="51" android:gradientRadius="14">
+                <item android:offset="0" android:color="#D6ECFF" />
+                <item android:offset="0.5" android:color="#5FA8FF" />
+                <item android:offset="1" android:color="#234F96" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

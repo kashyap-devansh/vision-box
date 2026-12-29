@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_build">ऐप इंस्टॉल होकर चल गया। अगला कदम: आपका कमरा।</string>
+    <string name="about">ऐप के बारे में</string>
+    <string name="close">बंद करें</string>
+    <string name="version">वर्शन %1$s (%2$s)</string>
+</resources>

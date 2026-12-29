@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Swapnaut</string>
+    <string name="first_build">It installs and starts. The room comes next.</string>
+    <string name="about">About</string>
+    <string name="close">Close</string>
+    <string name="version">Version %1$s (%2$s)</string>
+</resources>
