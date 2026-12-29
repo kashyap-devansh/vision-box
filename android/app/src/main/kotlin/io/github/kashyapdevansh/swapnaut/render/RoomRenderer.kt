@@ -4,12 +4,17 @@ import android.graphics.SurfaceTexture
 import android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES
 import android.opengl.GLES30.*
 import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.acos
+import kotlin.math.atan
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import io.github.kashyapdevansh.swapnaut.core.Clock
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Hand
 import io.github.kashyapdevansh.swapnaut.core.HandLook
+import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
+import io.github.kashyapdevansh.swapnaut.core.Menu
 import io.github.kashyapdevansh.swapnaut.core.Projection
 import io.github.kashyapdevansh.swapnaut.core.Quat
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
@@ -24,11 +29,47 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     /** The camera writes into this. */
     val camera: SurfaceTexture
     private val cameraTexture = newTexture(GL_TEXTURE_EXTERNAL_OES)
-    /** The website draws into this. */
-    val page: SurfaceTexture
-    private val pageRaw = newTexture(GL_TEXTURE_EXTERNAL_OES)
-    private val pageTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val pageFrame = IntArray(1)
-    private val barTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    /** A window's website: it draws into `page`; from there it goes into an ordinary texture, with smaller copies. */
+    inner class Layer {
+        private val raw = newTexture(GL_TEXTURE_EXTERNAL_OES)
+        val page = SurfaceTexture(raw).also { it.setDefaultBufferSize(WebWindow.W, WebWindow.H) }
+        val texture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); val bar = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+        private val frame = IntArray(1)
+        /** The website drew something new (set from outside). */
+        val fresh = AtomicBoolean(false)
+        var pages = 0L; private set
+        var busy = true
+        var barState = 0
+
+        init {
+            glBindTexture(GL_TEXTURE_2D, texture); glTexStorage2D(GL_TEXTURE_2D, 11, GL_RGBA8, WebWindow.W, WebWindow.H)
+            glGenFramebuffers(1, frame, 0); glBindFramebuffer(GL_FRAMEBUFFER, frame[0]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0)
+            glClearColor(.06f, .07f, .11f, 1f); glClear(GL_COLOR_BUFFER_BIT); glClearColor(0f, 0f, 0f, 1f); glGenerateMipmap(GL_TEXTURE_2D)
+        }
+
+        fun setBar(b: android.graphics.Bitmap) = upload(bar, b)
+
+        /** Smaller copies too, so its letters don't flicker. */
+        fun take() {
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_EXTERNAL_OES, raw); page.updateTexImage(); page.getTransformMatrix(uv2)
+            glBindFramebuffer(GL_FRAMEBUFFER, frame[0]); glViewport(0, 0, WebWindow.W, WebWindow.H)
+            glUseProgram(copy.id); glUniform1i(copy["t"], 0); glUniformMatrix4fv(copy["m"], 1, false, same, 0); glUniformMatrix4fv(copy["uv"], 1, false, uv2, 0); square.draw()
+            glBindTexture(GL_TEXTURE_2D, texture); glGenerateMipmap(GL_TEXTURE_2D)
+            pages++; allPages++
+        }
+
+        /** What it shows now, a quarter as wide: for the menu's big card. (Upside down, as OpenGL keeps it; it goes back in the same way.) Null: nothing yet. */
+        fun still(): android.graphics.Bitmap? {
+            if (pages == 0L) return null
+            val w = WebWindow.W / 4; val h = WebWindow.H / 4; val f = IntArray(1); val b = java.nio.ByteBuffer.allocateDirect(w * h * 4)
+            glGenFramebuffers(1, f, 0); glBindFramebuffer(GL_FRAMEBUFFER, f[0]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 2)
+            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, b); glBindFramebuffer(GL_FRAMEBUFFER, 0); glDeleteFramebuffers(1, f, 0)
+            return android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(b) }
+        }
+
+        fun close() { page.release(); glDeleteTextures(3, intArrayOf(raw, texture, bar), 0); glDeleteFramebuffers(1, frame, 0) }
+    }
+    val layers = HashMap<Int, Layer>()
     /** The room once more, tiny: what shows through the frosted glass. */
     private val backTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val backFrame = IntArray(1); private val bh: Int
     private val sheet = strip(48)
@@ -37,6 +78,12 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val room = Program(FLAT, if (pattern) PATTERN else ROOM)
     private val glow = Program(WindowLook.SHEET, WindowLook.GLOW); private val glass = Program(WindowLook.SHEET, WindowLook.GLASS)
     private val paper = Program(WindowLook.SHEET, WindowLook.PAGE); private val ring = Program(WindowLook.SHEET, WindowLook.RING)
+    private val cardLook = Program(WindowLook.SHEET, WindowLook.CARD); private val ink = Program(WindowLook.SHEET, WindowLook.INK); private val dim = Program(FLAT, DIM)
+    private val menuInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val dockInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val stillTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private var haveStill = false
+    fun setMenu(b: android.graphics.Bitmap) = upload(menuInk, b)
+    fun setDock(b: android.graphics.Bitmap) = upload(dockInk, b)
+    /** The last video, as still() gave it. */
+    fun setStill(b: android.graphics.Bitmap) { upload(stillTexture, b); haveStill = true }
     private val copy = Program(FLAT, COPY)
     private val bone = Program(FLAT, BONE_F)
     private val lens = Program(LENS_V, LENS_F)
@@ -69,37 +116,22 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             glBindFramebuffer(GL_FRAMEBUFFER, frames[i]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, eyeTextures[i], 0)
             check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) { "framebuffer" }
         }
-        page = SurfaceTexture(pageRaw).also { it.setDefaultBufferSize(WebWindow.W, WebWindow.H) }
-        glBindTexture(GL_TEXTURE_2D, pageTexture); glTexStorage2D(GL_TEXTURE_2D, 11, GL_RGBA8, WebWindow.W, WebWindow.H)
-        glGenFramebuffers(1, pageFrame, 0); glBindFramebuffer(GL_FRAMEBUFFER, pageFrame[0]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pageTexture, 0)
-        glClearColor(.06f, .07f, .11f, 1f); glClear(GL_COLOR_BUFFER_BIT); glBindTexture(GL_TEXTURE_2D, pageTexture); glGenerateMipmap(GL_TEXTURE_2D)
         bh = (BACK * ph / pw).coerceIn(16, 4 * BACK)
         glBindTexture(GL_TEXTURE_2D, backTexture); glTexStorage2D(GL_TEXTURE_2D, 4, GL_RGBA8, BACK, bh)
         glGenFramebuffers(1, backFrame, 0); glBindFramebuffer(GL_FRAMEBUFFER, backFrame[0]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, backTexture, 0)
         glDisable(GL_DEPTH_TEST); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); glClearColor(0f, 0f, 0f, 1f)
     }
 
-    fun setBar(b: android.graphics.Bitmap) = upload(barTexture, b)
-
-    /** The page changed: into an ordinary texture, with smaller copies, so its letters don't flicker. */
-    private fun takePage() {
-        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_EXTERNAL_OES, pageRaw); page.updateTexImage(); page.getTransformMatrix(uv2)
-        glBindFramebuffer(GL_FRAMEBUFFER, pageFrame[0]); glViewport(0, 0, WebWindow.W, WebWindow.H)
-        glUseProgram(copy.id); glUniform1i(copy["t"], 0); glUniformMatrix4fv(copy["m"], 1, false, same, 0); glUniformMatrix4fv(copy["uv"], 1, false, uv2, 0); square.draw()
-        glBindTexture(GL_TEXTURE_2D, pageTexture); glGenerateMipmap(GL_TEXTURE_2D)
-        pages++
-    }
     private val uv2 = FloatArray(16); private val same = FloatArray(16).also { android.opengl.Matrix.setIdentityM(it, 0) }
-    var pages = 0L; private set
+    var allPages = 0L; private set
 
     /** seen: when this frame will be seen (elapsedRealtimeNanos); look: the hand model's newest result, if there is one. */
-    fun draw(seen: Long, newPicture: Boolean, newPage: Boolean, look: HandLook?) {
+    fun draw(seen: Long, newPicture: Boolean, look: HandLook?) {
         if (newPicture) {
             glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_EXTERNAL_OES, cameraTexture); camera.updateTexImage(); camera.getTransformMatrix(uv)
             pictureTime = Clock.toReal(camera.timestamp, SystemClock.elapsedRealtimeNanos(), System.nanoTime()) + toMiddle
             pictures++
         }
-        if (newPage) takePage()
         Quat.axis(0.0, 0.0, 1.0, -rotation * PI / 180, screenTurn)
         head.predict(seen, now); Quat.mul(now, screenTurn, now)
         val shown = pattern || (pictures > 0 && angle != null)
@@ -108,6 +140,13 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         // The eyes sit in front of and above the neck, so turning moves them a little too
         Quat.rotate(now, 0.0, NECK_UP, -NECK_FORWARD, middle); middle[1] -= NECK_UP
         desk.frame(SystemClock.elapsedRealtime(), now, middle, look, from, pictureTime / 1_000_000)
+        // Windows you can't see cost nothing: their websites draw, but nobody fetches it
+        Quat.rotate(now, 0.0, 0.0, -1.0, p); val half = atan(hypot(view.tanX, view.tanY)) + 0.1
+        for (i in desk.windows.indices) {
+            val w = desk.windows[i]; val m = w.middle
+            w.seen = acos(((m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / w.far).coerceIn(-1.0, 1.0)) < half + hypot(w.right, w.tall / 2)
+            val l = layers[w.id]; if (w.seen && l != null && l.fresh.getAndSet(false)) l.take()
+        }
 
         // (the same blur for both eyes: it has no depth)
         glActiveTexture(GL_TEXTURE0)
@@ -120,10 +159,12 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             glBindFramebuffer(GL_FRAMEBUFFER, frames[e]); glClear(GL_COLOR_BUFFER_BIT)
             if (shown) drawRoom()
             Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
-            glEnable(GL_BLEND); val win = desk.window
-            drawWindow(win)
-            if (desk.hand.visible) drawHand(win.far * 0.97)
-            if (desk.finds.x > 0.01) {
+            glEnable(GL_BLEND)
+            for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.seen) layers[win.id]?.let { drawWindow(win, it) } }
+            drawMenu()
+            val win = desk.at
+            if (desk.hand.visible) drawHand((win?.far ?: 2.0) * 0.97)
+            if (win != null && desk.finds.x > 0.01) {
                 val x = (desk.u - WebWindow.W / 2).toFloat(); val y = (desk.v - WebWindow.H / 2).toFloat()
                 on(ring, win, x, y, 60f, 60f, desk.finds.x); glUniform2f(ring["at"], x, y); glUniform1f(ring["near"], desk.near.x.toFloat()); glUniform1f(ring["down"], desk.press.x.toFloat()); sheet.draw()
             }
@@ -159,27 +200,57 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUseProgram(with.id); glUniform1i(with["t"], 0)
         Quat.between(now, win.turn, face); a.fill(0.0); toEye(a, p); Projection.space(view.tanX, view.tanY, face, p[0], p[1], p[2], tmp, matrix)
         glUniformMatrix4fv(with["m"], 1, false, matrix, 0); glUniform4f(with["box"], x, y, halfW, halfH)
-        glUniform1f(with["scale"], win.scale.toFloat()); glUniform1f(with["bend"], win.far.toFloat()); glUniform1f(with["grow"], (0.86 + 0.14 * desk.shown.x).toFloat())
+        glUniform1f(with["scale"], win.scale.toFloat()); glUniform1f(with["bend"], win.far.toFloat()); glUniform1f(with["grow"], (0.86 + 0.14 * win.shown.x).toFloat())
         glUniform1f(with["show"], show.coerceIn(0.0, 1.0).toFloat())
     }
 
-    private fun drawWindow(win: WebWindow) {
-        val show = desk.shown.x; val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
-        glBindTexture(GL_TEXTURE_2D, pageTexture)
+    private fun drawWindow(win: WebWindow, l: Layer) {
+        val show = win.shown.x; val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        glBindTexture(GL_TEXTURE_2D, l.texture)
         on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); sheet.draw()
 
         on(glass, win, 40f, 40f, w2 + 100, h2 + 128, show); glUniform1i(glass["ink"], 1); glUniform1i(glass["room"], 2)
-        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, barTexture); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, backTexture); glActiveTexture(GL_TEXTURE0)
-        glUniform2f(glass["size"], pw.toFloat(), ph.toFloat()); glUniform2f(glass["area"], w2, h2); glUniform3f(glass["finger"], desk.u.toFloat() - w2, desk.v.toFloat() - h2, desk.finds.x.toFloat())
-        glUniform1f(glass["awake"], desk.awake.x.toFloat()); glUniform1f(glass["grip"], desk.grip.x.toFloat()); glUniform1f(glass["busy"], if (busy) time % 1600 / 1600f + 0.001f else 0f)
-        glUniform4f(glass["spot"], win.buttonX(desk.lit).toFloat(), win.buttonY(desk.lit).toFloat(), desk.light.x.toFloat(), if (desk.pressed == desk.lit) 1f else 0f); sheet.draw()
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, l.bar); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, backTexture); glActiveTexture(GL_TEXTURE0)
+        glUniform2f(glass["size"], pw.toFloat(), ph.toFloat()); glUniform2f(glass["area"], w2, h2); glUniform3f(glass["finger"], desk.u.toFloat() - w2, desk.v.toFloat() - h2, (if (desk.at === win) desk.finds.x else 0.0).toFloat())
+        glUniform1f(glass["awake"], win.awake.x.toFloat()); glUniform1f(glass["grip"], win.grip.x.toFloat()); glUniform1f(glass["busy"], if (l.busy) time % 1600 / 1600f + 0.001f else 0f)
+        glUniform4f(glass["spot"], win.buttonX(win.lit).toFloat(), win.buttonY(win.lit).toFloat(), win.light.x.toFloat(), if (desk.at === win && desk.pressed == win.lit) 1f else 0f); sheet.draw()
 
-        on(paper, win, 0f, 0f, w2 + 4, h2 + 4, show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["corner"], 36f); glUniform1f(paper["ready"], if (pages > 0) 1f else 0f)
-        val age = ((time - desk.touchAt) / 380f).coerceIn(0f, 1f)       // a ripple where you touched
-        glUniform4f(paper["touched"], desk.touchU.toFloat() - w2, desk.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
+        on(paper, win, 0f, 0f, w2 + 4, h2 + 4, show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["corner"], 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (0.72 + 0.28 * win.front.x).toFloat())
+        val age = ((time - win.touchAt) / 380f).coerceIn(0f, 1f)       // a ripple where you touched
+        glUniform4f(paper["touched"], win.touchU.toFloat() - w2, win.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
     }
-    /** The page is loading. */
-    @Volatile var busy = false
+    private fun drawMenu() {
+        val m = desk.menu; val dock = m.dock
+        if (dock.shown.x > 0.01) {
+            card(dock, 0.0, 0.0, Menu.DOCK_W, Menu.DOCK_H, Menu.DOCK_H, 0xbcd0ff, dock.light.x, desk.pressed == WebWindow.Part.DOCK, 0, false)
+            write(dock, dockInk, 0.0, 0.0, Menu.DOCK_W, Menu.DOCK_H)
+        }
+        val s = m.sheet; if (s.shown.x <= 0.01) return
+        glUseProgram(dim.id); glUniformMatrix4fv(dim["m"], 1, false, same, 0); glUniform1f(dim["show"], (s.shown.x * 0.42).coerceIn(0.0, 1.0).toFloat()); square.draw()
+        // the one pointed at last: its light lies over the others
+        for (k in 0..1) {
+            for (i in m.windows.indices) { val c = m.windows[i]; if ((c === m.hot) == (k == 1)) card(s, c, layers[c.window?.id], if (c.window === desk.front) 0xff9a5a else 0x8aa0ff) }
+            for (i in m.apps.indices) { val c = m.apps[i]; if ((c === m.hot) == (k == 1)) card(s, c, if (i == 0) tube() else null, c.app?.color ?: 0) }
+        }
+        card(s, 0.0, Menu.PILL_Y, Menu.PILL_W, Menu.PILL_H, Menu.PILL_H, 0, 0.0, false, 0, false)
+        write(s, menuInk, 0.0, (Menu.HIGH + Menu.LOW) / 2, Menu.LEFT + 20, (Menu.LOW - Menu.HIGH) / 2)
+    }
+    private fun tube(): Layer? { for (i in desk.windows.indices.reversed()) { val w = desk.windows[i]; if (w.app == App.YOUTUBE) return layers[w.id] }; return null }
+    private fun card(s: WebWindow, c: Menu.Card, l: Layer?, color: Int) {
+        val big = c === desk.menu.apps[0]; val texture = if (l != null && l.pages > 0) l.texture else if (big && haveStill) stillTexture else 0
+        card(s, c.x, c.y, c.halfW, c.halfH, if (c.window != null) 28.0 else 42.0, color, if (c.window != null && c.window === desk.front) maxOf(c.hot.x, 0.55) else c.hot.x, desk.menu.hot === c && desk.pressed == WebWindow.Part.CARD, texture, big)
+    }
+    private fun card(s: WebWindow, x: Double, y: Double, halfW: Double, halfH: Double, corner: Double, color: Int, hot: Double, push: Boolean, texture: Int, big: Boolean) {
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, backTexture); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, if (texture != 0) texture else backTexture)
+        on(cardLook, s, x.toFloat(), y.toFloat(), halfW.toFloat() + 60, halfH.toFloat() + 60, s.shown.x); glUniform1i(cardLook["room"], 1); glUniform2f(cardLook["size"], pw.toFloat(), ph.toFloat())
+        glUniform4f(cardLook["card"], x.toFloat(), y.toFloat(), halfW.toFloat(), halfH.toFloat()); glUniform1f(cardLook["corner"], corner.toFloat())
+        glUniform3f(cardLook["tint"], (color shr 16 and 255) / 255f, (color shr 8 and 255) / 255f, (color and 255) / 255f); glUniform1f(cardLook["hot"], hot.coerceIn(0.0, 1.0).toFloat()); glUniform1f(cardLook["push"], if (push) 1f else 0f)
+        glUniform2f(cardLook["pic"], if (texture != 0) 1f else 0f, if (big) 1f else 0f); sheet.draw()
+    }
+    private fun write(s: WebWindow, texture: Int, x: Double, y: Double, halfW: Double, halfH: Double) {
+        glBindTexture(GL_TEXTURE_2D, texture); on(ink, s, x.toFloat(), y.toFloat(), halfW.toFloat(), halfH.toFloat(), s.shown.x)
+        glUniform4f(ink["card"], x.toFloat(), y.toFloat(), halfW.toFloat(), halfH.toFloat()); sheet.draw()
+    }
 
     /** A long strip, cut across so it can bend. */
     private fun strip(n: Int) = Mesh(FloatArray((n + 1) * 4) { i -> val k = i / 4 * 2f / n - 1; when (i % 4) { 0, 2 -> k; 1 -> -1f; else -> 1f } },
@@ -207,7 +278,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         p[0] = middle[0] + x * k; p[1] = middle[1] + y * k; p[2] = middle[2] + z * k; toEye(p, out)
     }
 
-    fun close() { camera.release(); page.release() }   // (the rest goes with the OpenGL context)
+    fun close() { camera.release(); layers.values.forEach { it.page.release() } }   // (the rest goes with the OpenGL context)
 
     private companion object {
         const val EYES = 0.063; const val NECK_UP = 0.075; const val NECK_FORWARD = 0.08; const val BONE = 0.0035; const val BACK = 192
@@ -220,6 +291,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             #extension GL_OES_EGL_image_external_essl3 : require
             precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; out vec4 o;
             void main() { o = vec4(texture(t, (uv * vec4(v, 0., 1.)).xy).rgb, 1.); }"""
+        const val DIM = """#version 300 es
+            precision mediump float; in vec2 v; uniform float show; out vec4 o;
+            void main() { o = vec4(vec3(0.), show); }"""
         const val BONE_F = """#version 300 es
             precision mediump float; in vec2 v; out vec4 o;
             void main() { float k = (1. - smoothstep(.5, 1., abs(v.y * 2. - 1.))) * .55; o = vec4(vec3(.75, .92, 1.) * k, k); }"""

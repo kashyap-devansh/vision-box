@@ -175,7 +175,7 @@ class HandTest {
     @Test fun windowAndPageTouch() {
         val w = WebWindow(0.65, 1.4); w.put(0.5, 0.2); val eye = doubleArrayOf(0.0, 0.0, 0.0)
         assertTrue(w.meet(eye, w.middle)); assertEquals(WebWindow.W / 2.0, w.u, 1e-6); assertEquals(WebWindow.H / 2.0, w.v, 1e-6)
-        for (p in listOf(WebWindow.Part.BACK, WebWindow.Part.RELOAD, WebWindow.Part.BIGGER, WebWindow.Part.SMALLER)) assertEquals(p, w.part(WebWindow.W / 2.0 + w.buttonX(p), WebWindow.H / 2.0 + w.buttonY(p)))
+        for (p in listOf(WebWindow.Part.BACK, WebWindow.Part.RELOAD, WebWindow.Part.BIGGER, WebWindow.Part.SMALLER, WebWindow.Part.CLOSE)) assertEquals(p, w.part(WebWindow.W / 2.0 + w.buttonX(p), WebWindow.H / 2.0 + w.buttonY(p)))
         assertEquals(WebWindow.Part.BAR, w.part(1056.0, 1164.0)); assertEquals(WebWindow.Part.HANDLE, w.part(960.0, 1232.0))
         assertEquals(WebWindow.Part.PAGE, w.part(10.0, 300.0)); assertEquals(WebWindow.Part.NONE, w.part(-1.0, 300.0)); assertEquals(WebWindow.Part.NONE, w.part(20.0, 1164.0))
         val d = DoubleArray(3); HandPointer.direction(-0.5 * HandPointer.POINTS, -0.2 * HandPointer.POINTS, d); w.meet(eye, d); assertEquals(WebWindow.W / 2.0, w.u, 1e-6); assertEquals(WebWindow.H / 2.0, w.v, 1e-6)

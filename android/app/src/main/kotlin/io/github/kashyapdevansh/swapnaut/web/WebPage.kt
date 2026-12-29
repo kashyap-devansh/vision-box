@@ -27,7 +27,7 @@ import io.github.kashyapdevansh.swapnaut.core.PageTouch
 
 /* A real website, on a display that exists only as a picture for our window (Chromium's documented way: video keeps working).
    Pinches come in as touches. Everything here on the main thread. */
-class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val onInfo: (title: String, site: String, loading: Boolean) -> Unit) {
+class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val start: String, private val onInfo: (title: String, site: String, loading: Boolean) -> Unit) {
     private var display: VirtualDisplay? = null
     private var show: Screen? = null
     private var downAt = 0L
@@ -42,7 +42,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         val made = activity.getSystemService(DisplayManager::class.java).createVirtualDisplay("Swapnaut page", w, h, DENSITY, surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
         if (made == null) { Log.w(TAG, "No virtual display"); return }
         display = made
-        show = Screen(activity, made.display).also { it.show(); it.open(home) }
+        show = Screen(activity, made.display).also { it.show(); it.open(start) }
     }
 
     fun touch(a: PageTouch.Action, x: Double, y: Double, time: Long) {
@@ -55,6 +55,9 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         e.recycle()
     }
 
+    /** Where it is now, for the next time. */
+    val url get() = show?.web?.url?.takeIf { it.startsWith("https://") } ?: start
+    val name get() = title
     fun back() { show?.back() }
     fun reload() { show?.web?.reload() }
     fun pause() { show?.web?.onPause() }
@@ -90,7 +93,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         }
 
         fun open(url: String) { web?.loadUrl(url) }
-        fun back() { if (full != null) leaveFull() else web?.run { if (canGoBack()) goBack() } }
+        fun back() { if (full != null) leaveFull() else web?.run { if (canGoBack()) goBack() else if (url != null && url != home) loadUrl(home) } }
         fun end() { leaveFull(); web?.destroy(); web = null; dismiss() }
 
         private fun leaveFull() { val f = full ?: return; full = null; box.removeView(f); web?.visibility = View.VISIBLE; fullDone?.onCustomViewHidden(); fullDone = null }

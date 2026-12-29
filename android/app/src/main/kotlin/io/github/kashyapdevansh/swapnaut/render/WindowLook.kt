@@ -41,11 +41,11 @@ object WindowLook {
           return max(mix(vec3(dot(c, vec3(.3, .6, .1))), c, 1.5), 0.); }
         void main() {
           float d = away(q, area + 24., 60.); float page = away(q, area, 36.); float y = area.y + 84.;
-          float name = away(q - vec2(96., y), vec2(262., 42.), 42.); float left = away(q - vec2(-268., y), vec2(90., 42.), 42.);
+          float name = away(q - vec2(48., y), vec2(262., 42.), 42.); float left = min(away(q - vec2(-318., y), vec2(90., 42.), 42.), length(q - vec2(366., y)) - 42.);
           vec2 r = vec2(q.x - area.x - 92., abs(q.y) - 50.); float side = length(r) - 40.; float piece = min(min(name, left), side); float grab = away(q - vec2(0., area.y + 152.), vec2(120. + 12. * grip, 6.5 + 2. * grip), 6.5 + 2. * grip);
           float a = cover(d); float rim = cover(abs(d + 1.2) - 1.); float light = cover(abs(d + 2.2) - 2.); float b = cover(piece); float brim = cover(abs(piece + 1.3) - 1.1); float g = cover(grab) * (.8 + .2 * grip);
           float sign_ = max(cover(abs(r.y) - 2.8) * cover(abs(r.x) - 14.), q.y < 0. ? cover(abs(r.x) - 2.8) * cover(abs(r.y) - 14.) : 0.); float disc = cover(length(q - spot.xy) - 35.) * spot.z;
-          vec4 w = texture(ink, vec2(q.x / 716. + .5, (q.y - y) / 84. + .5));
+          vec4 w = texture(ink, vec2(q.x / 816. + .5, (q.y - y) / 84. + .5));
           o = vec4(0.); if (page < -8. || (d > 80. && piece > 4. && grab > 4.)) return;
           float near = exp(-dot(q - finger.xy, q - finger.xy) / 26000.) * finger.z; vec3 s = around(q); vec3 f = a + b > 0. ? frost(gl_FragCoord.xy / size) : vec3(0.);
           vec2 e = abs(q) - area; float ends = smoothstep(-330., -30., e.x) * smoothstep(-250., -30., e.y); float lit = mix(.10 + .90 * ends, 1., awake);
@@ -54,17 +54,36 @@ object WindowLook {
           vec3 c = f * .50 + vec3(.045, .045, .06) + .045 * high + s * exp(d / 13.) * .30 * lit; c = mix(c, vec3(.42 + .30 * high), rim * .75); c = mix(c, s * 1.05 + .06, light * min(lit, 1.)); c *= 1. - .35 * smoothstep(16., 0., page);
           float up = side < 6. ? clamp(.5 - r.y * sign(q.y) / 80., 0., 1.) : clamp(.5 - (q.y - y) / 84., 0., 1.);
           vec3 k = f * .46 + vec3(.055, .055, .072) + .06 * up + (vec3(.12) + s * .16) * near; k = mix(k, mix(k + .16, s * .85, spot.w), disc); k = mix(k, mix(vec3(.40 + .35 * up), s * 1.05, near), brim * .8);
-          if (side < 1.) k = mix(k, vec3(1.), sign_); else if (max(abs(q.x) - 358., abs(q.y - y) - 42.) < 0.) k = k * (1. - w.a) + w.rgb;
+          if (side < 1.) k = mix(k, vec3(1.), sign_); else if (max(abs(q.x) - 408., abs(q.y - y) - 42.) < 0.) k = k * (1. - w.a) + w.rgb;
           o = vec4(c, 1.) * a; o += vec4(s * exp(-max(d, 0.) / 17.) * .40 * lit * lit, 0.) * (1. - a) * smoothstep(80., 50., d); o = o * (1. - b) + vec4(k, 1.) * b; o = o * (1. - g) + vec4(vec3(.95), 1.) * g; o *= show; }"""
 
-    /** The page itself, with round corners. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and
+    /** The page itself, with round corners. lamp: 1, less for a window you don't use. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and
      *  strong (w) the ripple is. */
     const val PAGE = """#version 300 es
-        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform vec4 touched; out vec4 o;
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform vec4 touched; out vec4 o;
         $ROUND
-        void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec3 c = mix(vec3(.05, .052, .07), texture(t, vec2(at.x, 1. - at.y)).rgb, ready);
+        void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec3 c = mix(vec3(.05, .052, .07), texture(t, vec2(at.x, 1. - at.y)).rgb, ready) * lamp;
           float r = length(q - touched.xy); c = mix(c, vec3(1.), smoothstep(16., 0., abs(r - touched.z)) * touched.w * .6);
           o = vec4(c, 1.) * cover(d) * show; }"""
+
+    /** A card of the menu. card: middle and half size; tint: its colour; hot: pointed at; push: pressed; pic: how much of the
+     *  picture t shows, and how dark its lower edge gets; lift: brighter glass. */
+    const val CARD = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform sampler2D room; uniform vec2 size; uniform vec4 card; uniform float corner; uniform vec3 tint; uniform float hot; uniform float push; uniform vec2 pic; uniform float show; out vec4 o;
+        $ROUND
+        void main() { vec2 p = q - card.xy; float d = away(p, card.zw, corner); float a = cover(d); vec2 n = p / card.zw * .5 + .5;
+          vec4 back = vec4(tint * exp(-max(d, 0.) / 15.) * .75 * hot, smoothstep(44., 0., max(away(p - vec2(0., 14.), card.zw, corner), 0.)) * .42) * smoothstep(60., 40., d);
+          if (a <= 0.) { o = back * show; return; }
+          vec3 f = vec3(0.); if (pic.x < 1.) { for (int i = 0; i < 9; i++) f += textureLod(room, gl_FragCoord.xy / size + (vec2(float(i % 3), float(i / 3)) - 1.) * vec2(.022, .045), 1.).rgb / 9.; f = max(mix(vec3(dot(f, vec3(.3, .6, .1))), f, 1.5), 0.); }
+          float up = 1. - n.y; vec3 c = f * .46 + vec3(.055, .055, .072) + .06 * up + tint * .24 * clamp(1. - (n.x + n.y * .35) / .75, 0., 1.);
+          c = mix(c, texture(t, vec2(n.x, 1. - n.y)).rgb * (1. - pic.y * .85 * smoothstep(.42, .95, n.y)), pic.x);
+          c = c + tint * .10 * hot + .12 * push; float rim = cover(abs(d + 1.3) - 1.1); float ring = cover(abs(d + 3.) - 2.6) * hot; c = mix(c, vec3(.36 + .38 * up), rim * .8); c = mix(c, tint * 1.05 + .05, ring);
+          o = (vec4(c, 1.) * a + back * (1. - a)) * show; }"""
+
+    /** What's written on the menu. card: the middle and half size of the drawing. */
+    const val INK = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec4 card; uniform float show; out vec4 o;
+        void main() { o = texture(t, (q - card.xy) / card.zw * .5 + .5) * show; }"""
 
     /** The cursor: a ring that closes with your fingers and fills when they meet. near: 0 open to 1 together; down: 0 to 1. */
     const val RING = """#version 300 es

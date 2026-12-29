@@ -26,24 +26,70 @@ class Spring(var x: Double = 0.0, private val response: Double = 0.3, private va
 
 /* A window with a website in it: a slice of a cylinder around you, so every part of it is as far away. Measured in the page's
    pixels from the page's top left; the bar floats above the page, the handle below. */
-class WebWindow(halfW: Double, val far: Double) {
-    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER }
-    val Part.button get() = this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER
+class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = null, private val steep: Double = STEEP) {
+    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, CARD, DOCK }
+    /** Metres from you. */
+    var far = far; private set
+    val Part.button get() = this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER || this == Part.CLOSE
     var yaw = 0.0; private set         // to the left
     var pitch = 0.0; private set
     /** Metres a pixel. */
     var scale = halfW / (W / 2); private set
     private val usual = scale
     /** 1: as wide as it began. */
-    var size = 1.0; set(v) { field = v; scale = usual * v }
+    var size = 1.0; private set(v) { field = v; scale = usual * v }
     val turn = Quat.identity(); val middle = DoubleArray(3)
     var u = 0.0; private set; var v = 0.0; private set
     private val q = Quat.identity(); private val d = DoubleArray(3); private val o = DoubleArray(3); private val back = Quat.identity()
 
+    // Movements for the eye: it appears, its light wakes, a button lights up, the handle grows, the one you use is brighter
+    val shown = Spring(0.0, 0.5, 0.8).apply { to = 1.0 }
+    val awake = Spring(0.0, 0.35); val light = Spring(0.0, 0.18); val grip = Spring(0.0, 0.25); val front = Spring(1.0, 0.3); val grow = Spring(1.0, 0.3, 0.85)
+    /** The button the light is on: it stays there while it goes out. */
+    var lit = Part.BACK
+    /** Is any of it in view? */
+    var seen = true
+    /** The last touch on the page: where, and when (ms). */
+    var touchU = 0.0; var touchV = 0.0; var touchAt = -10_000L
+    /** On its way out: it can't be used any more. */
+    val closing get() = shown.to == 0.0
+    private val toYaw = Spring(0.0, 0.45, 0.85); private val toPitch = Spring(0.0, 0.45, 0.85); private val toFar = Spring(far, 0.45)
+    private val hurryYaw = Spring(0.0, 0.09); private val hurryPitch = Spring(0.0, 0.09); private var gliding = false; private var hurry = false
+
     init { put(0.0, 0.0) }
 
-    fun put(yaw: Double, pitch: Double) {
-        this.yaw = yaw; this.pitch = pitch.coerceIn(-STEEP, STEEP)
+    /** Where it's going, or is. */
+    val goalYaw get() = if (gliding) (if (hurry) hurryYaw else toYaw).to else yaw
+    val goalPitch get() = if (gliding) (if (hurry) hurryPitch else toPitch).to else pitch
+    /** From the middle to its left and right ends, with what's beside it, as an angle. */
+    // (high up or low down the circle around you is smaller, so the same width is a bigger part of it)
+    private val round get() = cos((abs(goalPitch) * 1.15).coerceAtMost(1.2))
+    val left get() = (W / 2 + 30) * usual * grow.to / toFar.to / round
+    val right get() = (SIDE_X + 46) * usual * grow.to / toFar.to / round
+    val tall get() = (H + 200) * usual * grow.to / toFar.to
+
+    /** Goes there by itself. quick: it's in your hand. */
+    fun glide(yaw: Double, pitch: Double, quick: Boolean = false) {
+        val y = if (quick) hurryYaw else toYaw; val p = if (quick) hurryPitch else toPitch
+        if (!gliding || hurry != quick) { y.set(this.yaw); p.set(this.pitch) }
+        gliding = true; hurry = quick
+        y.to = HandPointer.around(yaw * HandPointer.POINTS, this.yaw * HandPointer.POINTS) / HandPointer.POINTS; p.to = pitch.coerceIn(-steep, steep)
+    }
+    fun distance(m: Double) { toFar.to = m.coerceIn(NEAREST, FARTHEST) }
+
+    fun step(dt: Long) {
+        if (grow.x != grow.to) size = grow.step(dt)
+        if (toFar.x != toFar.to) { far = toFar.step(dt); put(yaw, pitch, true) }
+        if (gliding) { val y = if (hurry) hurryYaw else toYaw; val p = if (hurry) hurryPitch else toPitch; put(y.step(dt), p.step(dt), true); gliding = y.x != y.to || p.x != p.to }
+        shown.step(dt); awake.step(dt); light.step(dt); grip.step(dt); front.step(dt)
+    }
+
+    /** At once, as saved. */
+    fun set(size: Double, far: Double) { grow.set(size.coerceIn(SMALLEST, BIGGEST)); this.size = grow.x; toFar.set(far.coerceIn(NEAREST, FARTHEST)); this.far = toFar.x; put(yaw, pitch) }
+
+    fun put(yaw: Double, pitch: Double, glides: Boolean = false) {
+        if (!glides) gliding = false
+        this.yaw = yaw; this.pitch = pitch.coerceIn(-steep, steep)
         Quat.axis(0.0, 1.0, 0.0, this.yaw, turn); Quat.axis(1.0, 0.0, 0.0, this.pitch, q); Quat.mul(turn, q, turn)
         Quat.rotate(turn, 0.0, 0.0, -far, middle)
     }
@@ -64,24 +110,29 @@ class WebWindow(halfW: Double, val far: Double) {
         val x = u - W / 2; val y = v - H / 2
         return when {
             u >= 0 && u < W && v >= 0 && v < H -> Part.PAGE
-            abs(x) < BAR_W / 2 + 8 && abs(v - BAR_Y) < BAR_H / 2 + 8 -> if (x > BACK_X + 2 * BUTTON - 8) Part.BAR else if (x < BACK_X + BUTTON / 2) Part.BACK else Part.RELOAD
+            abs(x - 366) < 50 && abs(v - BAR_Y) < 50 -> Part.CLOSE
+            x > -416 && x < 316 && abs(v - BAR_Y) < BAR_H / 2 + 8 -> if (x > BACK_X + 2 * BUTTON - 20) Part.BAR else if (x < BACK_X + BUTTON / 2) Part.BACK else Part.RELOAD
             abs(x) < 180 && abs(v - GRAB_Y) < 26 -> Part.HANDLE
             abs(x - SIDE_X) < 52 && abs(y) < 102 -> if (y < 0) Part.BIGGER else Part.SMALLER
             else -> Part.NONE
         }
     }
 
+    /** On the window or its rim: nothing behind it can be reached there. */
+    fun covers(u: Double, v: Double) = u > -24 && u < W + 24 && v > -24 && v < H + 24
+
     /** The middle of a button, from the page's middle. */
-    fun buttonX(p: Part) = when (p) { Part.BACK -> BACK_X; Part.RELOAD -> BACK_X + BUTTON; else -> SIDE_X }
+    fun buttonX(p: Part) = when (p) { Part.BACK -> BACK_X; Part.RELOAD -> BACK_X + BUTTON; Part.CLOSE -> 366; else -> SIDE_X }
     fun buttonY(p: Part) = when (p) { Part.BIGGER -> -50; Part.SMALLER -> 50; else -> BAR_Y - H / 2 }
 
     companion object {
         /** YouTube shows three videos in a row from 994 of its units on: this is 1024 (see WebPage.DENSITY). */
         const val W = 1920; const val H = 1080; const val STEEP = PI / 3
         // The same places as in WindowLook.GLASS
-        const val BAR_W = 716; const val BAR_H = 84; const val BAR_Y = H + 84; const val BACK_X = -308; const val BUTTON = 80
+        const val BAR_W = 816; const val BAR_H = 84; const val BAR_Y = H + 84; const val BACK_X = -358; const val BUTTON = 80
         const val GRAB_Y = H + 152; const val SIDE_X = W / 2 + 92
         const val SMALLEST = 0.6; const val BIGGEST = 1.5; const val STEP = 1.12
+        const val NEAREST = 1.0; const val FARTHEST = 4.0
     }
 }
 

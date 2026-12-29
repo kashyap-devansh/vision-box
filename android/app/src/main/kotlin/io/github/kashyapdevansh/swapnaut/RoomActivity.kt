@@ -3,11 +3,14 @@ package io.github.kashyapdevansh.swapnaut
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.hardware.display.DisplayManager
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
+import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
@@ -17,9 +20,9 @@ import io.github.kashyapdevansh.swapnaut.track.RoomCamera
 import io.github.kashyapdevansh.swapnaut.web.WebPage
 
 /** Your room, for both eyes or in the hand. Only opened once the camera is allowed. */
-class RoomActivity : Activity(), DisplayManager.DisplayListener {
+class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages {
     private lateinit var view: RoomView
-    private lateinit var page: WebPage
+    private val pages = HashMap<Int, WebPage>(); private var numbers = 0
     private lateinit var sensor: HeadSensor
     private var vr = false
 
@@ -29,13 +32,40 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener {
         vr = intent.getBooleanExtra(VR, false)
         val head = HeadTrack()
         sensor = HeadSensor(this, head)
-        page = WebPage(this, WebWindow.W, WebWindow.H, HOME) { title, site, loading -> view.setPage(title, site, loading) }
-        view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays), page, !intent.getBooleanExtra(CPU, false)) {
+        view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays), this, !intent.getBooleanExtra(CPU, false)) {
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
         setContentView(view)
+        // For tests over the cable: several at once
+        val urls = intent.getStringArrayExtra(OPEN)
+        if (urls != null) urls.forEach { open(it, it, null) }
+        else {
+            // As you left it, the one you used first; or, the first time, the menu
+            val there = store.windows()
+            there.forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) }
+            if (there.isEmpty()) view.showMenu()
+        }
     }
+
+    /** A website in a window of its own. */
+    private fun open(home: String, url: String, app: String?, place: Desk.Place? = null) {
+        val id = ++numbers
+        pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url) { title, site, loading -> view.setPage(id, title, site, loading); if (!loading && awake.isNotEmpty() && id !in awake) pages[id]?.pause() }
+        apps[id] = app; view.open(id, app, place)
+    }
+    override fun open(app: App) = open(app.url, if (app.id == App.YOUTUBE) store.video ?: app.url else app.url, app.id)
+    private val apps = HashMap<Int, String?>(); private var awake = emptySet<Int>()
+    private val store by lazy { Store(this) }
+    override val last get() = if (store.video != null) store.title else null
+    override val still get() = store.still
+    // (called from the drawing thread)
+    override fun seen(id: Int, still: Bitmap) { store.still = still; view.post { store.keep(pages[id]?.url ?: return@post, pages[id]?.name ?: "") } }
+    override fun awake(ids: Set<Int>) { awake = ids; if (front) pages.forEach { (id, p) -> if (id in ids) p.resume() else p.pause() } }
+    private var front = false
+    override fun get(id: Int) = pages[id]
+    override fun closed(id: Int) { apps.remove(id); pages.remove(id)?.close() }
+    override fun away() = pages.values.forEach { it.attach(null) }
 
     // (called from the camera's thread)
     private fun cameraSays(s: RoomCamera.State) = view.setNote(when (s) {
@@ -58,9 +88,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener {
         sensor.stop()
     }
 
-    override fun onResume() { super.onResume(); page.resume() }
-    override fun onPause() { super.onPause(); page.pause() }
-    override fun onDestroy() { super.onDestroy(); page.close(); view.end() }
+    override fun onResume() { super.onResume(); front = true; pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() } }
+    override fun onPause() { super.onPause(); front = false; pages.values.forEach { it.pause() }; if (!intent.hasExtra(OPEN)) view.places { all -> store.windows(all.asReversed().mapNotNull { p -> pages[p.id]?.let { Triple(it.url, apps[p.id], p) } }) } }
+    override fun onDestroy() { super.onDestroy(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
     private fun turned() {
@@ -88,9 +118,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener {
     // In the box nothing can tap the screen, but the volume buttons can be reached
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         if (!vr || (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN)) return super.onKeyDown(code, e)
-        if (e.repeatCount == 0) view.toFront()
+        if (e.repeatCount == 0) if (code == KeyEvent.KEYCODE_VOLUME_UP) view.toggleMenu() else view.toFront()
         return true
     }
 
-    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; private const val HOME = "https://m.youtube.com/" }
+    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val OPEN = "open" }
 }

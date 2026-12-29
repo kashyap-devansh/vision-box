@@ -1,0 +1,51 @@
+package io.github.kashyapdevansh.swapnaut
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Desk
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
+
+/** What's kept until the next time, on this phone only: which windows were open and where, and the last video. */
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("room", Context.MODE_PRIVATE)
+    private val file = File(context.filesDir, "last.webp")
+    private val writer = Executors.newSingleThreadExecutor()
+
+    /** The last video's address, if it was one. */
+    val video: String? get() = prefs.getString("video", null)
+    val title: String get() = prefs.getString("title", null) ?: ""
+    /** (upside down: see RoomRenderer.Layer.still) */
+    @Volatile var still: Bitmap? = null
+        get() = field ?: (if (file.exists()) BitmapFactory.decodeFile(file.path) else null)?.also { field = it }
+        set(b) {
+            field = b ?: return
+            writer.execute {
+                @Suppress("DEPRECATION") val kind = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+                try { file.outputStream().use { b.compress(kind, 85, it) } } catch (_: IOException) { file.delete() }
+            }
+        }
+
+    fun keep(url: String, title: String) {
+        val video = url.contains("youtube.com/watch") || url.contains("youtube.com/shorts/")
+        prefs.edit().putString("video", if (video) url else null).putString("title", title.removeSuffix(" - YouTube")).apply()
+    }
+
+    fun windows(all: List<Triple<String, String?, Desk.Place>>) {
+        val a = JSONArray()
+        for ((url, app, p) in all) a.put(JSONObject().put("url", url).put("app", app ?: JSONObject.NULL).put("yaw", p.yaw).put("pitch", p.pitch).put("far", p.far).put("size", p.size))
+        prefs.edit().putString("windows", a.toString()).apply()
+    }
+    fun windows(): List<Triple<String, String?, Desk.Place>> = try {
+        val a = JSONArray(prefs.getString("windows", null) ?: "[]")
+        List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("yaw"), o.getDouble("pitch"), o.getDouble("far"), o.getDouble("size"))) }
+            .filter { (url, app) -> url.startsWith("https://") && (app == null || App.ALL.any { it.id == app }) }
+    } catch (_: JSONException) { emptyList() }
+}

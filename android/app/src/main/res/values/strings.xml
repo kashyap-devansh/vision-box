@@ -18,4 +18,7 @@
     <string name="cant_draw">This phone can\'t draw the room</string>
     <string name="too_close">Hold your hand a little further away</string>
     <string name="hands_failed">Finding your hand doesn\'t work on this phone. In the hand, tap the screen instead</string>
+    <string name="apps">Apps</string>
+    <string name="go_on">Go on: %1$s</string>
+    <string name="full">6 windows are open. Close one first</string>
 </resources>

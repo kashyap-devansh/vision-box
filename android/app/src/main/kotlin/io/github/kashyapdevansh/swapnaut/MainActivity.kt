@@ -53,7 +53,7 @@ class MainActivity : Activity() {
 
     private fun open(vr: Boolean, pattern: Boolean) =
         startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern)
-            .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)))
+            .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)).apply { intent.getStringArrayExtra(RoomActivity.OPEN)?.let { putExtra(RoomActivity.OPEN, it) } })
 
     private fun version() = getString(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.COMMIT)
 

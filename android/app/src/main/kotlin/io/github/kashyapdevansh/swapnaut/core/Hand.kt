@@ -78,6 +78,8 @@ class HandPointer {
      *  tells a tap from a scroll. */
     var moved = 0.0; private set
     val moving get() = moved > MEANT
+    /** Metres from you, calmed down. */
+    var depth = 0.45; private set
     private val palm = DoubleArray(3); private val palm0 = DoubleArray(3); private var step = 0.0
     /** Held long enough to mean "everything back in front of me"; true once. */
     var fistHeld = false; private set
@@ -110,6 +112,7 @@ class HandPointer {
         if (Hand.place(pts, w, at)) {
             // Too far for one movement: it's another hand, or a mistake. Starts from nothing.
             if (placed && t - takenAt < 200 && Hand.far(at, before) > JUMP) { val e = forget(t); at.copyInto(before); takenAt = t; good = 1; return e }
+            depth = if (placed) depth + (at[2] - depth) * 0.25 else at[2]
             at.copyInto(before); placed = true
         }
         takenAt = t; seenAt = now

@@ -16,6 +16,15 @@ Guava, Flogger
 Copyright Google LLC, The Guava Authors, The Flogger Authors
 Apache License 2.0
 
+Lucide (some of the menu's icons)
+Copyright Lucide Contributors; parts Copyright Cole Bemis (Feather)
+ISC License: https://lucide.dev/license
+
+Simple Icons (some of the menu's icons)
+CC0 1.0
+
+The names and signs of websites belong to their owners. Swapnaut has nothing to do with them.
+
 Protocol Buffers
 Copyright Google Inc.
 BSD 3-Clause License: https://github.com/protocolbuffers/protobuf/blob/main/LICENSE
