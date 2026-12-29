@@ -57,7 +57,7 @@ export function initTour(ctx, acts) {
     const skip = `<button class="ghost" data-act="tour.next">Skip</button>`;
     switch (id) {
       case 'hello':
-        title = 'Welcome to VisionBox';
+        title = 'Welcome to Swapnaut';
         body = 'This takes about a minute. You\'ll learn to point, click, scroll, move windows and open apps.';
         extra = `<p class="hint safe"><b>Stay seated and clear the space around you.</b> Take the headset off to walk, and stop if you feel unwell.</p>
           <p class="hint">To press a button before your hand is set up: tap the screen, or hold the middle dot on the button for a second.</p>`;

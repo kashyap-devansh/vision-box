@@ -1,4 +1,4 @@
-# VisionBox fix checklist
+# Swapnaut fix checklist
 
 This list comes from the audit of commit `bc3a019` (2026-12-28). Each item says what's wrong, what to change, and how to check the fix.
 Tick an item (`[x]`) only once its fix is in and its check passes.
@@ -69,7 +69,7 @@ Items marked 🥽 also need a check in a real VR box.
 - [x] **ARCH-02: A lost camera leaves a frozen picture with no message**
   - Fix: Handle the track's `ended` and `mute` events (show a message, mark the camera lost). Restart the camera when the page becomes visible again or on the next tap.
   - Where: `js/main.js:134-162`
-  - Check: Open the phone's camera app, come back to VisionBox, and the picture resumes.
+  - Check: Open the phone's camera app, come back to Swapnaut, and the picture resumes.
   - Done: when the camera track ends, or stays muted for 1.5 s, the frozen picture is replaced by the plain background, the chip says "Camera stopped" and a message says to tap. It starts again on a tap (that tap clicks nothing), or by itself when you come back to the page and the picture isn't moving 1.2 s later. A camera that still works is left alone. `test/session.mjs` (the loss is simulated): both ways bring a moving picture back. 📱 Still to try on a phone with the real camera app.
 
 - [x] **COMPAT-01: Firefox shows a blank right eye**
@@ -282,7 +282,7 @@ Items marked 🥽 also need a check in a real VR box.
   - Send YouTube messages to `'https://www.youtube.com'` instead of `'*'` (`js/apps.js:248`, `js/apps.js:390-391`).
   - Revoke object URLs for media (`js/apps.js:463`, `js/apps.js:532`).
   - Refuse, or drop `allow-same-origin` for, same-origin URLs in the browser (`js/apps.js:177-178`).
-  - Done: messages to the player are addressed to `https://www.youtube.com`. The browser opens only http(s) pages of other sites: VisionBox's own pages, `javascript:`, `data:` and `blob:` are refused, with a message, also when they come from a saved layout or a shared link. Photos have a **Remove** button and Music a **Clear list** button, which let go of the files (the ones on the phone stay); adding the same file twice adds it once. `test/security.mjs`.
+  - Done: messages to the player are addressed to `https://www.youtube.com`. The browser opens only http(s) pages of other sites: Swapnaut's own pages, `javascript:`, `data:` and `blob:` are refused, with a message, also when they come from a saved layout or a shared link. Photos have a **Remove** button and Music a **Clear list** button, which let go of the files (the ones on the phone stay); adding the same file twice adds it once. `test/security.mjs`.
 
 - [ ] **Explore: Bluetooth remote / gamepad input and a WebXR `immersive-ar` 6DoF mode**
   - Check: A short write-up of what works on which phones.

@@ -197,7 +197,7 @@ export function initApps(ctx) {
     navWeb(w, url, true);
     return w;
   }
-  /* Only other sites' pages: one of our own, in there, would be let into everything VisionBox has (its settings, the
+  /* Only other sites' pages: one of our own, in there, would be let into everything Swapnaut has (its settings, the
      camera), because the page's frame may keep its own origin. */
   function webOk(url) {
     let u; try { u = new URL(url); } catch { return false; }
@@ -416,7 +416,7 @@ export function initApps(ctx) {
     const job = tab === 'home' ? feed.trending() : tab === 'next' ? feed.upNext(yt.last) : feed.search(tab === 'search' ? q : tab);
     job.then(items => show(items.filter(v => !v.short), 'Nothing found.'))
       .catch(() => show([], `Couldn't reach YouTube's video list right now. You can still search again in a moment,
-        paste a link, or open a video from the YouTube app with Share → VisionBox.`));
+        paste a link, or open a video from the YouTube app with Share → Swapnaut.`));
   }
   yt.req = 0;
   const card = v => `<button class="vcard" data-act="yt.play" data-id="${v.id}" data-t="${esc(v.title || '')}" data-c="${esc(v.ch || '')}" data-d="${v.dur > 0 ? v.dur : ''}">
@@ -516,7 +516,7 @@ export function initApps(ctx) {
       const t = await navigator.clipboard.readText();
       const id = ytId(t);
       if (id) playYT(id); else toast('No YouTube link on the clipboard');
-    } catch { toast('Clipboard blocked. Use Share → VisionBox instead'); }
+    } catch { toast('Clipboard blocked. Use Share → Swapnaut instead'); }
   });
   acts['yt.type'] = () => openKeyboard({ph: 'Paste or type a YouTube link', onGo: t => {
     const id = ytId(t) || (/^[\w-]{11}$/.test(t.trim()) ? t.trim() : null);
@@ -577,7 +577,7 @@ export function initApps(ctx) {
       v.play().catch(() => {});
     }
   }
-  acts['media.rm'] = el => {   // out of VisionBox's list, and let go of; the file on the phone stays
+  acts['media.rm'] = el => {   // out of Swapnaut's list, and let go of; the file on the phone stays
     const w = winOf(el), [m] = media.splice(w.i, 1);
     viewerVideo?.pause(); viewerVideo = null;
     if (media.length) openViewer(w.i % media.length); else wm.close(w);
@@ -712,7 +712,7 @@ export function initApps(ctx) {
   }
   acts['st.sym'] = el => stockChart(winOf(el), el.dataset.s, el.dataset.n);
   acts['st.overview'] = el => stockOverview(winOf(el));
-  // Leaves VisionBox for another site: needs a real tap (browsers only open new tabs from one).
+  // Leaves Swapnaut for another site: needs a real tap (browsers only open new tabs from one).
   acts.ext = gesture((el) => { if (!window.open(el.dataset.u, '_blank')) toast('Tap it with your finger to open it'); });
 
   /* ---------- weather ---------- */
@@ -948,7 +948,7 @@ export function initApps(ctx) {
     wm.focus(wm.get('yt'));
   }
 
-  /* ---------- shared links (Android share sheet → VisionBox) ---------- */
+  /* ---------- shared links (Android share sheet → Swapnaut) ---------- */
   function openShared(p) {
     const raw = p.get('url') || p.get('text') || p.get('title');
     const url = firstUrl(raw) || firstUrl(p.get('text'));

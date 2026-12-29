@@ -80,7 +80,7 @@ export class Telemetry {
 
   /* The file's contents. settings: the ones that change how much work the phone does. */
   json(settings) {
-    return JSON.stringify({app: 'VisionBox', started: new Date(this.log.started).toISOString(), browser: navigator.userAgent, cores: navigator.hardwareConcurrency || null,
+    return JSON.stringify({app: 'Swapnaut', started: new Date(this.log.started).toISOString(), browser: navigator.userAgent, cores: navigator.hardwareConcurrency || null,
       memoryGB: navigator.deviceMemory || null, screen: [innerWidth, innerHeight, devicePixelRatio], settings, notes: this.log.notes || [], rows: this.log.rows}, null, 1);
   }
 }

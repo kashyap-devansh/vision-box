@@ -1,4 +1,4 @@
-# VisionBox
+# Swapnaut
 
 Mixed reality for an Android phone and a cheap VR box (the kind with two lenses).
 You see the real room through the phone's camera. Glass app screens float in it and you control them with your
@@ -11,7 +11,7 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 
 1. Open the link above in **Chrome**.
 2. Tap **Install as app** on the start screen, or Chrome menu ⋮ → **Add to Home screen** / **Install app**.
-3. Open **VisionBox** from your home screen. Tap **Allow camera and motion**, then **Start**: nothing asks for anything after that. (The weather asks for your location when you open it.)
+3. Open **Swapnaut** from your home screen. Tap **Allow camera and motion**, then **Start**: nothing asks for anything after that. (The weather asks for your location when you open it.)
 
 ## Using it
 
@@ -22,7 +22,7 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 2. (Optional) Tap **Add photos** and **Add music** to pick files from your phone. Do this before the phone goes into the box.
 3. Tap **Start**, then put the phone in the VR box. **Open the box's front cover** so the camera can see.
 4. The first time you get just **YouTube** in front of you (clock, weather and the hand-controls card are in the
-   apps grid if you want them). After that, VisionBox **remembers your layout** (which screens are open and
+   apps grid if you want them). After that, Swapnaut **remembers your layout** (which screens are open and
    where) and puts it back: "Welcome back. Layout restored."
 5. **Start with tutorial** on the start screen walks you through everything and checks each step works.
 
@@ -43,7 +43,7 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 - **3D depth in a VR box**, the way Meta Quest does it: Quest doesn't fake distance with size; it puts each window
   at a real place in 3D and draws a separate picture for each eye from that eye's position. The small left-right
   shift of a window between the two pictures (binocular disparity, bigger the nearer it is) is what your eyes use to
-  judge distance. VisionBox now does the same for every window: its right-eye copy is shifted by
+  judge distance. Swapnaut now does the same for every window: its right-eye copy is shifted by
   `focal length x eye distance (63 mm) / depth`, levelling off at 1° (about 6 px on a 915 px wide phone; more than that
   strains the eyes behind these lenses): a window 3 m away shifts 4 px, one brought to 1.7 m 5 px. The camera picture stays at no shift (the room looks far away, as it is); the on-screen
   buttons and messages float in front, at the full 1°; the cursor takes the depth of whatever it's on, so it sits *on*
@@ -67,7 +67,7 @@ a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an 
 
 - Android's **Back** opens the menu; Back again goes to the start screen. If full screen ends by itself, tap **Tap to return to full screen**.
 - The app says so when the camera sees nothing (is the box's front cover still on?) or when it's too dark to find your hand.
-- If the phone can't keep up (busy, or slowed down by heat), VisionBox gives things up one at a time: frosted glass, the size of the
+- If the phone can't keep up (busy, or slowed down by heat), Swapnaut gives things up one at a time: frosted glass, the size of the
   picture the hand model gets, the right eye's copies of web pages, every second hand reading. The chip says **Lighter 1–5**; they come
   back when it runs smoothly again. Your settings aren't changed.
 
@@ -120,10 +120,10 @@ The round cursor sits **on your finger**, so what your finger is on is what you 
 **YouTube:** looks and works like YouTube: a **search bar** (opens the keyboard), topic buttons (Music, Gaming,
 News, Cricket, Comedy), a **home feed** of trending videos with thumbnails, titles, channels, views and length,
 **Up next** after a video, and **Watched**. Point at a video and pinch to play it. You can still paste a link, or
-in the YouTube app tap **Share → VisionBox**.
+in the YouTube app tap **Share → Swapnaut**.
 
 Why not the real youtube.com in a window? YouTube refuses to be shown inside another page (`X-Frame-Options:
-SAMEORIGIN`), and SK Vision has the same limit (it only plays links). So VisionBox draws its own YouTube screen:
+SAMEORIGIN`), and SK Vision has the same limit (it only plays links). So Swapnaut draws its own YouTube screen:
 the video lists come from [Piped](https://github.com/TeamPiped/Piped), an open YouTube front end with a public
 API (no key needed; several public servers are tried in turn, `js/ytfeed.js`), and videos play in YouTube's
 official embedded player. If every Piped server is down, the screen says so, and links still work.
@@ -141,7 +141,7 @@ reports the ad's length instead of the video's), the video is covered in both ey
 how long is left, and the sound keeps going. **Skip ad** on the card reloads the player at the point you were at
 (YouTube's own Skip button is inside YouTube's page, which a hand cursor can't press); YouTube may start another
 ad after a reload. In a VR box YouTube's own controls are off (only the left eye's player would show them): the
-red **timeline** under the video is VisionBox's own, in both eyes; point and pinch on it to jump. Checked with a
+red **timeline** under the video is Swapnaut's own, in both eyes; point and pinch on it to jump. Checked with a
 simulated ad; real ads weren't served to the test browser.
 
 ## What leaves your phone
@@ -150,7 +150,7 @@ simulated ad; real ads weren't served to the test browser.
 - **YouTube** plays from youtube.com. Lists and searches come from public **Piped** servers, which see what you search for and which video you watch.
 - **Weather** asks for your location when you open it and sends it rounded to about 1 km to open-meteo.com and bigdatacloud.net; **Maps** sends the same to openstreetmap.org.
 - **Web searches** go to Wikipedia. Websites, Spotify and Stocks open the real sites, which can use cookies as in any browser.
-- VisionBox itself has no server, account or tracking: it's a static page, and your settings are kept in the browser.
+- Swapnaut itself has no server, account or tracking: it's a static page, and your settings are kept in the browser.
 
 ## Apps inside
 
@@ -158,7 +158,7 @@ YouTube, Spotify, Browser, Photos & Videos (from your phone), Music (from your p
 Weather, Clock, Stocks, Keyboard, Air draw, Cricinfo, Amazon, Flipkart, NDTV News, IMDb, Free Movies (Internet
 Archive), Desmos, Excalidraw, Photopea, Settings, Tutorial. Each one has its real logo.
 
-Websites can only appear inside VisionBox if they allow it. Instagram, WhatsApp, Netflix, Hotstar,
+Websites can only appear inside Swapnaut if they allow it. Instagram, WhatsApp, Netflix, Hotstar,
 Google search, Reddit and X block it, so they can't be added. Normal Android apps can't run inside a web app.
 
 ## What was tested
@@ -188,7 +188,7 @@ Tested in Chromium on a computer with a fake camera:
 | You want the first layout back | Apps → ⋮ → **Reset layout** |
 | The app feels slow | 720p camera and no frosted glass are now the default. Close windows you're not using: each website is loaded twice in a VR box (once per eye) |
 | The cursor jumps around | More light, keep your whole hand in view, and hold the phone steady |
-| An app shows a blank or "Access denied" page | That site refuses to be shown inside other apps. Nothing VisionBox can change |
+| An app shows a blank or "Access denied" page | That site refuses to be shown inside other apps. Nothing Swapnaut can change |
 
 ## Known limits
 
@@ -239,7 +239,7 @@ in front of a web page showed in the left eye only, and the eyes disagreed, whic
 - **Cursor and canvas:** the fingertip cursor is a small element the GPU moves. The full-screen canvas is only
   drawn when there's something on it (air drawings, the palm-hold arc, hand lines if turned on).
 - **Why hand tracking stays in a Web Worker** (SK Vision runs it on the main thread): measured on a laptop with
-  a real hand video, the main thread made the screen drop to 17 fps because VisionBox draws two eyes; the
+  a real hand video, the main thread made the screen drop to 17 fps because Swapnaut draws two eyes; the
   worker keeps a steady 60 fps for ~13 ms more delay. `?handsmain` in the URL switches to the main thread to compare.
 - **Windows:** app windows sit well back in the room (`MAIN_FAR` in `js/wm.js`) and are drawn larger
   (`MAIN_BIG`) so text stays readable. Windows behind you (more than about 100° away) aren't drawn, which saves
@@ -337,7 +337,7 @@ runs the same on every push (`.github/workflows/test.yml`).
 | `look` | the + button is on screen and highlights |
 
 How well pinches are recognised on a real hand: on the phone, Settings → Measurements → **Record my pinches** (only the points of
-your hand are kept, never a picture), then `node test/pinch-eval.mjs visionbox-hands-….json`.
+your hand are kept, never a picture), then `node test/pinch-eval.mjs swapnaut-hands-….json`.
 
 The test browser is muted. What the checks are for is in [FIXES.md](FIXES.md).
 

@@ -1,4 +1,4 @@
-/* Copies the libraries VisionBox uses out of node_modules into the site, so it loads fast and works offline.
+/* Copies the libraries Swapnaut uses out of node_modules into the site, so it loads fast and works offline.
    Run after `npm install`: npm run vendor */
 import fs from 'node:fs';
 import path from 'node:path';

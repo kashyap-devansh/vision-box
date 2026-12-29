@@ -19,7 +19,7 @@ export default async ({ev, sleep, send}) => {
     && row.dropped >= 0 && Array.isArray(row.long) && row.hands.on && row.hands.fps > 0 && row.hands.lat > 0 && row.sensor === 0);
   ok('Telemetry: shown on the screen', await ev(`!document.querySelector('#stats').hidden && /dropped \\d+/.test(document.querySelector('#stats').textContent)`));
   const js = JSON.parse(await ev(`__vb.tele.json({vr: true})`));
-  ok(`Telemetry: the file parses and has the rows (${js.rows.length})`, js.rows.length >= 1 && js.app === 'VisionBox' && js.screen.length === 3);
+  ok(`Telemetry: the file parses and has the rows (${js.rows.length})`, js.rows.length >= 1 && js.app === 'Swapnaut' && js.screen.length === 3);
   const st = await ev(`import('./js/telemetry.js').then(m => m.frameStats([...Array(97).fill(1000 / 60), 50, 50, 100]))`);
   ok('Telemetry: 100 made-up frames at 60 Hz with gaps of 50, 50 and 100 ms = 9 dropped ' + JSON.stringify(st), st.hz === 60 && st.dropped === 9 && st.p50 === 16.7 && st.p99 === 100);
   const slow = await ev(`import('./js/telemetry.js').then(m => m.frameStats(Array(50).fill(1000 / 30), 60))`);

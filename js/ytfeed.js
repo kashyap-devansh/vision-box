@@ -1,5 +1,5 @@
 /* YouTube video lists (home feed, search, up next) without an API key.
-   youtube.com refuses to be shown inside another page, so VisionBox draws its own YouTube screen and plays
+   youtube.com refuses to be shown inside another page, so Swapnaut draws its own YouTube screen and plays
    videos in YouTube's embedded player. The lists come from Piped, an open YouTube front end with a public
    API. Public servers come and go, so several are tried in order and the one that worked is remembered. */
 import {store} from './util.js';

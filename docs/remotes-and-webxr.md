@@ -14,7 +14,7 @@ Many cheap remotes change mode with a key combination held while switching on (i
 
 **To find out for yours:** open `test/remote.html` on the phone and press every button in every mode.
 
-**What it would do in VisionBox:** a button clicks what the cursor is on, with "Look + pinch" pointing (the ring in the middle), held = grab, stick = scroll, another button = everything back in front. `js/input.js` already takes presses from anywhere, so this is a small job once we know what the remotes send. Worth doing: it helps in the dark, where hands can't be seen.
+**What it would do in Swapnaut:** a button clicks what the cursor is on, with "Look + pinch" pointing (the ring in the middle), held = grab, stick = scroll, another button = everything back in front. `js/input.js` already takes presses from anywhere, so this is a small job once we know what the remotes send. Worth doing: it helps in the dark, where hands can't be seen.
 
 ## WebXR `immersive-ar` (walking around windows, "6DoF")
 
@@ -24,7 +24,7 @@ Many cheap remotes change mode with a key combination held while switching on (i
 | Other Android phones | No |
 | iPhone | No: a WebKit developer said again in March 2026 that WebXR isn't supported on iOS ([bug 309550](https://bugs.webkit.org/show_bug.cgi?id=309550)) |
 
-Even where it starts, it doesn't fit VisionBox:
+Even where it starts, it doesn't fit Swapnaut:
 
 - **One picture, not two.** On a phone, AR is made for holding in the hand: the browser draws the camera itself, full screen, for one eye. A VR box needs it twice, side by side. (From how the API is made; to confirm on a phone.)
 - **Windows are web pages.** During a session a page can only be shown as one flat layer over everything ([DOM Overlays](https://www.w3.org/TR/webxr-dom-overlays-1/)), not once for each eye at its own depth. YouTube and websites can't be drawn into the 3D picture either.

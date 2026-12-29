@@ -20,7 +20,7 @@ export class Recorder {
   start(video, speed = 1) {
     if (this.on) return;
     this.on = true; this.i = -1; this.speed = speed; this.seen = performance.now();
-    this.cur = {app: 'VisionBox hands', v: 1, started: new Date().toISOString(), video, frames: [], cues: []};
+    this.cur = {app: 'Swapnaut hands', v: 1, started: new Date().toISOString(), video, frames: [], cues: []};
     this.next();
   }
   next() {

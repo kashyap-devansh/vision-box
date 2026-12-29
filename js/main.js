@@ -28,7 +28,7 @@ const DEF = {vr: true, ipd: 0.46, lensY: 0, viewer: 0, depth: 1, fov: 66, world:
 const S = Object.assign({}, DEF, store.get('settings5') || (({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId}) =>
   JSON.parse(JSON.stringify({vr, ipd, fov, world, hands, aim, dwellGaze, res, camId})))(store.get('settings4', {})));
 /* The right eye is a CSS reflection of the left one. A browser without it (Firefox) would show a blank right eye,
-   so there VisionBox runs in hand only. (Not saved: the settings stay as you chose them until you change one.) */
+   so there Swapnaut runs in hand only. (Not saved: the settings stay as you chose them until you change one.) */
 const canVR = CSS.supports('-webkit-box-reflect', 'right 0px'), NO_VR = 'VR box mode needs Chrome or Safari';
 if (!canVR) S.vr = false;
 /* Headsets: each has its own lens spacing, picture height and world size. Whatever is changed is kept for the one in use. */
@@ -380,7 +380,7 @@ const rec = new Recorder((text, ms) => { toast(text, ms, 2); if (/^PINCH/.test(t
 });
 function saveRec() {
   if (!rec.rec) { toast('Nothing recorded yet'); return; }
-  saveFile(`visionbox-hands-${rec.rec.started.slice(0, 16).replace(/[T:]/g, '-')}.json`, JSON.stringify(rec.rec));
+  saveFile(`swapnaut-hands-${rec.rec.started.slice(0, 16).replace(/[T:]/g, '-')}.json`, JSON.stringify(rec.rec));
 }
 acts['rec.start'] = () => {
   if (!hand.t || !hands.ready) { toast('Hand tracking has to be on. Hold your hand in front of the camera first'); return; }
@@ -637,7 +637,7 @@ acts.snap = () => {
   if (strokes.length) drawStrokes(x, projectStrokes());
   if (S.handLines && hand.P && hand.vis) drawHand(x, hand.P, sideOf(hand.lab));
   x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(EW - 128, EH - 40, 116, 28);
-  x.fillStyle = ACC; x.font = '700 15px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('VisionBox', EW - 70, EH - 25);
+  x.fillStyle = ACC; x.font = '700 15px Inter,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('Swapnaut', EW - 70, EH - 25);
   shotUrl = cv.toDataURL('image/jpeg', 0.9);
   $('#shotImg').src = shotUrl; $('#shot').hidden = false;
   hideRing(); toggleMenu(false);
@@ -645,8 +645,8 @@ acts.snap = () => {
 acts['shot.close'] = () => { $('#shot').hidden = true; };
 acts['shot.share'] = Object.assign(async () => {
   try {
-    const blob = await (await fetch(shotUrl)).blob(), f = new File([blob], 'visionbox.jpg', {type: 'image/jpeg'});
-    if (navigator.canShare?.({files: [f]})) await navigator.share({files: [f], title: 'VisionBox'}); else toast('Long-press the picture to save it');
+    const blob = await (await fetch(shotUrl)).blob(), f = new File([blob], 'swapnaut.jpg', {type: 'image/jpeg'});
+    if (navigator.canShare?.({files: [f]})) await navigator.share({files: [f], title: 'Swapnaut'}); else toast('Long-press the picture to save it');
   } catch {}
 }, {gesture: true});
 
@@ -1073,7 +1073,7 @@ function saveFile(name, text) {
 function saveStats() {
   if (!tele.log?.rows.length) { toast('Nothing measured yet. Turn on Measurements and wait 10 seconds'); return; }
   const {vr, world, res, glass, twinWeb, hands, twoHands, depth} = S;
-  saveFile(`visionbox-${new Date(tele.log.started).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`, tele.json({vr, world, res, glass, twinWeb, hands, twoHands, depth}));
+  saveFile(`swapnaut-${new Date(tele.log.started).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`, tele.json({vr, world, res, glass, twinWeb, hands, twoHands, depth}));
   toast('Measurements saved to your downloads', 2500);
 }
 acts['stats.save'] = () => saveStats();
