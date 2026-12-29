@@ -16,6 +16,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import io.github.kashyapdevansh.swapnaut.R
+import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Fit
 import io.github.kashyapdevansh.swapnaut.core.Menu
@@ -29,11 +30,12 @@ class BarDrawing(private val context: Context) {
     private val bitmap = Bitmap.createBitmap((WebWindow.BAR_W * SHARP).toInt(), (WebWindow.BAR_H * SHARP).toInt(), Bitmap.Config.ARGB_8888)
     private val canvas = Canvas(bitmap).apply { scale(SHARP, SHARP) }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE }
+    private val full = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }; private val dark = Paint(line).apply { color = Color.rgb(20, 22, 30) }
     private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 29f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); textAlign = Paint.Align.CENTER }
     private val address = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); letterSpacing = 0.02f; textAlign = Paint.Align.CENTER; color = Color.argb(180, 255, 255, 255) }
     private val path = Path()
 
-    fun draw(title: String, site: String, note: String?): Bitmap {
+    fun draw(title: String, site: String, note: String?, follows: Boolean): Bitmap {
         val y = WebWindow.BAR_H / 2f; val mid = WebWindow.BAR_W / 2f + 48; val room = 460f
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         var x = WebWindow.BAR_W / 2f + WebWindow.BACK_X
@@ -42,6 +44,11 @@ class BarDrawing(private val context: Context) {
         canvas.drawArc(x - 15, y - 15, x + 15, y + 15, 0f, 336f, false, line)
         path.rewind(); path.moveTo(x + 15, y - 19); path.lineTo(x + 15, y - 6); path.lineTo(x + 2, y - 6); canvas.drawPath(path, line)
         x = WebWindow.BAR_W / 2f + 366; canvas.drawLine(x - 12, y - 12, x + 12, y + 12, line); canvas.drawLine(x + 12, y - 12, x - 12, y + 12, line)
+        // The pin: filled while the window follows you. And what else there is to do
+        x = WebWindow.BAR_W / 2f - WebWindow.END_X; if (follows) canvas.drawCircle(x, y, 34f, full); val pin = if (follows) dark else line
+        path.rewind(); path.moveTo(x - 9, y - 15); path.lineTo(x + 9, y - 15); path.moveTo(x - 6, y - 15); path.lineTo(x - 6, y - 4); path.lineTo(x - 12, y + 4); path.lineTo(x + 12, y + 4); path.lineTo(x + 6, y - 4); path.lineTo(x + 6, y - 15); path.moveTo(x, y + 4); path.lineTo(x, y + 16)
+        canvas.drawPath(path, pin)
+        x = WebWindow.BAR_W / 2f + WebWindow.END_X; for (i in -1..1) canvas.drawCircle(x + i * 13, y, 3.6f, full)
         name.color = if (note != null) context.getColor(R.color.warning) else Color.WHITE
         fun short(s: String, p: TextPaint) = TextUtils.ellipsize(s, p, room, TextUtils.TruncateAt.END).toString()
         if (note != null) {
@@ -74,14 +81,19 @@ class MenuDrawing(private val context: Context) {
     }
     private fun write(c: Canvas, s: String, x: Float, y: Float, size: Float, room: Float, align: Paint.Align = Paint.Align.LEFT, alpha: Int = 255) {
         text.textSize = size; text.textAlign = align; text.alpha = alpha
+        // A little smaller before it's cut
+        val w = text.measureText(s); if (w > room) text.textSize = size * maxOf(room / w, 0.78f)
         c.drawText(TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString(), x, y, text)
     }
 
     /** titles: of the open windows, by number; last: the video you saw last, if there is one. */
-    fun menu(m: Menu, titles: (Int) -> String, last: String?, time: String, battery: String): Bitmap {
+    fun menu(m: Menu, titles: (Int) -> String, last: String?, time: String, battery: String, sign: (App) -> Bitmap?): Bitmap {
         menu.eraseColor(Color.TRANSPARENT)
         val c = Canvas(menu); c.translate((Menu.LEFT + 20).toFloat(), -Menu.HIGH.toFloat())
-        m.apps.forEachIndexed { i, a ->
+        if (m.own) {
+            for (a in m.cards) { val app = a.app ?: continue; val x = (a.x - a.halfW).toFloat(); val y = a.y.toFloat(); own(c, app, sign(app), x + 78, y); write(c, app.name, x + 142, y + 14, 36f, 222f) }
+            if (m.cards.isEmpty()) { write(c, context.getString(R.string.own_none), 0f, -20f, 48f, 1500f, Paint.Align.CENTER); write(c, context.getString(R.string.own_none_do), 0f, 48f, 34f, 1500f, Paint.Align.CENTER, 205) }
+        } else m.apps.forEachIndexed { i, a ->
             val app = a.app ?: return@forEachIndexed; val x = (a.x - a.halfW).toFloat(); val y = a.y.toFloat(); val id = ICONS[app.id] ?: return@forEachIndexed
             if (i == 0) {
                 val low = (a.y + a.halfH).toFloat(); icon(c, id, x + 90, low - 78, 48f)
@@ -90,19 +102,29 @@ class MenuDrawing(private val context: Context) {
             } else { icon(c, id, x + 78, y, 40f); write(c, app.name, x + 142, y + 14, 38f, 222f) }
         }
         for (w in m.windows) w.window?.let { write(c, titles(it.id), w.x.toFloat(), (w.y + w.halfH).toFloat() + 42, 29f, (2 * w.halfW).toFloat(), Paint.Align.CENTER) }
+        context.sign(c, if (m.own) R.drawable.set_back else R.drawable.set_star, m.star.x.toFloat(), m.star.y.toFloat(), 25f)
         status(c, 0f, Menu.PILL_Y.toFloat(), time, battery); context.sign(c, R.drawable.set_gear, m.gear.x.toFloat(), m.gear.y.toFloat(), 25f)
         return menu
     }
+    /** The website's own sign, or its first letter. */
+    private fun own(c: Canvas, app: App, b: Bitmap?, x: Float, y: Float) {
+        if (b != null) { c.save(); round.rewind(); round.addRoundRect(RectF(x - 36, y - 36, x + 36, y + 36), 17f, 17f, Path.Direction.CW); c.clipPath(round); c.drawBitmap(b, Rect(0, 0, b.width, b.height), RectF(x - 36, y - 36, x + 36, y + 36), smooth); c.restore(); return }
+        disc.color = DISCS[Math.floorMod(app.url.hashCode(), DISCS.size)]; c.drawCircle(x, y, 38f, disc)
+        write(c, app.name.trim().take(1).uppercase(), x, y + 15, 42f, 80f, Paint.Align.CENTER)
+    }
+    private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private fun status(c: Canvas, x: Float, y: Float, time: String, battery: String) {
         icon(c, R.drawable.icon_clock, x - 172, y, 17f); write(c, time, x - 144, y + 11, 31f, 150f)
         icon(c, R.drawable.icon_battery, x + 52, y, 20f); write(c, battery, x + 84, y + 11, 31f, 120f)
     }
 
     private companion object {
+        val DISCS = intArrayOf(0xff3f7ff0.toInt(), 0xff8559e6.toInt(), 0xffd2487f.toInt(), 0xffcf621f.toInt(), 0xff2c9160.toInt())
         val SQUARE = setOf(R.drawable.icon_cricinfo, R.drawable.icon_amazon, R.drawable.icon_flipkart, R.drawable.icon_ndtv, R.drawable.icon_desmos)
         val ICONS = mapOf("youtube" to R.drawable.icon_youtube, "browser" to R.drawable.icon_globe, "spotify" to R.drawable.icon_spotify, "cricinfo" to R.drawable.icon_cricinfo, "wikipedia" to R.drawable.icon_wikipedia,
             "maps" to R.drawable.icon_openstreetmap, "imdb" to R.drawable.icon_imdb, "amazon" to R.drawable.icon_amazon, "flipkart" to R.drawable.icon_flipkart, "ndtv" to R.drawable.icon_ndtv, "desmos" to R.drawable.icon_desmos,
-            "excalidraw" to R.drawable.icon_excalidraw, "movies" to R.drawable.icon_internetarchive)
+            "excalidraw" to R.drawable.icon_excalidraw, "movies" to R.drawable.icon_internetarchive,
+            "music" to R.drawable.icon_music, "whatsapp" to R.drawable.icon_whatsapp, "instagram" to R.drawable.icon_instagram, "photopea" to R.drawable.icon_photopea)
     }
 }
 
@@ -148,6 +170,10 @@ class SayDrawing(private val context: Context) {
             Welcome.Say.HAND_HELP -> two(R.string.say_hand, R.string.say_hand_help)
             Welcome.Say.GRAB -> two(R.string.say_grab, R.string.say_grab_help)
             Welcome.Say.PALM -> two(R.string.say_palm, R.string.say_palm_help)
+            Welcome.Say.FIST -> two(R.string.say_fist, R.string.say_fist_help)
+            Welcome.Say.TWO -> two(R.string.say_two, R.string.say_two_help)
+            Welcome.Say.TWO_BACK -> two(R.string.say_two_back, R.string.say_two_back_help)
+            Welcome.Say.CROSS -> two(R.string.say_cross, R.string.say_cross_help)
             Welcome.Say.NAME -> { line(context.getString(R.string.app_name), 200f, 210f, "sans-serif-medium", 255, 0.02f); line(context.getString(R.string.say_name), 320f, 64f, "sans-serif", 230, 0.03f) }
         }
         return bitmap
@@ -179,6 +205,9 @@ class PanelDrawing(private val context: Context) {
         return bitmap
     }
     private fun card(c: Canvas, k: Panel.Card, m: Panel) {
+        if (k.item == Panel.Item.TEXT && m.page == Panel.Page.ASK) { write(c, m.question.first, 0.0, k.y - 40, 50f, 1400.0, align = Paint.Align.CENTER); return write(c, m.question.second, 0.0, k.y + 40, 36f, 1400.0, soft = true, align = Paint.Align.CENTER) }
+        val short = when (k.item) { Panel.Item.YES -> R.string.set_yes; Panel.Item.NO -> R.string.set_no; Panel.Item.CLEAR -> if (m.cleared) R.string.clear_done else if (m.asking > 0) R.string.clear_sure else R.string.clear_all; else -> 0 }
+        if (short != 0) return write(c, word(short), k.x, k.y + 13, 38f, 2 * k.halfW - 60, align = Paint.Align.CENTER)
         if (k.item == Panel.Item.TEXT) return lines(c, k, R.string.privacy_camera to word(R.string.privacy_camera_is), R.string.privacy_net to word(R.string.privacy_net_is), R.string.privacy_kept to word(R.string.privacy_kept_is), R.string.privacy_count to word(R.string.privacy_count_is))
         if (k.item == Panel.Item.BACK) { context.sign(c, R.drawable.set_back, (k.x - k.halfW + 62).toFloat(), k.y.toFloat(), 25f); return write(c, word(R.string.set_back), k.x + 14, k.y + 13, 38f, 230.0, align = Paint.Align.CENTER) }
         val x = k.x - k.halfW + 36; val top = k.y - k.halfH; val room = 2 * k.halfW - 66; val seen = if (m.ready(k)) 255 else 110
@@ -187,7 +216,8 @@ class PanelDrawing(private val context: Context) {
         if (k.item == Panel.Item.LIGHT) return write(c, word(name), x + 74, top + 71, 38f, room - 74)
         // Of a choice: how many there are and which one it is, as dots
         if (h != null) { val n = m.now[h]; for (i in 0 until h.count) { dot.alpha = if (i == n) 255 else 90; c.drawCircle((k.x + k.halfW - 40 - (h.count - 1 - i) * 24).toFloat(), (top + 58).toFloat(), if (i == n) 8f else 6f, dot) } }
-        val state = when (h) { null -> word(more); Choice.REST -> if (m.now.rest == 0) word(R.string.set_off) else context.getString(R.string.set_minutes, m.now.rest)
+        val s = m.site; val site = when (k.item) { Panel.Item.KEEP -> if (s?.kept == true) R.string.site_kept else if (s?.full == true) R.string.site_full else R.string.site_keep_do; Panel.Item.DESKTOP -> if (s?.desktop == true) R.string.site_desktop_on else R.string.site_desktop_do; else -> 0 }
+        val state = when (h) { null -> if (k.item == Panel.Item.HOME) s?.name ?: "" else word(if (site != 0) site else more); Choice.REST -> if (m.now.rest == 0) word(R.string.set_off) else context.getString(R.string.set_minutes, m.now.rest)
             else -> word(OPTIONS.getValue(h)[m.now[h]]) + if (more != 0) "  ·  " + word(if (h == Choice.PALM && !m.now.on(h)) R.string.sign_palm_off else more) else "" }
         write(c, word(name), x, top + 136, 38f, room, alpha = seen); write(c, state, x, top + 178, 30f, room, soft = true, alpha = seen * 225 / 255)
     }
@@ -217,7 +247,7 @@ class PanelDrawing(private val context: Context) {
         private val COLOURS = listOf(R.string.col_blue, R.string.col_violet, R.string.col_pink, R.string.col_orange, R.string.col_green)
         val OPTIONS: Map<Choice, List<Int>> = mapOf(
             Choice.NIGHT to STRENGTH, Choice.COLOUR to COLOURS + R.string.col_silver, Choice.GLASS to listOf(R.string.glass_frosted, R.string.glass_clear, R.string.glass_dark), Choice.GLOW to listOf(R.string.set_off, R.string.opt_normal, R.string.opt_strong), Choice.DIM to SWITCH, Choice.SHARP to listOf(R.string.opt_normal, R.string.sharp_more, R.string.sharp_most),
-            Choice.SIZE to listOf(R.string.opt_small, R.string.opt_normal, R.string.opt_large, R.string.opt_huge), Choice.FAR to listOf(R.string.opt_near, R.string.opt_normal, R.string.opt_far), Choice.SCROLL to listOf(R.string.opt_slow, R.string.opt_normal, R.string.opt_fast), Choice.KEEP to SWITCH,
+            Choice.SIZE to listOf(R.string.opt_small, R.string.opt_normal, R.string.opt_large, R.string.opt_huge), Choice.FAR to listOf(R.string.opt_near, R.string.opt_normal, R.string.opt_far), Choice.SCROLL to listOf(R.string.opt_slow, R.string.opt_normal, R.string.opt_fast), Choice.KEEP to SWITCH, Choice.FOLLOW to SWITCH,
             Choice.HAND to listOf(R.string.set_off, R.string.opt_thin, R.string.opt_bold), Choice.HAND_COLOUR to listOf(R.string.col_white) + COLOURS, Choice.CURSOR to listOf(R.string.opt_small, R.string.opt_normal, R.string.opt_large), Choice.PINCH to listOf(R.string.pinch_easy, R.string.opt_normal, R.string.pinch_firm),
             Choice.PALM to SWITCH, Choice.FIST to SWITCH, Choice.TWO to SWITCH, Choice.CROSS to SWITCH, Choice.SOUNDS to SWITCH, Choice.BUZZ to STRENGTH)
         /** Of each card: its sign, its name, and a few words more (0: none). */
@@ -227,7 +257,8 @@ class PanelDrawing(private val context: Context) {
             Panel.Page.SIGNS to Triple(R.drawable.set_signs, R.string.set_signs, R.string.set_signs_do), Panel.Page.FEEL to Triple(R.drawable.set_sounds, R.string.set_feel, R.string.set_feel_do), Panel.Page.PRIVACY to Triple(R.drawable.set_lock, R.string.set_privacy, R.string.set_privacy_do),
             Panel.Item.FIT to Triple(R.drawable.set_box, R.string.fit, R.string.set_fit_do), Panel.Item.WELCOME to Triple(R.drawable.set_star, R.string.welcome, R.string.set_welcome_do), Panel.Item.UNDO to Triple(R.drawable.set_undo, R.string.set_undo, R.string.set_undo_do), Panel.Item.RESET to Triple(R.drawable.set_star, R.string.set_reset, R.string.set_reset_do),
             Choice.COLOUR to Triple(R.drawable.set_look, R.string.set_colour, R.string.set_colour_do), Choice.GLASS to Triple(R.drawable.set_windows, R.string.set_glass, R.string.set_glass_do), Choice.GLOW to Triple(R.drawable.set_light, R.string.set_glow, R.string.set_glow_do), Choice.DIM to Triple(R.drawable.set_night, R.string.set_dim, R.string.set_dim_do), Choice.SHARP to Triple(R.drawable.set_size, R.string.set_sharp, R.string.set_sharp_do),
-            Choice.SIZE to Triple(R.drawable.set_size, R.string.set_size, R.string.set_size_do), Choice.FAR to Triple(R.drawable.set_far, R.string.set_far, R.string.set_far_do), Choice.SCROLL to Triple(R.drawable.set_scroll, R.string.set_scroll, R.string.set_scroll_do), Choice.KEEP to Triple(R.drawable.set_undo, R.string.set_keep, R.string.set_keep_do),
+            Choice.SIZE to Triple(R.drawable.set_size, R.string.set_size, R.string.set_size_do), Choice.FAR to Triple(R.drawable.set_far, R.string.set_far, R.string.set_far_do), Choice.SCROLL to Triple(R.drawable.set_scroll, R.string.set_scroll, R.string.set_scroll_do), Choice.KEEP to Triple(R.drawable.set_undo, R.string.set_keep, R.string.set_keep_do), Choice.FOLLOW to Triple(R.drawable.set_pin, R.string.set_follow, R.string.set_follow_do),
+            Panel.Item.KEEP to Triple(R.drawable.set_star, R.string.site_keep, 0), Panel.Item.DESKTOP to Triple(R.drawable.set_windows, R.string.site_desktop, 0), Panel.Item.HOME to Triple(R.drawable.set_undo, R.string.site_home, 0),
             Choice.HAND to Triple(R.drawable.set_hands, R.string.set_hand, R.string.set_hand_do), Choice.HAND_COLOUR to Triple(R.drawable.set_look, R.string.set_hand_colour, 0), Choice.CURSOR to Triple(R.drawable.set_cursor, R.string.set_cursor, R.string.set_cursor_do), Choice.PINCH to Triple(R.drawable.set_far, R.string.set_pinch, R.string.set_pinch_do),
             Choice.PALM to Triple(R.drawable.set_hands, R.string.sign_palm, R.string.sign_palm_do), Choice.FIST to Triple(R.drawable.set_hands, R.string.sign_fist, R.string.sign_fist_do), Choice.TWO to Triple(R.drawable.set_signs, R.string.sign_two, R.string.sign_two_do), Choice.CROSS to Triple(R.drawable.set_signs, R.string.sign_cross, R.string.sign_cross_do),
             Choice.SOUNDS to Triple(R.drawable.set_sounds, R.string.set_sounds, R.string.set_sounds_do), Choice.BUZZ to Triple(R.drawable.set_buzz, R.string.set_buzz, R.string.set_buzz_do))

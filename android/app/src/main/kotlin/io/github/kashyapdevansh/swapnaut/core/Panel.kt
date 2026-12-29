@@ -7,7 +7,7 @@ import kotlin.math.max
 enum class Choice(val count: Int, val usual: Int, val off: Boolean = false) {
     NIGHT(4, 0, true), REST(5, 2, true),
     COLOUR(6, 0), GLASS(3, 0), GLOW(3, 1, true), DIM(2, 1, true), SHARP(3, 0),
-    SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true),
+    SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true), FOLLOW(2, 0, true),
     HAND(3, 1, true), HAND_COLOUR(6, 0), CURSOR(3, 1), PINCH(3, 1),
     PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true),
     SOUNDS(2, 1, true), BUZZ(4, 2, true)
@@ -34,8 +34,12 @@ data class Settings(val light: Double = 1.0, val picks: Map<Choice, Int> = empty
    cards as wide as the menu's and where it stands; a card that's on is filled with its colour. Some open a page of cards of
    their own. A pinch on a card takes the next of its choices. Sizes in a window's pixels, from the middle, y down. */
 class Panel(halfW: Double) {
-    enum class Page { MAIN, LOOK, WINDOWS, HANDS, SIGNS, FEEL, PRIVACY }
-    enum class Item { LIGHT, FIT, WELCOME, UNDO, RESET, TEXT, BACK }
+    enum class Page { MAIN, LOOK, WINDOWS, HANDS, SIGNS, FEEL, PRIVACY,
+        /** Not from the first page: about a window's website; and a question. */
+        SITE, ASK }
+    enum class Item { LIGHT, FIT, WELCOME, UNDO, RESET, TEXT, BACK, CLEAR, KEEP, DESKTOP, HOME, YES, NO }
+    /** The website in a window. kept: it's in the menu; full: no more fit there. */
+    data class Site(val id: Int, val name: String, val kept: Boolean, val full: Boolean, val desktop: Boolean)
     /** One of the three: a choice, a page to open, or something else. */
     class Card(val choice: Choice?, val page: Page?, val item: Item?, val x: Double, val y: Double, val halfW: Double, val halfH: Double) {
         val hot = Spring(0.0, 0.18); val lit = Spring(0.0, 0.3)
@@ -47,18 +51,21 @@ class Panel(halfW: Double) {
     var page = Page.MAIN; private set
     private val back = Card(null, null, Item.BACK, 0.0, 284.0, Menu.W / 2, 57.0)
     private fun four(a: Choice, b: Choice, c: Choice, d: Choice) = listOf(card(a, 0, UPPER, 2), card(b, 2, UPPER, 2), card(c, 0, UPPER + STEP, 2), card(d, 2, UPPER + STEP, 2), back)
+    private fun five(a: Choice, b: Choice, c: Choice, d: Choice, e: Choice) = listOf(card(a, 0, ROW, 2), card(b, 2, ROW, 2), card(c, 0, ROW + STEP, 2), card(d, 2, ROW + STEP, 2),
+        card(e, 0, ROW + 2 * STEP, 4), Card(null, null, Item.BACK, 0.0, ROW + 3 * STEP - 40, Menu.W / 2, 57.0))
     private val pages = mapOf(
         Page.MAIN to listOf(card(Choice.NIGHT, 0, ROW), card(Item.LIGHT, 1, ROW, 2), card(Choice.REST, 3, ROW),
             card(Page.LOOK, 0, ROW + STEP), card(Page.WINDOWS, 1, ROW + STEP), card(Page.HANDS, 2, ROW + STEP), card(Page.SIGNS, 3, ROW + STEP),
             card(Page.FEEL, 0, ROW + 2 * STEP), card(Item.FIT, 1, ROW + 2 * STEP), card(Item.WELCOME, 2, ROW + 2 * STEP), card(Page.PRIVACY, 3, ROW + 2 * STEP),
             card(Item.UNDO, 0, ROW + 3 * STEP, 2), card(Item.RESET, 2, ROW + 3 * STEP, 2)),
-        Page.LOOK to listOf(card(Choice.COLOUR, 0, ROW, 2), card(Choice.GLASS, 2, ROW, 2), card(Choice.GLOW, 0, ROW + STEP, 2), card(Choice.DIM, 2, ROW + STEP, 2),
-            card(Choice.SHARP, 0, ROW + 2 * STEP, 4), Card(null, null, Item.BACK, 0.0, ROW + 3 * STEP - 40, Menu.W / 2, 57.0)),
-        Page.WINDOWS to four(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP),
+        Page.LOOK to five(Choice.COLOUR, Choice.GLASS, Choice.GLOW, Choice.DIM, Choice.SHARP),
+        Page.WINDOWS to five(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP, Choice.FOLLOW),
         Page.HANDS to four(Choice.HAND, Choice.HAND_COLOUR, Choice.CURSOR, Choice.PINCH),
         Page.SIGNS to four(Choice.PALM, Choice.FIST, Choice.TWO, Choice.CROSS),
         Page.FEEL to listOf(card(Choice.SOUNDS, 0, UPPER + STEP / 2, 2), card(Choice.BUZZ, 2, UPPER + STEP / 2, 2), back),
-        Page.PRIVACY to listOf(Card(null, null, Item.TEXT, 0.0, -70.0, Menu.LEFT, 271.0), back))
+        Page.PRIVACY to listOf(Card(null, null, Item.TEXT, 0.0, -70.0, Menu.LEFT, 271.0), back, Card(null, null, Item.CLEAR, Menu.LEFT - 260.0, 284.0, 260.0, 57.0)),
+        Page.SITE to listOf(card(Item.KEEP, 0, UPPER, 2), card(Item.DESKTOP, 2, UPPER, 2), card(Item.HOME, 0, UPPER + STEP, 4), back),
+        Page.ASK to listOf(Card(null, null, Item.TEXT, 0.0, -90.0, Menu.LEFT, 190.0), card(Item.YES, 0, 232.0, 2, 57.0), card(Item.NO, 2, 232.0, 2, 57.0)))
     val cards get() = pages.getValue(page)
     var hot: Card? = null
 
@@ -75,9 +82,18 @@ class Panel(halfW: Double) {
     private fun aim() { night.to = now[Choice.NIGHT] / 2.0; light.to = now.light }
     fun show() { before = now; page = Page.MAIN; sheet.shown.to = 1.0 }
     fun hide() { sheet.shown.to = 0.0; hot = null }
+    var site: Site? = null; private set
+    /** The question: what it's about, and what is asked. */
+    var question = "" to ""; private set
+    fun about(s: Site) { site = s; if (page != Page.SITE) turn(Page.SITE) }
+    fun ask(title: String, text: String) { question = title to text; turn(Page.ASK) }
+    /** Clearing is for good: it takes a second pinch, within a few seconds. cleared: it's done. */
+    var asking = 0L; private set
+    var cleared = false; private set
+    fun sure(): Boolean { if (cleared) return false; if (asking > 0) { asking = 0; cleared = true; return true }; asking = 5000; return false }
 
     /** Can it be pressed now? */
-    fun ready(c: Card) = when (c.item) { Item.TEXT -> false; Item.UNDO -> changed; Item.RESET -> now != Settings(); else -> true }
+    fun ready(c: Card) = when (c.item) { Item.TEXT -> false; Item.UNDO -> changed; Item.CLEAR -> !cleared; Item.KEEP -> site?.run { kept || !full } == true; Item.RESET -> now != Settings(); else -> true }
     /** True: something is different now. */
     fun press(c: Card): Boolean {
         val was = now
@@ -86,14 +102,14 @@ class Panel(halfW: Double) {
         else when (c.item) { Item.UNDO -> now = before; Item.RESET -> now = Settings(); Item.BACK -> turn(Page.MAIN); else -> Unit }
         aim(); return now != was
     }
-    private fun turn(p: Page) { page = p; hot = null; for (c in cards) { c.hot.set(0.0); c.lit.set(if (on(c)) 1.0 else 0.0) } }
+    private fun turn(p: Page) { page = p; asking = 0; cleared = false; hot = null; for (c in cards) { c.hot.set(0.0); c.lit.set(if (on(c)) 1.0 else 0.0) } }
     /** The slider, pulled to x. */
     fun slide(x: Double) { now = now.copy(light = DARKEST + (1 - DARKEST) * ((x - BAR_L) / (BAR_R - BAR_L)).coerceIn(0.0, 1.0)); aim() }
     /** How full the slider is. */
     val full get() = ((light.x - DARKEST) / (1 - DARKEST)).coerceIn(0.0, 1.0)
 
     /** Filled with its colour: what can be off, and isn't; and the two colours, to show them. */
-    fun on(c: Card) = c.choice != null && (if (c.choice.off) now.on(c.choice) else c.choice == Choice.COLOUR || c.choice == Choice.HAND_COLOUR)
+    fun on(c: Card) = c.item == Item.CLEAR && asking > 0 || c.item == Item.KEEP && site?.kept == true || c.item == Item.DESKTOP && site?.desktop == true || c.choice != null && (if (c.choice.off) now.on(c.choice) else c.choice == Choice.COLOUR || c.choice == Choice.HAND_COLOUR)
 
     fun find(x: Double, y: Double): Card? {
         var best: Card? = null; var far = 14.0
@@ -103,6 +119,7 @@ class Panel(halfW: Double) {
     fun outside(x: Double, y: Double) = abs(x) > HALF_W + 60 || abs(y) > HALF_H + 60
 
     fun step(dt: Long) {
+        if (asking > 0) asking = maxOf(asking - dt, 0L)
         for (c in cards) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt); c.lit.to = if (on(c)) 1.0 else 0.0; c.lit.step(dt) }
         sliding.to = if (hot?.item == Item.LIGHT) 1.0 else 0.0; sliding.step(dt); sheet.step(dt); night.step(dt); light.step(dt)
     }
@@ -115,9 +132,9 @@ class Panel(halfW: Double) {
         const val BAR_L = -343.0; const val BAR_R = 343.0; const val BAR_Y = ROW + 55; const val BAR_H = 23.0
         const val DARKEST = 0.15
         /** In the menu's four columns; wide: over so many of them. */
-        private fun card(what: Any, column: Int, y: Double, wide: Int = 1): Card {
+        private fun card(what: Any, column: Int, y: Double, wide: Int = 1, halfH: Double = HIGH / 2): Card {
             val w = wide * Menu.W + (wide - 1) * Menu.GAP
-            return Card(what as? Choice, what as? Page, what as? Item, -Menu.LEFT + column * (Menu.W + Menu.GAP) + w / 2, y, w / 2, HIGH / 2)
+            return Card(what as? Choice, what as? Page, what as? Item, -Menu.LEFT + column * (Menu.W + Menu.GAP) + w / 2, y, w / 2, halfH)
         }
     }
 }

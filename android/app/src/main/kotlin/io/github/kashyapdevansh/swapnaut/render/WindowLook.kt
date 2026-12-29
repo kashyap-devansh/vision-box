@@ -41,11 +41,11 @@ object WindowLook {
           return max(mix(vec3(dot(c, vec3(.3, .6, .1))), c, 1.5), 0.); }
         void main() {
           float d = away(q, area + 24., 60.); float page = away(q, area, 36.); float y = area.y + 84.;
-          float name = away(q - vec2(48., y), vec2(262., 42.), 42.); float left = min(away(q - vec2(-318., y), vec2(90., 42.), 42.), length(q - vec2(366., y)) - 42.);
+          float name = away(q - vec2(48., y), vec2(262., 42.), 42.); float left = min(min(away(q - vec2(-318., y), vec2(90., 42.), 42.), length(q - vec2(366., y)) - 42.), length(vec2(abs(q.x) - 464., q.y - y)) - 42.);
           vec2 r = vec2(q.x - area.x - 92., abs(q.y) - 50.); float side = length(r) - 40.; float piece = min(min(name, left), side); float grab = away(q - vec2(0., area.y + 152.), vec2(120. + 12. * grip, 6.5 + 2. * grip), 6.5 + 2. * grip);
           float a = cover(d); float rim = cover(abs(d + 1.2) - 1.); float light = cover(abs(d + 2.2) - 2.); float b = cover(piece); float brim = cover(abs(piece + 1.3) - 1.1); float g = cover(grab) * (.8 + .2 * grip);
           float sign_ = max(cover(abs(r.y) - 2.8) * cover(abs(r.x) - 14.), q.y < 0. ? cover(abs(r.x) - 2.8) * cover(abs(r.y) - 14.) : 0.); float disc = cover(length(q - spot.xy) - 35.) * spot.z;
-          vec4 w = texture(ink, vec2(q.x / 816. + .5, (q.y - y) / 84. + .5));
+          vec4 w = texture(ink, vec2(q.x / 1020. + .5, (q.y - y) / 84. + .5));
           o = vec4(0.); if (page < -8. || (d > 80. && piece > 4. && grab > 4.)) return;
           float near = exp(-dot(q - finger.xy, q - finger.xy) / 26000.) * finger.z; vec3 s = around(q); vec3 f = a + b > 0. && thick.y > 0. ? frost(gl_FragCoord.xy / size) * thick.y : vec3(0.);
           vec2 e = abs(q) - area; float ends = smoothstep(-330., -30., e.x) * smoothstep(-250., -30., e.y); float lit = mix(.10 + .90 * ends, 1., awake);
@@ -54,7 +54,7 @@ object WindowLook {
           vec3 c = f * .50 + vec3(.045, .045, .06) + .045 * high + s * exp(d / 13.) * .30 * lit * edge; c = mix(c, vec3(.42 + .30 * high), rim * .75); c = mix(c, s * 1.05 + .06, light * min(lit * edge, 1.)); c *= 1. - .35 * smoothstep(16., 0., page);
           float up = side < 6. ? clamp(.5 - r.y * sign(q.y) / 80., 0., 1.) : clamp(.5 - (q.y - y) / 84., 0., 1.);
           vec3 k = f * .46 + vec3(.055, .055, .072) + .06 * up + (vec3(.12) + s * .16) * near; k = mix(k, mix(k + .16, s * .85, spot.w), disc); k = mix(k, mix(vec3(.40 + .35 * up), s * 1.05, near), brim * .8);
-          if (side < 1.) k = mix(k, vec3(1.), sign_); else if (max(abs(q.x) - 408., abs(q.y - y) - 42.) < 0.) k = k * (1. - w.a) + w.rgb;
+          if (side < 1.) k = mix(k, vec3(1.), sign_); else if (max(abs(q.x) - 510., abs(q.y - y) - 42.) < 0.) k = k * (1. - w.a) + w.rgb;
           o = vec4(c, thick.x) * a; o += vec4(s * exp(-max(d, 0.) / 17.) * .40 * lit * lit * edge, 0.) * (1. - a) * smoothstep(80., 50., d); o = o * (1. - b) + vec4(k, max(thick.x, w.a)) * b; o = o * (1. - g) + vec4(vec3(.95), 1.) * g; o *= show; }"""
 
     /** The page itself, with round corners. lamp: 1, less for a window you don't use. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and

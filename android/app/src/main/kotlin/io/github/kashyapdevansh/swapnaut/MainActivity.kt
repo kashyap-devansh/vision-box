@@ -3,14 +3,19 @@ package io.github.kashyapdevansh.swapnaut
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
+import io.github.kashyapdevansh.swapnaut.core.App
 
 /** The start screen: full screen, landscape, the screen stays on. */
 class MainActivity : Activity() {
@@ -23,7 +28,8 @@ class MainActivity : Activity() {
         setContentView(R.layout.main)
         findViewById<TextView>(R.id.version).text = version()
         findViewById<View>(R.id.about).setOnClickListener { about() }
-        findViewById<View>(R.id.box).setOnClickListener { fit = store.lens == null; enter(true) }
+        findViewById<View>(R.id.box).setOnClickListener { fit = store.lens == null; if (store.safe) enter(true) else safety { enter(true) } }
+        findViewById<View>(R.id.sites).setOnClickListener { sites() }
         findViewById<View>(R.id.welcome).setOnClickListener { welcome = true; fit = false; enter(false) }
         findViewById<View>(R.id.fit).setOnClickListener { fit = true; enter(true) }
         findViewById<View>(R.id.choose).setOnClickListener { choose = true; fit = false; welcome = false; enter(false) }
@@ -60,6 +66,27 @@ class MainActivity : Activity() {
     private fun open(vr: Boolean, pattern: Boolean) =
         startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern).putExtra(RoomActivity.FIT, fit).putExtra(RoomActivity.UPRIGHT, intent.getBooleanExtra(RoomActivity.UPRIGHT, false)).putExtra(RoomActivity.WELCOME, welcome || !store.welcomed && !pattern && !choose).putExtra(RoomActivity.SETTINGS, choose).putExtra(RoomActivity.REST, pattern && intent.getBooleanExtra(RoomActivity.REST, false)).also { welcome = false; choose = false }
             .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)).apply { intent.getStringArrayExtra(RoomActivity.OPEN)?.let { putExtra(RoomActivity.OPEN, it) } })
+
+    /** Before the box goes on for the first time. */
+    private fun safety(then: () -> Unit) {
+        val d = Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen); d.setContentView(R.layout.safety); d.window?.hideBars()
+        d.findViewById<View>(R.id.ready).setOnClickListener { store.safe = true; d.dismiss(); then() }
+        d.show()
+    }
+
+    /** The user's own websites: with the phone in the hand an address can be typed. */
+    private fun sites() {
+        val all = store.sites
+        val box = EditText(this).apply { setHint(R.string.own_hint); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI; isSingleLine = true; setTextColor(getColor(R.color.text)) }
+        AlertDialog.Builder(this).setTitle(R.string.own).setView(box).setItems(all.map { getString(R.string.own_remove, it.name) }.toTypedArray()) { _, i -> store.sites = all - all[i]; sites() }
+            .setPositiveButton(R.string.own_add) { _, _ ->
+                val url = App.address(box.text.toString())
+                if (url == null) Toast.makeText(this, R.string.own_wrong, Toast.LENGTH_LONG).show()
+                else if (all.size >= App.MOST) Toast.makeText(this, R.string.site_full, Toast.LENGTH_LONG).show()
+                else if (all.none { it.url == url }) store.sites = all + App.own(url.removePrefix("https://").removePrefix("www.").trimEnd('/').take(60), url)
+                sites()
+            }.setNegativeButton(R.string.close, null).show()
+    }
 
     private fun version() = getString(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.COMMIT)
 

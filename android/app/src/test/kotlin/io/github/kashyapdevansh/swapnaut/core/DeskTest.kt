@@ -270,10 +270,10 @@ class DeskTest {
     }
 
     @Test fun theMenuOpensThings() {
-        val r = Room(); val m = r.desk.menu; r.desk.showMenu(); repeat(60) { r.frame() }; assertTrue(m.open); r.log.clear()
-        r.tap(m.sheet, m.apps[4].x, m.apps[4].y); assertEquals(listOf("open wikipedia"), r.log); assertTrue(!m.open)
+        val r = Room(); val m = r.desk.menu; r.desk.showMenu(); repeat(60) { r.frame() }; assertTrue(m.open); r.log.clear(); val wiki = m.apps.first { it.app!!.id == "wikipedia" }
+        r.tap(m.sheet, wiki.x, wiki.y); assertEquals(listOf("open wikipedia"), r.log); assertTrue(!m.open)
         r.desk.open(2, app = "wikipedia"); repeat(90) { r.frame() }; r.desk.open(3); repeat(90) { r.frame() }; r.log.clear()
-        r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, m.apps[4].x, m.apps[4].y)
+        r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, wiki.x, wiki.y)
         assertTrue("it's there already", r.log.isEmpty()); assertEquals(2, r.desk.front!!.id); assertEquals("before you", 0.0, r.desk.front!!.yaw, 1e-3); apart(r.desk.windows)
         r.desk.showMenu(); repeat(60) { r.frame() }; val c = m.windows.first { it.window!!.id == 1 }; r.tap(m.sheet, c.x, c.y); assertEquals(1, r.desk.front!!.id)
         r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, Menu.LEFT + 200, 0.0); assertTrue("beside it: away", !m.open); assertEquals(listOf<String>(), r.log)

@@ -31,6 +31,11 @@ class Store(context: Context) {
         get() = prefs.getBoolean("welcomed", false)
         set(v) { prefs.edit().putBoolean("welcomed", v).apply() }
 
+    /** The safety page was read. */
+    var safe: Boolean
+        get() = prefs.getBoolean("safe", false)
+        set(v) { prefs.edit().putBoolean("safe", v).apply() }
+
     // (in a file of their own: a test version kept a number called "sounds" in the other one)
     private val chosen = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var settings: Settings
@@ -49,12 +54,29 @@ class Store(context: Context) {
     @Volatile var still: Bitmap? = null
         get() = field ?: (if (file.exists()) BitmapFactory.decodeFile(file.path) else null)?.also { field = it }
         set(b) {
-            field = b ?: return
+            field = b; if (b == null) return
             writer.execute {
                 @Suppress("DEPRECATION") val kind = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
                 try { file.outputStream().use { b.compress(kind, 85, it) } } catch (_: IOException) { file.delete() }
             }
         }
+
+    /** The websites the user keeps in the menu, and those shown as on a computer. */
+    var sites: List<App>
+        get() = try { val a = JSONArray(prefs.getString("sites", null) ?: "[]"); List(a.length()) { val o = a.getJSONObject(it); App.own(o.getString("name"), o.getString("url")) }.filter { it.url.startsWith("https://") } } catch (_: JSONException) { emptyList() }
+        set(all) {
+            prefs.edit().putString("sites", JSONArray().apply { for (s in all) put(JSONObject().put("name", s.name).put("url", s.url)) }.toString()).apply()
+            val used = all.map { sign(it.url).name }.toSet(); signs.listFiles()?.forEach { if (it.name !in used) it.delete() }; known.clear()
+        }
+    private val signs = File(context.filesDir, "signs"); private val known = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private fun sign(url: String) = File(signs, Integer.toHexString(url.hashCode()) + ".png")
+    fun signOf(url: String): Bitmap? = known[url] ?: sign(url).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.also { known[url] = it }
+    fun setSign(url: String, b: Bitmap) { known[url] = b; writer.execute { try { signs.mkdirs(); sign(url).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } catch (_: IOException) { sign(url).delete() } } }
+    fun desktop(host: String) = prefs.getStringSet("desktop", DESKTOP).orEmpty().contains(host)
+    fun desktop(host: String, on: Boolean) { val was = prefs.getStringSet("desktop", DESKTOP).orEmpty(); prefs.edit().putStringSet("desktop", if (on) was + host else was - host).apply() }
+
+    /** The websites' part of it all is gone: the last video and what was open. */
+    fun forget() { prefs.edit().remove("video").remove("title").remove("windows").apply(); still = null; writer.execute { file.delete() } }
 
     fun keep(url: String, title: String) {
         val video = url.contains("youtube.com/watch") || url.contains("youtube.com/shorts/")
@@ -63,12 +85,14 @@ class Store(context: Context) {
 
     fun windows(all: List<Triple<String, String?, Desk.Place>>) {
         val a = JSONArray()
-        for ((url, app, p) in all) a.put(JSONObject().put("url", url).put("app", app ?: JSONObject.NULL).put("far", p.far).put("size", p.size))
+        for ((url, app, p) in all) a.put(JSONObject().put("url", url).put("app", app ?: JSONObject.NULL).put("far", p.far).put("size", p.size).put("follow", p.follow))
         prefs.edit().putString("windows", a.toString()).apply()
     }
     fun windows(): List<Triple<String, String?, Desk.Place>> = try {
         val a = JSONArray(prefs.getString("windows", null) ?: "[]")
-        List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("far"), o.getDouble("size"))) }
-            .filter { (url, app) -> url.startsWith("https://") && (app == null || App.ALL.any { it.id == app }) }
+        List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("far"), o.getDouble("size"), o.optBoolean("follow"))) }
+            .filter { (url, app) -> url.startsWith("https://") && (app == null || app.startsWith(App.OWN) || App.ALL.any { it.id == app }) }
     } catch (_: JSONException) { emptyList() }
+
+    private companion object { val DESKTOP = setOf("web.whatsapp.com", "photopea.com") }      // these want a big screen
 }

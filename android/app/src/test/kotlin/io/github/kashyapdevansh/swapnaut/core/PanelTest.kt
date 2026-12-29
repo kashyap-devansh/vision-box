@@ -54,7 +54,7 @@ class PanelTest {
 
     @Test fun everyChoiceComesRoundAgain() {
         val r = Room(); r.desk.showPanel(); r.go(600); val p = r.desk.panel; val seen = HashSet<Choice>()
-        for (page in Panel.Page.entries) {
+        for (page in Panel.Page.entries - Panel.Page.SITE - Panel.Page.ASK) {
             if (page != Panel.Page.MAIN) { r.tap(p.cards.first { it.page == page }); assertEquals(page, p.page) }
             for (c in p.cards) { val h = c.choice ?: continue; seen.add(h); val all = HashSet<Int>(); repeat(h.count) { r.tap(c); all.add(p.now[h]) }; assertEquals("$h", h.count, all.size); assertEquals("$h", h.usual, p.now[h]) }
             if (page != Panel.Page.MAIN) r.tap(r.card(Panel.Item.BACK))
@@ -88,9 +88,9 @@ class PanelTest {
     @Test fun nothingOverlaps() {
         val p = Panel(0.64)
         for (page in Panel.Page.entries) {
-            p.cards.firstOrNull { it.page == page }?.let(p::press)
+            when (page) { Panel.Page.SITE -> p.about(Panel.Site(1, "a", false, false, false)); Panel.Page.ASK -> p.ask("a", "b"); else -> p.cards.firstOrNull { it.page == page }?.let(p::press) }; assertEquals(page, p.page)
             for (a in p.cards) { assertTrue(abs(a.x) + a.halfW < Panel.HALF_W && abs(a.y) + a.halfH < Panel.HALF_H); for (b in p.cards) if (a !== b) assertTrue(abs(a.x - b.x) >= a.halfW + b.halfW || abs(a.y - b.y) >= a.halfH + b.halfH) }
-            p.cards.firstOrNull { it.item == Panel.Item.BACK }?.let(p::press)
+            (p.cards.firstOrNull { it.item == Panel.Item.BACK } ?: p.also { it.show() }.cards[0].takeIf { false })?.let(p::press)
         }
     }
 

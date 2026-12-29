@@ -55,12 +55,19 @@
             android:textAllCaps="false"
             android:textColor="@color/text"
             android:textSize="16sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal"
+        tools:ignore="ButtonStyle">
 
         <Button
             android:id="@+id/fit"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
             android:background="@drawable/button"
             android:minHeight="48dp"
             android:paddingHorizontal="22dp"
@@ -91,6 +98,19 @@
             android:minHeight="48dp"
             android:paddingHorizontal="22dp"
             android:text="@string/set_title"
+            android:textAllCaps="false"
+            android:textColor="@color/text"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/sites"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/button"
+            android:minHeight="48dp"
+            android:paddingHorizontal="22dp"
+            android:text="@string/own"
             android:textAllCaps="false"
             android:textColor="@color/text"
             android:textSize="16sp" />

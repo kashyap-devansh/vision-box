@@ -27,12 +27,12 @@ class Spring(var x: Double = 0.0, private val response: Double = 0.3, private va
 /* A window with a website in it: a slice of a cylinder around you, so every part of it is as far away. Measured in the page's
    pixels from the page's top left; the bar floats above the page, the handle below. */
 class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = null, private val steep: Double = STEEP) {
-    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, CARD,
+    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, FOLLOW, MORE, CARD,
         /** A window that isn't before you: a pinch on it brings it there. */
         BRING }
     /** Metres from you. */
     var far = far; private set
-    val Part.button get() = this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER || this == Part.CLOSE
+    val Part.button get() = this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER || this == Part.CLOSE || this == Part.FOLLOW || this == Part.MORE
     var yaw = 0.0; private set         // to the left
     var pitch = 0.0; private set
     /** Metres a pixel. */
@@ -53,6 +53,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     var seen = true
     /** The last touch on the page: where, and when (ms). */
     var touchU = 0.0; var touchV = 0.0; var touchAt = -10_000L
+    /** It comes along when you turn away; aside, above: where it is then, from where you look. */
+    var follow = false; val leash = Leash(); var aside = 0.0; var above = 0.0
     /** On its way out: it can't be used any more. */
     val closing get() = shown.to == 0.0
     private val toYaw = Spring(0.0, 0.45, 0.85); private val toPitch = Spring(0.0, 0.45, 0.85); private val toFar = Spring(far, 0.45)
@@ -118,6 +120,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         return when {
             u >= 0 && u < W && v >= 0 && v < H -> Part.PAGE
             abs(x - 366) < 50 && abs(v - BAR_Y) < 50 -> Part.CLOSE
+            abs(x + END_X) < 48 && abs(v - BAR_Y) < 50 -> Part.FOLLOW
+            abs(x - END_X) < 48 && abs(v - BAR_Y) < 50 -> Part.MORE
             x > -416 && x < 316 && abs(v - BAR_Y) < BAR_H / 2 + 8 -> if (x > BACK_X + 2 * BUTTON - 20) Part.BAR else if (x < BACK_X + BUTTON / 2) Part.BACK else Part.RELOAD
             abs(x) < 180 && abs(v - GRAB_Y) < 26 -> Part.HANDLE
             abs(x - SIDE_X) < 52 && abs(y) < 102 -> if (y < 0) Part.BIGGER else Part.SMALLER
@@ -129,14 +133,14 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     fun covers(u: Double, v: Double) = u > -24 && u < W + 24 && v > -24 && v < H + 24
 
     /** The middle of a button, from the page's middle. */
-    fun buttonX(p: Part) = when (p) { Part.BACK -> BACK_X; Part.RELOAD -> BACK_X + BUTTON; Part.CLOSE -> 366; else -> SIDE_X }
+    fun buttonX(p: Part) = when (p) { Part.BACK -> BACK_X; Part.RELOAD -> BACK_X + BUTTON; Part.CLOSE -> 366; Part.FOLLOW -> -END_X; Part.MORE -> END_X; else -> SIDE_X }
     fun buttonY(p: Part) = when (p) { Part.BIGGER -> -50; Part.SMALLER -> 50; else -> BAR_Y - H / 2 }
 
     companion object {
         /** YouTube shows three videos in a row from 994 of its units on: this is 1024 (see WebPage.DENSITY). */
         const val W = 1920; const val H = 1080; const val STEEP = PI / 3
         // The same places as in WindowLook.GLASS
-        const val BAR_W = 816; const val BAR_H = 84; const val BAR_Y = H + 84; const val BACK_X = -358; const val BUTTON = 80
+        const val BAR_W = 1020; const val END_X = 464; const val BAR_H = 84; const val BAR_Y = H + 84; const val BACK_X = -358; const val BUTTON = 80
         const val GRAB_Y = H + 152; const val SIDE_X = W / 2 + 92
         const val SMALLEST = 0.6; const val BIGGEST = 1.5; const val STEP = 1.12
         /** From its middle down to below its handle. */

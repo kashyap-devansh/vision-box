@@ -195,7 +195,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
             glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
-            for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
+            for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
             drawMenu(); drawPanel(); drawRest()
             val win = desk.at
             if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
@@ -393,9 +393,10 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         // the one pointed at last: its light lies over the others
         for (k in 0..1) {
             for (i in m.windows.indices) { val c = m.windows[i]; if ((c === m.hot) == (k == 1)) card(s, c, layers[c.window?.id], if (c.window === desk.front) 0xff9a5a else 0x8aa0ff) }
-            for (i in m.apps.indices) { val c = m.apps[i]; if ((c === m.hot) == (k == 1)) card(s, c, if (i == 0) tube() else null, c.app?.color ?: 0) }
+            val cards = m.cards; for (i in cards.indices) { val c = cards[i]; if ((c === m.hot) == (k == 1)) card(s, c, if (c === m.apps[0]) tube() else null, c.app?.color ?: 0) }
         }
         card(s, 0.0, Menu.PILL_Y, Menu.PILL_W, Menu.PILL_H, Menu.PILL_H, 0, 0.0, false, 0, false)
+        val o = m.star; card(s, o.x, o.y, o.halfW, o.halfH, o.halfH, 0x8ab8ff, o.hot.x, m.hot === o && desk.pressed == WebWindow.Part.CARD, 0, false)
         val g = m.gear; card(s, g.x, g.y, g.halfW, g.halfH, g.halfH, 0x8ab8ff, g.hot.x, m.hot === g && desk.pressed == WebWindow.Part.CARD, 0, false)
         write(s, menuInk, 0.0, (Menu.HIGH + Menu.LOW) / 2, Menu.LEFT + 20, (Menu.LOW - Menu.HIGH) / 2)
     }

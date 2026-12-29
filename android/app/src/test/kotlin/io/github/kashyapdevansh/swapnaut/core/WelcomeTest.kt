@@ -57,9 +57,13 @@ class WelcomeTest {
     @Test fun thenTheLesson() {
         val p = Person(); p.until(Welcome.Step.HAND, 24_000); p.go(2000); assertEquals(Welcome.Say.HAND, p.w.words); p.until(Welcome.Step.GRAB, 2000, "open"); p.go(1500, "open"); assertFalse("an open palm opens no menu yet", p.desk.menu.open)
         p.until(Welcome.Step.APPS, 17_000); p.go(1500, "open"); assertTrue(p.desk.menu.open)
-        p.until(Welcome.Step.NAME, 4500); assertEquals("dark all through the lesson", Welcome.DULL, p.w.dark.x, 0.02); assertFalse(p.desk.menu.open); p.until(Welcome.Step.DONE, 9500); p.go(4000)
+        p.until(Welcome.Step.FIST, 4500); p.go(700, "point"); assertEquals(Welcome.Say.FIST, p.w.words); assertTrue(p.desk.menu.open)
+        p.until(Welcome.Step.TWO, 3000, "fist"); assertFalse(p.desk.menu.open); p.go(900, "point"); assertEquals(Welcome.Say.TWO, p.w.words)
+        p.go(2500, "two"); assertTrue(p.desk.hidden); p.go(900, "point"); assertEquals(Welcome.Say.TWO_BACK, p.w.words); p.until(Welcome.Step.CROSS, 3000, "two"); assertFalse(p.desk.hidden)
+        p.go(900, "point"); assertEquals(Welcome.Say.CROSS, p.w.words); assertEquals(3, p.desk.windows.size)
+        p.until(Welcome.Step.NAME, 3000, "crossed"); assertTrue(p.desk.windows.isEmpty()); assertEquals("dark all through the lesson", Welcome.DULL, p.w.dark.x, 0.02); assertFalse(p.desk.menu.open); p.until(Welcome.Step.DONE, 9500); p.go(4000)
         assertTrue(p.w.over); assertEquals(1, p.done); assertEquals(Desk.Allow.ALL, p.desk.allow); assertTrue("and now: choose", p.desk.menu.open)
-        assertEquals(listOf(Welcome.Sound.BOOT, Welcome.Sound.COME, Welcome.Sound.OPEN, Welcome.Sound.LAND, Welcome.Sound.TICK, Welcome.Sound.APPS, Welcome.Sound.NAME), p.sounds); assertEquals(2, p.buzzes)
+        assertEquals(listOf(Welcome.Sound.BOOT, Welcome.Sound.COME, Welcome.Sound.OPEN, Welcome.Sound.LAND, Welcome.Sound.TICK, Welcome.Sound.APPS, Welcome.Sound.TICK, Welcome.Sound.TICK, Welcome.Sound.NAME), p.sounds); assertEquals(2, p.buzzes)
     }
 
     @Test fun movingTheWindowGoesOn() {
@@ -77,6 +81,11 @@ class WelcomeTest {
 
     @Test fun withoutAnyHandTheButtonIsEnough() {
         val p = Person(); p.until(Welcome.Step.HAND, 24_000); p.go(9000); assertEquals(Welcome.Step.HAND, p.w.step); assertEquals(Welcome.Say.HAND_HELP, p.w.words)
-        repeat(13) { p.w.next(); p.go(3000) }; assertEquals(1, p.done); assertEquals(1, p.films)
+        repeat(16) { p.w.next(); p.go(3000) }; assertEquals(1, p.done); assertEquals(1, p.films)
+    }
+
+    @Test fun whoDoesNothingGetsThroughToo() {
+        val p = Person(); p.until(Welcome.Step.APPS, 75_000); p.until(Welcome.Step.FIST, 20_000); p.until(Welcome.Step.TWO, 15_000); p.until(Welcome.Step.CROSS, 23_000); p.until(Welcome.Step.NAME, 15_000); p.go(14_000)
+        assertEquals(1, p.done); assertFalse(p.desk.hidden); assertEquals(3, p.desk.windows.size)
     }
 }

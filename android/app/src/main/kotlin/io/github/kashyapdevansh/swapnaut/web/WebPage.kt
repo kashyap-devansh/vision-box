@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.Display
@@ -16,6 +18,7 @@ import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.ValueCallback
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -27,12 +30,19 @@ import io.github.kashyapdevansh.swapnaut.core.PageTouch
 
 /* A real website, on a display that exists only as a picture for our window (Chromium's documented way: video keeps working).
    Pinches come in as touches. Everything here on the main thread. */
-class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val start: String, private val onInfo: (title: String, site: String, loading: Boolean) -> Unit) {
+class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val start: String, private var desktop: Boolean, private val out: Out) {
+    interface Out {
+        fun info(title: String, site: String, loading: Boolean)
+        fun sign(url: String, icon: Bitmap)
+        /** It wants to keep a file on the phone, or have one. False: not now. */
+        fun download(url: String, agent: String, about: String?, kind: String?, size: Long)
+        fun choose(params: WebChromeClient.FileChooserParams, chosen: ValueCallback<Array<Uri>>): Boolean
+    }
     private var display: VirtualDisplay? = null
     private var show: Screen? = null
     private var downAt = 0L
     private var title = ""; private var site = ""; private var loading = true
-    private fun tell() = onInfo(title, site, loading)
+    private fun tell() = out.info(title, site, loading)
 
     /** Where to draw. Null: nowhere for now; the page goes on, and shows itself on the next one. */
     fun attach(surface: Surface?) {
@@ -60,6 +70,19 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     val name get() = title
     fun back() { show?.back() }
     fun reload() { show?.web?.reload() }
+    val large get() = desktop
+    /** As a computer would see it, or a phone. */
+    fun asDesktop(on: Boolean) { desktop = on; show?.web?.let { agent(it); it.loadUrl(url) } }
+    private fun agent(v: WebView) {
+        v.settings.userAgentString = null      // (its own one again)
+        val version = Regex("Chrome/[0-9.]+").find(v.settings.userAgentString ?: "")?.value
+        if (desktop && version != null) v.settings.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $version Safari/537.36"
+        v.settings.useWideViewPort = desktop; v.settings.loadWithOverviewMode = desktop
+    }
+    fun home() { show?.open(home) }
+    /** All it remembers is gone: it begins again. */
+    fun forget() { forgetting = true; show?.web?.let { it.stopLoading(); it.clearCache(true); it.loadUrl(home) } }
+    private var forgetting = false
     fun pause() { show?.web?.onPause() }
     fun resume() { asleep = false; show?.web?.onResume() }
     /** Not used now: it stands still. But first it may load and draw itself once, or its window would be black. */
@@ -92,6 +115,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     setSupportMultipleWindows(false); setGeolocationEnabled(false)
                 }
+                agent(v)
+                v.setDownloadListener { u, a, about, kind, size -> out.download(u, a, about, kind, size) }
                 v.webViewClient = client; v.webChromeClient = chrome
                 box.addView(v, 0, FrameLayout.LayoutParams(MATCH, MATCH))
             }
@@ -112,6 +137,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                 return true
             }
             override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) { val s = site(url); if (s != site) title = ""; site = s; tell() }
+            override fun onPageFinished(v: WebView, url: String?) { if (forgetting) { forgetting = false; v.clearHistory() } }
             /** The page crashed. Without this the whole app would go with it. */
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
                 Log.w(TAG, "Page gone, crashed: ${d.didCrash()}")
@@ -126,6 +152,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                 if (full != null) { done.onCustomViewHidden(); return }
                 full = v; fullDone = done; web?.visibility = View.INVISIBLE; box.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
             }
+            override fun onReceivedIcon(v: WebView, icon: Bitmap?) { val u = v.url; if (icon != null && u != null) out.sign(u, icon) }
+            override fun onShowFileChooser(v: WebView, chosen: ValueCallback<Array<Uri>>, params: FileChooserParams) = out.choose(params, chosen)
             override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: ""; tell() }
             override fun onProgressChanged(v: WebView, percent: Int) { val l = percent < 100; if (l != loading) { loading = l; tell(); if (!l) drawnSoon(v, PAINTS) } }
             override fun onHideCustomView() = leaveFull()

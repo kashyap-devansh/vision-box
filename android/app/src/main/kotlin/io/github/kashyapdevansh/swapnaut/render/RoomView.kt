@@ -67,7 +67,11 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun changed(s: Settings) { roomCamera.sharp(s[Choice.SHARP]); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
         override fun again(i: Panel.Item) { post { pages.again(i == Panel.Item.FIT) } }
         override fun rest() { tick.thud(); restDrawn = false; if (desk.panel.now.on(Choice.SOUNDS)) post { MediaPlayer.create(context, R.raw.first_land)?.apply { setOnCompletionListener { it.release() }; start() } } }
-        override fun full() { fullUntil = SystemClock.elapsedRealtime() + 4000 }
+        override fun full() = say(R.string.full)
+        override fun more(w: WebWindow) { if (w.id > 0) post { pages.about(w.id)?.let { s -> gl.post { if (desk.windows.any { it.id == s.id && !it.closing }) desk.showSite(s) } } } }
+        override fun site(i: Panel.Item, id: Int) { post { pages.site(i, id); if (i != Panel.Item.HOME) pages.about(id)?.let { s -> gl.post { if (desk.panel.page == Panel.Page.SITE) desk.panel.about(s) } } } }
+        override fun answer(yes: Boolean) { post { pages.answer(yes) } }
+        override fun clear() { post { pages.clear() } }
         override fun note(what: String) { notes += " $what" }
         override fun turned(e: HandPointer.Event, late: Long) { pinches.append(if (e == HandPointer.Event.DOWN) " [" else " ]").append(late); if (e != HandPointer.Event.DOWN) pinches.append('~').append(desk.moved.toInt()) }
     }, if (vr) 1.0 else 0.64, 2.0)
@@ -96,6 +100,13 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         fun fitted(l: Lens)
         fun welcomed()
         fun changed(s: Settings)
+        /** What's known of a window's website; and to do something with it. */
+        fun about(id: Int): Panel.Site?
+        fun site(i: Panel.Item, id: Int)
+        fun answer(yes: Boolean)
+        fun clear()
+        /** Of a website the user keeps: its sign. (From the drawing thread) */
+        fun sign(app: App): android.graphics.Bitmap?
         /** Fit to the box once more, or the first minute. */
         fun again(fit: Boolean) }
     private class Info(val title: String, val site: String, val loading: Boolean)
@@ -104,6 +115,12 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     /** A new window; place: where it was the last time. */
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
     fun showPanel() { gl.post { desk.showPanel() } }
+    /** The websites the user keeps in the menu. */
+    fun setSites(all: List<App>) { gl.post { desk.menu.sites = all; menuState = 0 } }
+    fun ask(title: String, text: String) { gl.post { if (desk.allow == Desk.Allow.ALL) desk.ask(title, text) else post { pages.answer(false) } } }
+    /** A few words on the window you use, for a few seconds. */
+    fun say(id: Int) { gl.post { words4 = id; wordsUntil = SystemClock.elapsedRealtime() + 5000 } }
+    private var words4 = 0; private var wordsUntil = 0L
     /** For tests: the reminder in a few seconds. */
     fun restSoon() { gl.post { desk.rest.soon(desk.panel.now.rest) } }
     fun toggleMenu() { gl.post { notes += " KEY"; fit?.next() ?: greeted()?.next() ?: desk.toggleMenu() } }
@@ -137,7 +154,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         MediaPlayer.create(context, FILMS[-id].first, null, AudioManager.AUDIO_SESSION_ID_GENERATE)?.apply { films[id] = this; setSurface(on); isLooping = true; setVolume(0f, 0f); start() }
     }
     fun quiet(on: Boolean) { gl.post { sounds?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
-    private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var awake = emptySet<Int>(); private var fullUntil = 0L
+    private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var awake = emptySet<Int>()
     private var battery = ""; private var batteryAt = 0L
     /** A YouTube window on its way out: what it shows is kept for the menu. */
     private fun keep(w: WebWindow) {
@@ -160,7 +177,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     fun button() { gl.post { fit?.next() ?: greeted()?.next() ?: desk.toFront() } }
     private fun greeted() = welcome?.takeIf { it.step != Welcome.Step.DONE }
     /** A finger on the screen, in pixels: it presses what it's on; beside the window it brings everything back in front. */
-    fun finger(e: HandPointer.Event?, x: Float, y: Float) { gl.post { if (desk.allow == Desk.Allow.NOTHING) { if (e == HandPointer.Event.UP) greeted()?.next(); return@post }; view?.let { val t = DoubleArray(2); it.tangents(0, 2.0 * x / width - 1, 2.0 * y / height - 1, t); desk.finger(e, t[0], t[1]) } } }
+    fun finger(e: HandPointer.Event?, x: Float, y: Float) { gl.post { if (!desk.hands) { if (e == HandPointer.Event.UP) greeted()?.next(); return@post }; view?.let { val t = DoubleArray(2); it.tangents(0, 2.0 * x / width - 1, 2.0 * y / height - 1, t); desk.finger(e, t[0], t[1]) } } }
     /** For the numbers: what the motion sensors say. */
     @Volatile var motion: () -> String = { "" }
     fun setTurned(degrees: Int) { turned = degrees }
@@ -248,12 +265,12 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
 
     /** Drawn again only when something on it changed. */
     private fun drawBars(r: RoomRenderer) {
-        val warning = note ?: if (SystemClock.elapsedRealtime() < fullUntil) context.getString(R.string.full) else if (handsFail) context.getString(R.string.hands_failed) else if (desk.hand.tooClose) context.getString(R.string.too_close) else null
+        val warning = note ?: if (SystemClock.elapsedRealtime() < wordsUntil) context.getString(words4) else if (handsFail) context.getString(R.string.hands_failed) else if (desk.hand.tooClose) context.getString(R.string.too_close) else null
         val f = desk.front
         for ((id, l) in r.layers) {
-            val i = infos[id]; val n = if (id == f?.id) warning else null; l.busy = i?.loading ?: true
-            val state = ((i?.site ?: "").hashCode() * 31 + n.hashCode()) * 31 + (i?.title ?: "").hashCode() + 1
-            if (state != l.barState) { l.barState = state; l.setBar(bar.draw(i?.title ?: "", i?.site ?: "", n)) }
+            val follows = desk.windows.any { it.id == id && it.follow }; val i = infos[id]; val n = if (id == f?.id) warning else null; l.busy = i?.loading ?: true
+            val state = ((i?.site ?: "").hashCode() * 31 + n.hashCode()) * 31 + (i?.title ?: "").hashCode() * 2 + (if (follows) 1 else 0) + 1
+            if (state != l.barState) { l.barState = state; l.setBar(bar.draw(i?.title ?: "", i?.site ?: "", n, follows)) }
         }
     }
 
@@ -263,11 +280,11 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val time = DateFormat.getTimeFormat(context).format(Date())
         val d = time.hashCode() * 31 + battery.hashCode() + 1
         if (desk.menu.sheet.shown.x > 0.01) {
-            var s = d; for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()
-            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, ::title, pages.last, time, battery)) }
+            var s = d * 2 + (if (desk.menu.own) 1 else 0); for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()
+            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, ::title, pages.last, time, battery, pages::sign)) }
         }
         val p = desk.panel
-        if (p.sheet.shown.x > 0.01) { val s = (p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 2 + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }
+        if (p.sheet.shown.x > 0.01) { val s = ((p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 31 + (p.site?.hashCode() ?: 0) + p.question.hashCode()) * 2 + (if (p.asking > 0) 64 else 0) + (if (p.cleared) 128 else 0) + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }
         if (!restDrawn && desk.rest.sheet.shown.to == 1.0) { restDrawn = true; r.setRest(choices.rest(p.now.rest)) }
         var n = 0; var same = true; for (i in desk.windows.indices.reversed()) { if (n == AWAKE) break; if (desk.windows[i].id !in awake) same = false; n++ }
         if (!same || n != awake.size) { val ids = desk.windows.takeLast(AWAKE).map { it.id }.toSet(); awake = ids; post { pages.awake(ids) } }

@@ -9,8 +9,8 @@ import kotlin.math.hypot
    asked of you, one thing at a time, and each has a way on for someone whose hand isn't seen. Times in ms, places in metres
    from your eyes. */
 class Welcome(private val desk: Desk, halfW: Double, far: Double, private val out: Out) {
-    enum class Step { BOOT, QUIET, GLOBE, OPEN, HAND, GRAB, APPS, NAME, DONE }
-    enum class Say { LOGO, UP, HAND, HAND_HELP, GRAB, PALM, NAME }
+    enum class Step { BOOT, QUIET, GLOBE, OPEN, HAND, GRAB, APPS, FIST, TWO, CROSS, NAME, DONE }
+    enum class Say { LOGO, UP, HAND, HAND_HELP, GRAB, PALM, FIST, TWO, TWO_BACK, CROSS, NAME }
     enum class Sound { BOOT, COME, LAND, OPEN, TICK, APPS, NAME }
     interface Out {
         /** The windows with the films: before you, to the right, to the left. */
@@ -54,7 +54,11 @@ class Welcome(private val desk: Desk, halfW: Double, far: Double, private val ou
         Step.HAND -> Unit
         Step.GRAB -> { desk.allow = Desk.Allow.GRAB; say = Say.GRAB; carried = false }
         Step.APPS -> { desk.allow = Desk.Allow.PALM; out.sound(Sound.TICK); say = Say.PALM; from = 0.0 }
-        Step.NAME -> { desk.hideMenu(); desk.allow = Desk.Allow.NOTHING; veil.to = 0.62; out.sound(Sound.NAME); say = null }
+        // The menu is open: a fist closes it. Its cards step back, or nobody could read what's said
+        Step.FIST -> { desk.allow = Desk.Allow.FIST; veil.to = 0.6; say = Say.FIST }
+        Step.TWO -> { desk.hideMenu(); veil.to = 0.0; desk.allow = Desk.Allow.TWO; out.sound(Sound.TICK); say = Say.TWO }
+        Step.CROSS -> { desk.unhide(); desk.allow = Desk.Allow.CROSS; out.sound(Sound.TICK); say = Say.CROSS }
+        Step.NAME -> { desk.hideMenu(); desk.unhide(); desk.allow = Desk.Allow.NOTHING; veil.to = 0.62; out.sound(Sound.NAME); say = null }
         Step.DONE -> { veil.to = 0.0; dark.to = 0.0; say = null; out.done() }
         Step.QUIET -> say = null
         Step.BOOT -> Unit
@@ -71,7 +75,10 @@ class Welcome(private val desk: Desk, halfW: Double, far: Double, private val ou
         Step.GLOBE -> go(Step.OPEN)
         Step.HAND -> go(Step.GRAB)
         Step.GRAB -> go(Step.APPS)
-        Step.APPS -> if (desk.menu.open) go(Step.NAME) else desk.showMenu()
+        Step.APPS -> if (desk.menu.open) go(Step.FIST) else desk.showMenu()
+        Step.FIST -> go(Step.TWO)
+        Step.TWO -> go(Step.CROSS)
+        Step.CROSS -> go(Step.NAME)
         Step.NAME -> go(Step.DONE)
         Step.OPEN, Step.DONE -> Unit
     } }
@@ -109,8 +116,11 @@ class Welcome(private val desk: Desk, halfW: Double, far: Double, private val ou
                 if (desk.carrying) { carried = true; say = null; near = now }
                 if (carried && !desk.carrying && now - near > 900 || !carried && age > 16_000) go(Step.APPS)
             }
-            Step.APPS -> if (desk.menu.open) { if (from == 0.0) { from = now.toDouble(); out.sound(Sound.APPS); say = null } else if (now - from > 3200) go(Step.NAME) }
-                else if (from != 0.0) go(Step.NAME) else if (age > 14_000) desk.showMenu()
+            Step.APPS -> if (desk.menu.open) { if (from == 0.0) { from = now.toDouble(); out.sound(Sound.APPS); say = null } else if (now - from > 3200) go(Step.FIST) }
+                else if (from != 0.0) go(Step.TWO) else if (age > 14_000) desk.showMenu()
+            Step.FIST -> if (!desk.menu.open || age > 14_000) go(Step.TWO)
+            Step.TWO -> { if (desk.hidden) say = Say.TWO_BACK; if (say == Say.TWO_BACK && !desk.hidden || desk.front == null || age > 22_000) go(Step.CROSS) }
+            Step.CROSS -> if (desk.front == null && age > 300 || age > 14_000) go(Step.NAME)
             Step.NAME -> if (age > 8400) go(Step.DONE) else if (age > 750) say = Say.NAME
             // (the name goes first, then the apps come)
             Step.DONE -> if (desk.allow == Desk.Allow.NOTHING && age > 1100) { desk.allow = Desk.Allow.ALL; desk.showMenu() }
