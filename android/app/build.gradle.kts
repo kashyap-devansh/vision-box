@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kashyapdevansh.swapnaut"
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.2.1"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "COMMIT", "\"${commit.get()}\"")
     }
@@ -67,5 +67,6 @@ val copyCredits = tasks.register<CopyCredits>("copyCredits") { from = rootProjec
 androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyCredits, CopyCredits::into) }
 
 dependencies {
+    compileOnly(libs.annotation)
     testImplementation(libs.junit)
 }

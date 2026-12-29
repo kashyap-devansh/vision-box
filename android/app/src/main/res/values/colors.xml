@@ -5,4 +5,5 @@
     <color name="text">#F2F5FA</color>
     <color name="text_soft">#A9B4C6</color>
     <color name="accent">#5FA8FF</color>
+    <color name="warning">#FFC46B</color>
 </resources>

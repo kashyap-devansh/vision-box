@@ -55,6 +55,7 @@ const TESTS = [
   {name: 'compat', url: '?nohands', w: 915, h: 412, script: 'compat'},
   {name: 'look', url: N, w: 1280, h: 720, script: 'look'},
   {name: 'ads', url: N, w: 915, h: 412, script: 'ads'},
+  {name: 'shaders', url: N, w: 915, h: 412, script: 'shaders'},
 ];
 const LIMIT = 180e3;   // a test that takes longer than this is stuck
 

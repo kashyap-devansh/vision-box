@@ -29,7 +29,7 @@ class RulesTest {
         val en = strings("values"); val hi = strings("values-hi")
         assertTrue(en.isNotEmpty())
         assertEquals(en.keys, hi.keys)
-        val gaps = Regex("""%\d\$[sd]""")
+        val gaps = Regex("""%\d\$[.\d]*[sdf]""")
         for ((k, v) in en) assertEquals(k, gaps.findAll(v).map { it.value }.toSet(), gaps.findAll(hi.getValue(k)).map { it.value }.toSet())
     }
 }

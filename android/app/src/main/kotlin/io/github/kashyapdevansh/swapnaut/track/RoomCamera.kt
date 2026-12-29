@@ -1,0 +1,155 @@
+package io.github.kashyapdevansh.swapnaut.track
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.SessionConfiguration
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Log
+import android.util.Range
+import android.util.Size
+import android.view.Surface
+import io.github.kashyapdevansh.swapnaut.core.CameraAngle
+import kotlin.math.abs
+
+/** The back camera, into a texture. Opened again by itself when another app gives it back. */
+class RoomCamera(context: Context, private val onState: (State) -> Unit) {
+    enum class State { RUNNING, NONE, BUSY, BLOCKED, FAILED }
+
+    private val manager = context.getSystemService(CameraManager::class.java)
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    // Below: only touched on the camera's thread
+    private var device: CameraDevice? = null
+    private var target: Surface? = null
+    private var opening = false
+
+    /** The camera to use, its picture's size and its angle. Null: this phone has no back camera. */
+    class Choice(val id: String, val size: Size, val angle: CameraAngle)
+    val choice: Choice? by lazy { try { choose() } catch (e: CameraAccessException) { Log.w(TAG, "No camera list", e); null } }
+
+    /** From the time stamped on a picture to when its middle was taken: rows are taken one after the other. */
+    @Volatile var toMiddle = 15_000_000L; private set
+
+    private fun choose(): Choice? {
+        for (id in manager.cameraIdList) {
+            val c = manager.getCameraCharacteristics(id)
+            if (c[CameraCharacteristics.LENS_FACING] != CameraMetadata.LENS_FACING_BACK) continue
+            val sizes = c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(SurfaceTexture::class.java) ?: continue
+            // The sensor's whole height (4:3): most room. About 1440 x 1080: as sharp as the lenses show, and not hot.
+            val size = sizes.filter { it.width * 3 == it.height * 4 }.minByOrNull { abs(it.height - 1080) } ?: sizes.minByOrNull { abs(it.height - 1080) } ?: continue
+            return Choice(id, size, angle(c, size))
+        }
+        return null
+    }
+
+    private fun angle(c: CameraCharacteristics, size: Size): CameraAngle {
+        val px = c[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]!!
+        val w = px.width().toDouble(); val h = px.height().toDouble()
+        val shape = size.width.toDouble() / size.height; val turned = c[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
+        val k = c[CameraCharacteristics.LENS_INTRINSIC_CALIBRATION]
+        if (k != null && k.size >= 4 && k[0] > w / 4 && k[1] > w / 4 && abs(k[2] / w - 0.5) < 0.1 && abs(k[3] / h - 0.5) < 0.1)
+            return CameraAngle.of(k[0].toDouble(), k[1].toDouble(), k[2].toDouble(), k[3].toDouble(), w, h, turned, shape)
+        val mm = c[CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE]; val f = c[CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS]?.firstOrNull()
+        val fx = if (mm != null && f != null && mm.width > 0) f / mm.width * w else 0.8 * w   // (0.8: a usual phone, 64° across)
+        return CameraAngle.of(fx, fx, w / 2, h / 2, w, h, turned, shape)
+    }
+
+    @Synchronized fun start(texture: SurfaceTexture) {
+        val c = choice ?: return onState(State.NONE)
+        if (thread != null) return
+        val t = HandlerThread("camera").also { it.start(); thread = it }
+        val h = Handler(t.looper).also { handler = it }
+        h.post {
+            texture.setDefaultBufferSize(c.size.width, c.size.height)
+            target = Surface(texture)
+            manager.registerAvailabilityCallback(available, h)   // (says at once whether it's free: that opens it)
+        }
+    }
+
+    /** Waits until the camera is let go of, so the next app (or we, coming back) can have it. */
+    @Synchronized fun stop() {
+        val t = thread ?: return
+        manager.unregisterAvailabilityCallback(available)
+        handler?.post { device?.close(); device = null; opening = false; target?.release(); target = null }
+        t.quitSafely(); t.join(1500)
+        thread = null; handler = null
+    }
+
+    private val available = object : CameraManager.AvailabilityCallback() {
+        override fun onCameraAvailable(id: String) { if (id == choice?.id) open(id) }
+        override fun onCameraUnavailable(id: String) { if (id == choice?.id && device == null && !opening) onState(State.BUSY) }
+    }
+
+    @SuppressLint("MissingPermission")   // the room is only opened with the permission given; taken away later: caught
+    private fun open(id: String) {
+        if (device != null || opening || target == null) return
+        opening = true
+        try { manager.openCamera(id, opened, handler) } catch (e: CameraAccessException) { failed(e) } catch (e: SecurityException) { opening = false; onState(State.BLOCKED); Log.w(TAG, e) }
+    }
+
+    private fun failed(e: Exception) { opening = false; Log.w(TAG, "Camera", e); onState(State.FAILED) }
+
+    private val opened = object : CameraDevice.StateCallback() {
+        override fun onOpened(d: CameraDevice) {
+            opening = false
+            val to = target; if (to == null) { d.close(); return }
+            device = d
+            try { session(d, to) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { failed(e) }
+        }
+        override fun onDisconnected(d: CameraDevice) { opening = false; d.close(); device = null; onState(State.BUSY) }
+        override fun onError(d: CameraDevice, error: Int) {
+            opening = false; d.close(); device = null; Log.w(TAG, "Camera error $error")
+            onState(when (error) { ERROR_CAMERA_IN_USE, ERROR_MAX_CAMERAS_IN_USE -> State.BUSY; ERROR_CAMERA_DISABLED -> State.BLOCKED; else -> State.FAILED })
+        }
+    }
+
+    private fun session(d: CameraDevice, to: Surface) {
+        val out = OutputConfiguration(to)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) out.timestampBase = OutputConfiguration.TIMESTAMP_BASE_SENSOR   // the same clock as the motion sensors
+        val h = handler ?: return
+        d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, listOf(out), { h.post(it) }, object : CameraCaptureSession.StateCallback() {
+            override fun onConfigured(s: CameraCaptureSession) {
+                try { s.setRepeatingRequest(request(d, to), times, h); onState(State.RUNNING) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { Log.i(TAG, "Closed while starting", e) }
+            }
+            override fun onConfigureFailed(s: CameraCaptureSession) { Log.w(TAG, "Session refused"); onState(State.FAILED) }
+        }))
+    }
+
+    private fun request(d: CameraDevice, to: Surface): CaptureRequest {
+        val c = manager.getCameraCharacteristics(d.id)
+        fun has(k: CameraCharacteristics.Key<IntArray>, v: Int) = c[k]?.contains(v) == true
+        return d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+            addTarget(to)
+            set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate(c[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]))
+            if (has(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+            // Both would move the picture on their own, away from where the phone points
+            set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+            if (has(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION, CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)) set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)
+        }.build()
+    }
+
+    /** A steady 30 where there is one: a slower one in the dark would smear and come late. */
+    private fun rate(all: Array<Range<Int>>?): Range<Int>? = all?.filter { it.upper <= 30 }?.maxWithOrNull(compareBy({ it.upper }, { it.lower })) ?: all?.firstOrNull()
+
+    private val times = object : CameraCaptureSession.CaptureCallback() {
+        override fun onCaptureCompleted(s: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
+            val e = result[CaptureResult.SENSOR_EXPOSURE_TIME] ?: return; val rows = result[CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW] ?: 0L
+            toMiddle = ((e + rows) / 2).coerceIn(0L, 60_000_000L)
+        }
+    }
+
+    private companion object { const val TAG = "Swapnaut" }
+}

@@ -1,45 +1,57 @@
 package io.github.kashyapdevansh.swapnaut
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.os.Build
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.TextView
 
 /** The start screen: full screen, landscape, the screen stays on. */
 class MainActivity : Activity() {
+    private var vr = true
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        vr = state?.getBoolean(RoomActivity.VR) ?: true
         setContentView(R.layout.main)
         findViewById<TextView>(R.id.version).text = version()
         findViewById<View>(R.id.about).setOnClickListener { about() }
+        findViewById<View>(R.id.box).setOnClickListener { enter(true) }
+        findViewById<View>(R.id.hand).setOnClickListener { enter(false) }
+        // For tests over the cable: straight in, with a drawn grid in place of the camera
+        if (state == null && intent.hasExtra(RoomActivity.PATTERN)) open(intent.getBooleanExtra(RoomActivity.VR, true), true)
     }
 
-    // The bars come back after a dialog, a call or a swipe: hide them again each time we get the focus.
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideBars()
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putBoolean(RoomActivity.VR, vr) }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) window.hideBars() }
+
+    private fun enter(vr: Boolean) {
+        this.vr = vr
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open(vr, false)
+        else requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA)
     }
 
-    private fun hideBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.run {
-                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                hide(WindowInsets.Type.systemBars())
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-        }
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code != CAMERA || results.isEmpty()) return
+        if (results[0] == PackageManager.PERMISSION_GRANTED) return open(vr, false)
+        val dialog = AlertDialog.Builder(this).setMessage(R.string.camera_why).setNegativeButton(R.string.close, null)
+        // Refused for good: Android won't ask again, only its settings can change it
+        if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) dialog.setPositiveButton(R.string.again) { _, _ -> enter(vr) }
+        else dialog.setPositiveButton(R.string.settings) { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }
+        dialog.show()
     }
+
+    private fun open(vr: Boolean, pattern: Boolean) =
+        startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern))
 
     private fun version() = getString(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.COMMIT)
 
@@ -51,4 +63,6 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.close, null)
             .show()
     }
+
+    private companion object { const val CAMERA = 1 }
 }

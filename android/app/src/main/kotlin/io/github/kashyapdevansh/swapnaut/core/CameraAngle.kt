@@ -1,0 +1,34 @@
+package io.github.kashyapdevansh.swapnaut.core
+
+import kotlin.math.min
+
+/** Where the edges of the camera's picture are, as tangents, with the phone upright and seen from behind its screen. */
+class CameraAngle(val left: Double, val right: Double, val bottom: Double, val top: Double) {
+    companion object {
+        /** From the camera's own numbers: focal length and middle in pixels of its sensor (w x h px), how the sensor sits in
+         *  the phone (0, 90, 180, 270), and the shape of the picture asked for (long side / short side, cut from the middle). */
+        fun of(fx: Double, fy: Double, cx: Double, cy: Double, w: Double, h: Double, orientation: Int, shape: Double): CameraAngle {
+            val cw = min(w, h * shape); val ch = min(h, w / shape)
+            val x0 = ((w - cw) / 2 - cx) / fx; val x1 = ((w + cw) / 2 - cx) / fx      // to the right on the sensor
+            val y0 = ((h - ch) / 2 - cy) / fy; val y1 = ((h + ch) / 2 - cy) / fy      // down on the sensor
+            return when (orientation) {
+                90 -> CameraAngle(-y1, -y0, -x1, -x0)
+                180 -> CameraAngle(-x1, -x0, y0, y1)
+                270 -> CameraAngle(y0, y1, x0, x1)
+                else -> CameraAngle(x0, x1, -y1, -y0)
+            }
+        }
+    }
+}
+
+object Clock {
+    /** A picture's or reading's time on the clock that also counts sleep (now: `real`). Some phones stamp by the one that
+     *  stands still in sleep (now: `awake`). Neither fits: about the usual delay ago. */
+    fun toReal(t: Long, real: Long, awake: Long): Long {
+        if (real - t in 0..SENSIBLE) return t
+        if (awake - t in 0..SENSIBLE) return t + (real - awake)
+        return real - USUAL
+    }
+    private const val SENSIBLE = 1_000_000_000L
+    private const val USUAL = 60_000_000L
+}
