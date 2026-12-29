@@ -24,9 +24,11 @@ import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
+import io.github.kashyapdevansh.swapnaut.core.Field
 import io.github.kashyapdevansh.swapnaut.core.Fit
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
+import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
 import io.github.kashyapdevansh.swapnaut.core.Panel
@@ -34,6 +36,7 @@ import io.github.kashyapdevansh.swapnaut.core.Settings
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
 import io.github.kashyapdevansh.swapnaut.core.Welcome
+import io.github.kashyapdevansh.swapnaut.core.Words
 import io.github.kashyapdevansh.swapnaut.track.HandModel
 import io.github.kashyapdevansh.swapnaut.track.RoomCamera
 import io.github.kashyapdevansh.swapnaut.web.WebPage
@@ -72,11 +75,31 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun site(i: Panel.Item, id: Int) { post { pages.site(i, id); if (i != Panel.Item.HOME) pages.about(id)?.let { s -> gl.post { if (desk.panel.page == Panel.Page.SITE) desk.panel.about(s) } } } }
         override fun answer(yes: Boolean) { post { pages.answer(yes) } }
         override fun clear() { post { pages.clear() } }
+        override fun type(id: Int, e: Keyboard.Edit, n: Int) { post { pages[id]?.type(e, n) } }
+        override fun enter(id: Int) { post { pages[id]?.enter() } }
+        override fun typed(id: Int, left: Boolean) { post { pages[id]?.typed(left) } }
+        override fun listen(on: Boolean, hindi: Boolean) { post { pages.listen(on, hindi) } }
+        override fun placed(p: Keyboard.Place?) { post { pages.placed(p) } }
         override fun note(what: String) { notes += " $what" }
         override fun turned(e: HandPointer.Event, late: Long) { pinches.append(if (e == HandPointer.Event.DOWN) " [" else " ]").append(late); if (e != HandPointer.Event.DOWN) pinches.append('~').append(desk.moved.toInt()) }
-    }, if (vr) 1.0 else 0.64, 2.0)
+    }, if (vr) 1.0 else 0.64, 2.0, if (vr) 0.9 else 0.86)
     private val tick = Tick(context).also { it.strength = settings[Choice.BUZZ] }
     init { desk.set(settings) }
+    private val board = BoardDrawing(context); private var keysState = 0; private var topState = 0; private var hotKey: Keyboard.Key? = null; private var hotState = 0
+    // (reading and sorting the words takes a moment: not on the way to the first picture)
+    init { Thread({ fun list(id: Int) = Words(resources.openRawResource(id).bufferedReader().readLines())
+        val a = list(R.raw.words_en); val b = list(R.raw.words_hi); gl.post { desk.keys.latin = a; desk.keys.devanagari = b } }, "words").start() }
+    private fun drawKeys(r: RoomRenderer) {
+        val k = desk.keys; if (k.sheet.shown.x < 0.01) return
+        val color = desk.panel.now[Choice.COLOUR]
+        val s = k.keysState * 8 + color; if (s != keysState) { keysState = s; r.setKeys(board.keys(k, RoomRenderer.FULL[color])) }
+        val t = k.topState * 2 + (if (k.listening) 1 else 0); if (t != topState) { topState = t; r.setTop(board.top(k)) }
+        val h = k.lit; if (h != null && (h !== hotKey || hotState != k.keysState * 31 + k.topState)) { hotKey = h; hotState = k.keysState * 31 + k.topState; r.setHot(board.hot(k, h)) }
+    }
+    /** The text box of a page; and what was heard. */
+    fun setField(id: Int, f: Field?, n: Int, tapped: Boolean) { gl.post { desk.field(id, f, n, tapped) } }
+    fun placeKeys(p: Keyboard.Place?) { gl.post { desk.keys.place = p } }
+    fun heard(text: String?) { gl.post { desk.heard(text) } }
     private val choices = PanelDrawing(context); private var panelState = 0; private var restDrawn = false
     private var view: ViewSetup? = null; private val papers = HashMap<Int, Surface>()
     private var handWait = 0.0; private var handChange = 0.0; private var handPainted = 0L; private var handResults = 0L; private var handSpent = 0.0; private var pageCount = 0L
@@ -104,6 +127,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         fun about(id: Int): Panel.Site?
         fun site(i: Panel.Item, id: Int)
         fun answer(yes: Boolean)
+        fun listen(on: Boolean, hindi: Boolean)
+        fun placed(p: Keyboard.Place?)
         fun clear()
         /** Of a website the user keeps: its sign. (From the drawing thread) */
         fun sign(app: App): android.graphics.Bitmap?
@@ -114,6 +139,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
 
     /** A new window; place: where it was the last time. */
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
+    /** For tests: how sharp the room is, without changing the setting. */
+    var tried: Int? = null
     fun showPanel() { gl.post { desk.showPanel() } }
     /** The websites the user keeps in the menu. */
     fun setSites(all: List<App>) { gl.post { desk.menu.sites = all; menuState = 0 } }
@@ -208,16 +235,17 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             fun metres(px: Int, dpi: Float) = px / (if (dpi in 200f..800f) dpi else m.densityDpi.toFloat()) * 0.0254
             val angle = roomCamera.choice?.angle
             val setup = ViewSetup(vr, metres(w, m.xdpi), metres(h, m.ydpi), lens, if (angle != null) minOf(angle.top, -angle.bottom) * HAND else 0.57)
+            desk.reach = if (vr) 2.0 else kotlin.math.atan(setup.handY)
             val r = RoomRenderer(setup, angle, head, desk, w, h, pattern).also { renderer = it; it.fit = fit; if (fit == null && !greetedOnce) greet(); it.welcome = welcome; if (welcome != null) globe(it) }; greetedOnce = true; view = setup; fitState = null; sayState = null
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
             desk.windows.forEach { layer(it.id) }
-            menuState = 0; panelState = 0; restDrawn = false; pages.still?.let(r::setStill)
+            menuState = 0; panelState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; pages.still?.let(r::setStill)
             val camera = roomCamera.choice
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
-                roomCamera.sharp(desk.panel.now[Choice.SHARP]); roomCamera.start(r.camera, hands?.surface)
+                roomCamera.sharp(tried ?: desk.panel.now[Choice.SHARP]); roomCamera.start(r.camera, hands?.surface)
             }
             if (!ticking) { ticking = true; next() }
         } catch (e: IllegalStateException) { Log.e(TAG, "Drawing can't start", e); close(); post(onFail) }
@@ -254,10 +282,10 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         r.rotation = turned; r.toMiddle = roomCamera.toMiddle
         hands?.let { it.both = desk.wantsBoth; it.rotation = turned; it.toMiddle = roomCamera.toMiddle }
         if (since == 0L || t0 - since > SECOND) report(r, t0)
-        drawFit(r); drawSay(r); drawBars(r); drawMenus(r)
+        drawFit(r); drawSay(r); drawBars(r); drawMenus(r); drawKeys(r)
         val look = hands?.latest?.getAndSet(null)
         r.draw(seen + SystemClock.elapsedRealtimeNanos() - t0, fresh.getAndSet(false), look)
-        if (look != null && fit == null && desk.hand.visible) pinches.append(' ').append((desk.hand.gap * 1000).toInt())
+        if (look != null && fit == null && desk.hand.visible) { pinches.append(' ').append((desk.hand.gap * 1000).toInt()); if (desk.hand.gap < 0.06) pinches.append('/').append((desk.hand.flat * 100).toInt()) }
         work += System.nanoTime() - t0
         if (!e.show()) { Log.w(TAG, "Drawing lost: starting again"); val s = holder.surface; val w = width; val h = height; gl.post { open(s, w, h) } }
         frames++; ages += r.pictureAge

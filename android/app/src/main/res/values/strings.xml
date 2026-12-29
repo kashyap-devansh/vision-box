@@ -188,4 +188,18 @@
     <string name="safe_stop">Take breaks. Stop at once if you feel dizzy or unwell.</string>
     <string name="safe_child">Not for young children. Flashing pictures can cause fits in some people.</string>
     <string name="safe_ready">I\'m sitting. Start</string>
+    <string name="key_search">Search</string>
+    <string name="key_go">Go</string>
+    <string name="key_send">Send</string>
+    <string name="key_next">Next</string>
+    <string name="key_done">Done</string>
+    <string name="key_enter">Enter</string>
+    <string name="voice_listens">Listening…</string>
+    <string name="voice_none">Speaking isn\'t possible on this phone</string>
+    <string name="voice_load">Your phone is fetching this language. Try again in a few minutes</string>
+    <string name="voice_in_hand">Allow the microphone first: press this key once with the phone in your hand</string>
+    <string name="voice_not">I didn\'t hear anything. Try again</string>
+    <string name="voice_refused">Without the microphone you can only type</string>
+    <string name="privacy_mic">Microphone</string>
+    <string name="privacy_mic_is">Only while you speak to the keyboard. Your phone itself turns it into text: your voice isn\'t sent anywhere.</string>
 </resources>

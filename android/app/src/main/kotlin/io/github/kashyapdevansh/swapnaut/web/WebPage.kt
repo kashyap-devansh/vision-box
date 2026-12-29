@@ -10,9 +10,14 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
@@ -26,7 +31,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import io.github.kashyapdevansh.swapnaut.core.Field
+import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
+import org.json.JSONObject
+import org.json.JSONTokener
 
 /* A real website, on a display that exists only as a picture for our window (Chromium's documented way: video keeps working).
    Pinches come in as touches. Everything here on the main thread. */
@@ -37,6 +46,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         /** It wants to keep a file on the phone, or have one. False: not now. */
         fun download(url: String, agent: String, about: String?, kind: String?, size: Long)
         fun choose(params: WebChromeClient.FileChooserParams, chosen: ValueCallback<Array<Uri>>): Boolean
+        /** The text box in use, after n edits; null: none any more. tapped: the user just touched it. */
+        fun field(f: Field?, n: Int, tapped: Boolean)
     }
     private var display: VirtualDisplay? = null
     private var show: Screen? = null
@@ -63,7 +74,43 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         e.source = InputDevice.SOURCE_TOUCHSCREEN
         s.window?.decorView?.dispatchTouchEvent(e)
         e.recycle()
+        if (a == PageTouch.Action.DOWN) slid = false else if (a == PageTouch.Action.MOVE) slid = true
+        if (a == PageTouch.Action.UP && !slid) { main.removeCallbacksAndMessages(null); for (wait in AFTER_TAP) main.postDelayed({ if (!answered) ask(true) }, wait); answered = false; if (typing) watch() }
     }
+
+    // Typing. Whether a text box is in use the browser knows, for every part of the page. Our own keyboard sends the letters
+    // through the page's own editing, as Android's would: so Hindi and undo work. No page gets a way into the app: we ask, it answers
+    private val main = Handler(Looper.getMainLooper())
+    private var slid = false; private var answered = true; private var typing = false; private var sent = 0; private var blind = ""
+    private fun ask(tapped: Boolean) {
+        val v = show?.web ?: return
+        if (!v.onCheckIsTextEditor()) { if (typing && !tapped) { typing = false; out.field(null, sent, false) }; return }
+        if (tapped) { answered = true; if (!typing) { sent = 0; blind = "" } }
+        run(v, 0, "", tapped)
+    }
+    private fun run(v: WebView, away: Int, text: String, tapped: Boolean) {
+        val n = sent
+        v.evaluateJavascript(EDIT + "($away,${JSONObject.quote(text)})") { r ->
+            if (show?.web !== v) return@evaluateJavascript
+            val o = try { JSONTokener(r ?: "").nextValue() as? JSONObject } catch (_: org.json.JSONException) { null } ?: return@evaluateJavascript
+            // (a box in a part of the page from another website: nobody may look into it, so it's treated like a password)
+            val f = if (o.has("frame")) { if (away > 0 || text.isNotEmpty()) byKeys(v, away, text); Field("\u2022".repeat(blind.length), "", true) }
+                else Field(if (o.optBoolean("p")) "\u2022".repeat(o.optInt("n").coerceIn(0, 200)) else o.optString("b"), if (o.optBoolean("p")) "" else o.optString("a"), o.optBoolean("p"), GO[o.optString("g")] ?: Field.Go.GO)
+            if (tapped && !typing) { typing = true; watch() }
+            if (typing) out.field(f, n, tapped)
+        }
+    }
+    private fun watch() { main.postDelayed({ if (typing) { ask(false); watch() } }, LOOK) }
+    private fun byKeys(v: WebView, away: Int, text: String) {
+        repeat(away) { key(v, KeyEvent.KEYCODE_DEL) }; blind = blind.dropLast(away) + text
+        KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray())?.forEach { v.dispatchKeyEvent(it) }
+    }
+    private fun key(v: WebView, code: Int) { val t = SystemClock.uptimeMillis(); v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0)); v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0)) }
+    fun type(e: Keyboard.Edit, n: Int) { sent = n; show?.web?.let { run(it, e.away, e.text, false) } }
+    /** After all that was typed. */
+    fun enter() { val v = show?.web ?: return; v.evaluateJavascript("0") { if (show?.web === v) key(v, KeyEvent.KEYCODE_ENTER) } }
+    /** The keyboard is gone. leave: the box too. */
+    fun typed(leave: Boolean) { typing = false; answered = true; main.removeCallbacksAndMessages(null); if (leave) show?.web?.evaluateJavascript("document.activeElement&&document.activeElement.blur()", null) }
 
     /** Where it is now, for the next time. */
     val url get() = show?.web?.url?.takeIf { it.startsWith("https://") } ?: start
@@ -89,7 +136,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     fun sleep() { asleep = true; if (drawn) pause() else show?.web?.onResume() }
     private var asleep = false; private var drawn = false
     private fun drawnSoon(v: WebView, wait: Long) { v.postDelayed({ if (show?.web === v && !drawn) { drawn = true; if (asleep) pause() } }, wait) }
-    fun close() { show?.end(); show = null; display?.release(); display = null }
+    fun close() { main.removeCallbacksAndMessages(null); typing = false; show?.end(); show = null; display?.release(); display = null }
 
     private inner class Screen(context: Context, d: Display) : Presentation(context, d) {
         private lateinit var box: FrameLayout
@@ -119,6 +166,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                 v.setDownloadListener { u, a, about, kind, size -> out.download(u, a, about, kind, size) }
                 v.webViewClient = client; v.webChromeClient = chrome
                 box.addView(v, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+                // (its window can't have the focus, but it's to behave as if: only so a text box knows it's in use)
+                v.requestFocus(); v.onWindowFocusChanged(true)
             }
         }
 
@@ -163,6 +212,20 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     companion object {
         private const val TAG = "Swapnaut"; private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val PAINTS = 2500L; private const val AT_MOST = 25_000L      // after loading; and if that never ends (ms)
+        private val AFTER_TAP = longArrayOf(90, 250, 600, 1200); private const val LOOK = 400L
+        private val GO = mapOf("search" to Field.Go.SEARCH, "send" to Field.Go.SEND, "next" to Field.Go.NEXT, "done" to Field.Go.DONE, "enter" to Field.Go.ENTER)
+        /** Letters away, letters in, and what's in the box then: b before the caret, a after it. Of a password only its length. */
+        private const val EDIT = """(function(del,add){var d=document,e=d.activeElement;
+            for(;;){if(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;
+              else if(e&&(e.tagName=='IFRAME'||e.tagName=='FRAME')){var i=null;try{i=e.contentDocument}catch(x){}if(!i)return{frame:1};d=i;e=i.activeElement}else break}
+            while(del-->0)d.execCommand('delete');if(add)d.execCommand('insertText',false,add);
+            if(!e)return{b:'',a:''};var g=(e.enterKeyHint||'').toLowerCase();
+            if(e.tagName=='INPUT'||e.tagName=='TEXTAREA'){var v=e.value||'',s=null;try{s=e.selectionStart}catch(x){}if(s==null)s=v.length;
+              if(e.type=='password'||/password|cc-/.test(e.autocomplete||''))return{p:true,n:v.length,g:g};
+              if(!g)g=e.tagName=='TEXTAREA'&&!/search/.test(e.getAttribute('role')||'')&&e.name!='q'?'enter':e.type=='search'||/^(q|query|search.*)$/i.test(e.name||'')||e.closest('[role=search]')?'search':'go';
+              return{b:v.slice(Math.max(0,s-200),s),a:v.slice(s,s+60),g:g}}
+            var b='',a='';try{var q=(e.getRootNode().getSelection?e.getRootNode():d).getSelection(),r=q.getRangeAt(0),x=r.cloneRange(),y=r.cloneRange();x.selectNodeContents(e);x.setEnd(r.startContainer,r.startOffset);y.selectNodeContents(e);y.setStart(r.endContainer,r.endOffset);b=x.toString().slice(-200);a=y.toString().slice(0,60)}catch(z){}
+            return{b:b,a:a,g:g||'enter'}})"""
         private const val DENSITY = 300       // 1920 pixels are 1024 of a page's units: three videos in a row on YouTube
         fun site(url: String?) = url?.let { android.net.Uri.parse(it).host }?.removePrefix("www.") ?: ""
     }

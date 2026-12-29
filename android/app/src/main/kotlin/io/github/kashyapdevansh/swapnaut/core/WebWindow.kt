@@ -26,8 +26,10 @@ class Spring(var x: Double = 0.0, private val response: Double = 0.3, private va
 
 /* A window with a website in it: a slice of a cylinder around you, so every part of it is as far away. Measured in the page's
    pixels from the page's top left; the bar floats above the page, the handle below. */
-class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = null, private val steep: Double = STEEP) {
-    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, FOLLOW, MORE, CARD,
+class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = null, private val steep: Double = STEEP, bend: Double? = null, private val tilt: Double = 0.0) {
+    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, FOLLOW, MORE, CARD, KEY,
+        /** The keyboard, between its keys. */
+        BOARD,
         /** A window that isn't before you: a pinch on it brings it there. */
         BRING }
     /** Metres from you. */
@@ -41,6 +43,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     /** 1: as wide as it began. */
     var size = 1.0; private set(v) { field = v; scale = usual * v }
     val turn = Quat.identity(); val middle = DoubleArray(3)
+    /** How round it is: usually it bends around you. Bent more, it's a slice of a smaller cylinder, whose middle is here. */
+    private val round = bend; val bend get() = round ?: far; val axis = DoubleArray(3)
     var u = 0.0; private set; var v = 0.0; private set
     private val q = Quat.identity(); private val d = DoubleArray(3); private val o = DoubleArray(3); private val undo = Quat.identity()
 
@@ -101,17 +105,19 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         this.yaw = yaw; this.pitch = pitch.coerceIn(-steep, steep)
         Quat.axis(0.0, 1.0, 0.0, this.yaw, turn); Quat.axis(1.0, 0.0, 0.0, this.pitch, q); Quat.mul(turn, q, turn)
         Quat.rotate(turn, 0.0, 0.0, -far, middle)
+        // (leaning back, like a board on a desk)
+        if (round != null) { Quat.axis(1.0, 0.0, 0.0, -tilt, q); Quat.mul(turn, q, turn); Quat.rotate(turn, 0.0, 0.0, round, axis); for (i in 0..2) axis[i] += middle[i] }
     }
 
     /** Where the line from the eye (a place) in the direction dir meets the window's sheet: u, v, also outside the window.
      *  False: it doesn't meet it at all. */
     fun meet(eye: DoubleArray, dir: DoubleArray): Boolean {
         undo[0] = -turn[0]; undo[1] = -turn[1]; undo[2] = -turn[2]; undo[3] = turn[3]
-        Quat.rotate(undo, dir[0], dir[1], dir[2], d); Quat.rotate(undo, eye[0], eye[1], eye[2], o)
-        val a = d[0] * d[0] + d[2] * d[2]; val b = o[0] * d[0] + o[2] * d[2]; val c = o[0] * o[0] + o[2] * o[2] - far * far
-        if (a < 1e-4 || c >= 0) return false      // straight up or down, or not inside the cylinder
+        Quat.rotate(undo, dir[0], dir[1], dir[2], d); Quat.rotate(undo, eye[0] - axis[0], eye[1] - axis[1], eye[2] - axis[2], o); val bend = bend
+        val a = d[0] * d[0] + d[2] * d[2]; val b = o[0] * d[0] + o[2] * d[2]; val c = o[0] * o[0] + o[2] * o[2] - bend * bend
+        if (a < 1e-4 || c >= 0 && (round == null || b > 0 || b * b < a * c)) return false      // straight up or down, or past the cylinder
         val t = (sqrt(b * b - a * c) - b) / a
-        u = atan2(o[0] + d[0] * t, -(o[2] + d[2] * t)) * far / scale + W / 2.0; v = H / 2.0 - (o[1] + d[1] * t) / scale
+        u = atan2(o[0] + d[0] * t, -(o[2] + d[2] * t)) * bend / scale + W / 2.0; v = H / 2.0 - (o[1] + d[1] * t) / scale
         return abs(v) < 4 * W
     }
 

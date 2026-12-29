@@ -7,6 +7,7 @@ import android.os.Build
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
+import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Settings
@@ -47,6 +48,10 @@ class Store(context: Context) {
         get() = if (prefs.contains("apart")) Lens().with(prefs.getFloat("apart", 0f).toDouble(), prefs.getFloat("tilt", 0f).toDouble(), prefs.getFloat("bend", 1f).toDouble()) else null
         set(l) { if (l != null) prefs.edit().putFloat("apart", l.apart.toFloat()).putFloat("tilt", l.tilt.toFloat()).putFloat("bend", l.bend.toFloat()).apply() }
 
+    /** Where the user put the keyboard: in the box one place, in the hand another. */
+    fun keys(vr: Boolean): Keyboard.Place? { val k = if (vr) "keys box" else "keys hand"; return if (prefs.contains(k)) prefs.getString(k, "")!!.split(' ').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 3 }?.let { Keyboard.Place(it[0], it[1], it[2]) } else null }
+    fun keys(vr: Boolean, p: Keyboard.Place?) { val k = if (vr) "keys box" else "keys hand"; prefs.edit().apply { if (p == null) remove(k) else putString(k, "${p.aside} ${p.low} ${p.far}") }.apply() }
+
     /** The last video's address, if it was one. */
     val video: String? get() = prefs.getString("video", null)
     val title: String get() = prefs.getString("title", null) ?: ""
@@ -72,8 +77,10 @@ class Store(context: Context) {
     private fun sign(url: String) = File(signs, Integer.toHexString(url.hashCode()) + ".png")
     fun signOf(url: String): Bitmap? = known[url] ?: sign(url).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.also { known[url] = it }
     fun setSign(url: String, b: Bitmap) { known[url] = b; writer.execute { try { signs.mkdirs(); sign(url).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } catch (_: IOException) { sign(url).delete() } } }
-    fun desktop(host: String) = prefs.getStringSet("desktop", DESKTOP).orEmpty().contains(host)
-    fun desktop(host: String, on: Boolean) { val was = prefs.getStringSet("desktop", DESKTOP).orEmpty(); prefs.edit().putStringSet("desktop", if (on) was + host else was - host).apply() }
+    // (kept before 0.12.2: then the ones that came later aren't in it yet)
+    private fun desktops() = prefs.getStringSet("desktop", DESKTOP).orEmpty() + if (prefs.getBoolean("desktop2", false)) emptySet() else LATER
+    fun desktop(host: String) = desktops().contains(host)
+    fun desktop(host: String, on: Boolean) { val was = desktops(); prefs.edit().putStringSet("desktop", if (on) was + host else was - host).putBoolean("desktop2", true).apply() }
 
     /** The websites' part of it all is gone: the last video and what was open. */
     fun forget() { prefs.edit().remove("video").remove("title").remove("windows").apply(); still = null; writer.execute { file.delete() } }
@@ -94,5 +101,7 @@ class Store(context: Context) {
             .filter { (url, app) -> url.startsWith("https://") && (app == null || app.startsWith(App.OWN) || App.ALL.any { it.id == app }) }
     } catch (_: JSONException) { emptyList() }
 
-    private companion object { val DESKTOP = setOf("web.whatsapp.com", "photopea.com") }      // these want a big screen
+    private companion object { val DESKTOP = setOf("web.whatsapp.com", "photopea.com")      // these want a big screen
+        /** Their pages for phones look lost in a wide window, and only want you to open their app. */
+        val LATER = setOf("instagram.com", "amazon.in", "flipkart.com") }
 }

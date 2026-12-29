@@ -18,7 +18,9 @@ import android.text.TextUtils
 import io.github.kashyapdevansh.swapnaut.R
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Choice
+import io.github.kashyapdevansh.swapnaut.core.Field
 import io.github.kashyapdevansh.swapnaut.core.Fit
+import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Menu
 import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Rest
@@ -208,7 +210,7 @@ class PanelDrawing(private val context: Context) {
         if (k.item == Panel.Item.TEXT && m.page == Panel.Page.ASK) { write(c, m.question.first, 0.0, k.y - 40, 50f, 1400.0, align = Paint.Align.CENTER); return write(c, m.question.second, 0.0, k.y + 40, 36f, 1400.0, soft = true, align = Paint.Align.CENTER) }
         val short = when (k.item) { Panel.Item.YES -> R.string.set_yes; Panel.Item.NO -> R.string.set_no; Panel.Item.CLEAR -> if (m.cleared) R.string.clear_done else if (m.asking > 0) R.string.clear_sure else R.string.clear_all; else -> 0 }
         if (short != 0) return write(c, word(short), k.x, k.y + 13, 38f, 2 * k.halfW - 60, align = Paint.Align.CENTER)
-        if (k.item == Panel.Item.TEXT) return lines(c, k, R.string.privacy_camera to word(R.string.privacy_camera_is), R.string.privacy_net to word(R.string.privacy_net_is), R.string.privacy_kept to word(R.string.privacy_kept_is), R.string.privacy_count to word(R.string.privacy_count_is))
+        if (k.item == Panel.Item.TEXT) return lines(c, k, R.string.privacy_camera to word(R.string.privacy_camera_is), R.string.privacy_mic to word(R.string.privacy_mic_is), R.string.privacy_net to word(R.string.privacy_net_is), R.string.privacy_kept to word(R.string.privacy_kept_is), R.string.privacy_count to word(R.string.privacy_count_is))
         if (k.item == Panel.Item.BACK) { context.sign(c, R.drawable.set_back, (k.x - k.halfW + 62).toFloat(), k.y.toFloat(), 25f); return write(c, word(R.string.set_back), k.x + 14, k.y + 13, 38f, 230.0, align = Paint.Align.CENTER) }
         val x = k.x - k.halfW + 36; val top = k.y - k.halfH; val room = 2 * k.halfW - 66; val seen = if (m.ready(k)) 255 else 110
         val what: Any = k.choice ?: k.page ?: k.item ?: return; val (sign, name, more) = SAYS[what] ?: return; val h = k.choice
@@ -262,5 +264,68 @@ class PanelDrawing(private val context: Context) {
             Choice.HAND to Triple(R.drawable.set_hands, R.string.set_hand, R.string.set_hand_do), Choice.HAND_COLOUR to Triple(R.drawable.set_look, R.string.set_hand_colour, 0), Choice.CURSOR to Triple(R.drawable.set_cursor, R.string.set_cursor, R.string.set_cursor_do), Choice.PINCH to Triple(R.drawable.set_far, R.string.set_pinch, R.string.set_pinch_do),
             Choice.PALM to Triple(R.drawable.set_hands, R.string.sign_palm, R.string.sign_palm_do), Choice.FIST to Triple(R.drawable.set_hands, R.string.sign_fist, R.string.sign_fist_do), Choice.TWO to Triple(R.drawable.set_signs, R.string.sign_two, R.string.sign_two_do), Choice.CROSS to Triple(R.drawable.set_signs, R.string.sign_cross, R.string.sign_cross_do),
             Choice.SOUNDS to Triple(R.drawable.set_sounds, R.string.set_sounds, R.string.set_sounds_do), Choice.BUZZ to Triple(R.drawable.set_buzz, R.string.set_buzz, R.string.set_buzz_do))
+    }
+}
+
+/** The keyboard: its keys and signs, the text above them, and the key pointed at. In the board's own measure, from its middle. */
+class BoardDrawing(private val context: Context) {
+    private val board = bitmap(Keyboard.HALF_W, Keyboard.HALF_H, SHARP); private val top = bitmap(Keyboard.HALF_W, TOP_H, SHARP); private val one = bitmap(HOT_W, HOT_H, HOT_SHARP)
+    private fun bitmap(w: Double, h: Double, sharp: Float) = Bitmap.createBitmap((2 * w * sharp).toInt(), (2 * h * sharp).toInt(), Bitmap.Config.ARGB_8888)
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); color = Color.WHITE }
+    private val full = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun Canvas.word(s: String, x: Double, y: Double, size: Float, alpha: Int = 255, room: Double = 1e6) {
+        text.textAlign = Paint.Align.CENTER; text.textSize = size; text.alpha = alpha; val w = text.measureText(s); if (w > room) text.textSize = (size * room / w).toFloat()
+        drawText(s, x.toFloat(), y.toFloat() - (text.ascent() + text.descent()) / 2, text)
+    }
+    private fun Canvas.plate(x: Double, y: Double, w: Double, h: Double, corner: Double, color: Int) { full.color = color; drawRoundRect(RectF((x - w).toFloat(), (y - h).toFloat(), (x + w).toFloat(), (y + h).toFloat()), corner.toFloat(), corner.toFloat(), full) }
+
+    fun keys(k: Keyboard, color: Int): Bitmap {
+        board.eraseColor(Color.TRANSPARENT); val c = Canvas(board); c.scale(SHARP, SHARP); c.translate(Keyboard.HALF_W.toFloat(), Keyboard.HALF_H.toFloat())
+        for (o in k.keys) {
+            val main = o.kind == Keyboard.Kind.LETTER && o.text.length == 1 && o.text != "." || o.kind == Keyboard.Kind.SPACE; val held = o.kind == Keyboard.Kind.SHIFT && k.shift != Keyboard.Shift.OFF
+            if (!o.small) c.plate(o.x, o.y, o.halfW, o.halfH, 44.0, if (o.kind == Keyboard.Kind.GO) Color.rgb(color shr 16 and 255, color shr 8 and 255, color and 255) else Color.argb(if (held) 96 else if (main) 32 else 16, 255, 255, 255))
+            face(c, k, o, o.x, o.y)
+        }
+        for (o in k.rounds) { c.plate(o.x, o.y, o.halfW, o.halfH, 59.0, Color.argb(20, 255, 255, 255)); face(c, k, o, o.x, o.y) }
+        return board
+    }
+    private fun face(c: Canvas, k: Keyboard, o: Keyboard.Key, x: Double, y: Double, clear: Boolean = false) {
+        fun sign(id: Int) = context.sign(c, id, x.toFloat(), y.toFloat(), 34f)
+        when (o.kind) {
+            Keyboard.Kind.LETTER -> { val s = k.textOf(o); if (o.small) c.word(s, x, y, if (clear) 52f else 44f, if (clear) 255 else 165) else c.word(if (s.length == 1 && s[0] in MARKS) "\u25cc$s" else s, x, y, if (s.length > 1) 46f else 72f, room = 2 * o.halfW - 24) }
+            Keyboard.Kind.SHIFT -> sign(if (k.shift == Keyboard.Shift.LOCK) R.drawable.key_lock else R.drawable.key_shift)
+            Keyboard.Kind.DELETE -> sign(R.drawable.key_delete); Keyboard.Kind.VOICE -> sign(R.drawable.key_mic); Keyboard.Kind.CLOSE -> sign(R.drawable.key_close)
+            Keyboard.Kind.SIGNS -> c.word(if (k.page != Keyboard.Page.SIGNS) "?123" else if (k.hindi) "\u0915\u0916\u0917" else "abc", x, y, 48f)
+            Keyboard.Kind.TONGUE -> c.word(if (k.page == Keyboard.Page.HINDI) "English" else "\u0939\u093f\u0928\u094d\u0926\u0940", x, y, 48f)
+            Keyboard.Kind.GO -> {
+                val s = context.getString(GO.getValue(k.field.go)); val find = k.field.go == Field.Go.SEARCH
+                if (find) { text.textSize = 52f; val w = minOf(text.measureText(s), 260f); context.sign(c, R.drawable.key_find, (x - w / 2 - 12).toFloat(), y.toFloat(), 29f); c.word(s, x + 34, y, 52f, room = 260.0) } else c.word(s, x, y, 52f, room = 340.0)
+            }
+            Keyboard.Kind.WORD -> c.word(k.words.getOrNull((0..2).first { k.chip(it) === o }) ?: "", x, y, 48f, room = 370.0)
+            Keyboard.Kind.SPACE -> Unit
+        }
+    }
+    /** Your text with the caret, and the words it could become. */
+    fun top(k: Keyboard): Bitmap {
+        top.eraseColor(Color.TRANSPARENT); val c = Canvas(top); c.scale(SHARP, SHARP); c.translate(Keyboard.HALF_W.toFloat(), (TOP_H - TOP_Y).toFloat())
+        c.plate(0.0, Keyboard.TEXT_Y, BOX, 59.0, 59.0, Color.argb(190, 10, 11, 16)); val mid = Keyboard.TEXT_Y
+        if (k.listening) { full.color = Color.rgb(255, 96, 88); c.drawCircle((-BOX + 62).toFloat(), mid.toFloat(), 15f, full) }
+        val before = if (k.listening && k.field.before.isEmpty()) "" else k.field.before.replace('\n', ' '); val room = 2 * BOX - 120 - (if (k.listening) 50 else 0); val left = -BOX + 58 + (if (k.listening) 50 else 0)
+        text.textAlign = Paint.Align.LEFT; text.textSize = 62f; val y = mid.toFloat() - (text.ascent() + text.descent()) / 2; val w = text.measureText(before); val x = (left - maxOf(0.0, w - room * 0.86)).toFloat()
+        c.save(); c.clipRect(left.toFloat() - 4, mid.toFloat() - 59, (left + room).toFloat(), mid.toFloat() + 59)
+        text.alpha = 255; c.drawText(before, x, y, text); full.color = CARET; c.drawRoundRect(RectF(x + w + 3, mid.toFloat() - 35, x + w + 8, mid.toFloat() + 35), 2.5f, 2.5f, full)
+        val behind = if (k.listening) (if (before.isEmpty()) " " else "  ") + context.getString(R.string.voice_listens) else k.field.after.replace('\n', ' ').ifEmpty { k.rest }
+        text.alpha = if (k.field.after.isEmpty() || k.listening) 105 else 255; c.drawText(behind, x + w + 11, y, text); c.restore()
+        for (i in k.words.indices) { val o = k.chip(i); c.plate(o.x, o.y, o.halfW, o.halfH, o.halfH, Color.argb(if (i == 0) 44 else 22, 255, 255, 255)); face(c, k, o, o.x, o.y) }
+        return top
+    }
+    fun hot(k: Keyboard, o: Keyboard.Key): Bitmap { one.eraseColor(Color.TRANSPARENT); val c = Canvas(one); c.scale(HOT_SHARP, HOT_SHARP); c.translate(HOT_W.toFloat(), HOT_H.toFloat()); face(c, k, o, 0.0, 0.0, true); return one }
+
+    companion object {
+        const val TOP_Y = -380.0; const val TOP_H = 120.0; const val HOT_W = 220.0; const val HOT_H = 80.0
+        private const val SHARP = 0.62f; private const val HOT_SHARP = 1.1f; private const val BOX = Keyboard.TEXT_W; private val CARET = Color.rgb(109, 163, 255)
+        /** Hindi signs that hang on a letter: shown on a dotted ring. */
+        private const val MARKS = "\u0901\u0902\u0903\u093c\u093e\u093f\u0940\u0941\u0942\u0943\u0947\u0948\u0949\u094b\u094c\u094d"
+        private val GO = mapOf(Field.Go.GO to R.string.key_go, Field.Go.SEARCH to R.string.key_search, Field.Go.SEND to R.string.key_send, Field.Go.NEXT to R.string.key_next, Field.Go.DONE to R.string.key_done, Field.Go.ENTER to R.string.key_enter)
     }
 }

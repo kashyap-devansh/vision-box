@@ -7,7 +7,7 @@ import kotlin.math.pow
 
 /* What's in the room and what your hand does to it: the hand, the windows and the state of a press, put together once a frame.
    Times in ms. What happens outside (a page touched, a buzz) goes to `out`. halfW, far: how big and how far a new window is. */
-class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Actions {
+class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Double = 1.0) : Input.Actions {
     interface Out {
         fun page(w: WebWindow, a: PageTouch.Action, u: Double, v: Double, t: Long)
         fun back(w: WebWindow)
@@ -29,6 +29,15 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         fun answer(yes: Boolean) = Unit
         /** Forget all that websites have kept. */
         fun clear() = Unit
+        /** Into the text box of this window's page: so many letters away, then these. n: how many times something was sent. */
+        fun type(id: Int, e: Keyboard.Edit, n: Int) = Unit
+        /** The big key: the page does what's to be done. */
+        fun enter(id: Int) = Unit
+        fun listen(on: Boolean, hindi: Boolean) = Unit
+        /** The keyboard went away. left: by the user's wish, so the text box is left too. */
+        fun typed(id: Int, left: Boolean) = Unit
+        /** The keyboard was put somewhere else. Null: back to where it finds its place itself. */
+        fun placed(p: Keyboard.Place?) = Unit
         /** For the numbers: a pinch closed or opened, seen this many ms after it happened. */
         fun turned(e: HandPointer.Event, late: Long)
         /** For the numbers: something moved the windows. */
@@ -41,7 +50,9 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     val windows = ArrayList<WebWindow>()
     val front get() = windows.lastOrNull { !it.closing }
     private val ring = Ring<WebWindow>(); private var ringYaw = 0.0; private var ringPitch = 0.0; private val leash = Leash()
-    val menu = Menu(halfW); val panel = Panel(halfW); val rest = Rest(halfW)
+    val menu = Menu(halfW); val panel = Panel(halfW); val rest = Rest(halfW); val keys = Keyboard(halfW, keys)
+    /** With the phone in the hand: so far down the screen reaches (radians). The keyboard stays on it. */
+    var reach = 2.0
     /** What lies over the windows now, and takes every pinch: the settings or the menu. */
     private val above get() = if (panel.open) panel.sheet else if (menu.open) menu.sheet else null
     val hand = HandPointer()
@@ -78,7 +89,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
      *  Only two fingers bring them back, or a window opened or chosen in the menu. */
     val view = Spring(1.0, 0.35)
     val hidden get() = view.to == 0.0
-    private fun hide() { input.cancel(); held = null; view.to = 0.0 }
+    private fun hide() { endTyping(); input.cancel(); held = null; view.to = 0.0 }
     private fun hideOrShow() { if (hidden) view.to = 1.0 else hide() }
     /** For good, and at once. */
     private fun closeAll() {
@@ -92,12 +103,55 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     /** They come back, if they were hidden. */
     fun unhide() { view.to = 1.0 }
     var allow = Allow.ALL
+
+    /** The page's text box: tapped: the user just pinched it, so the keyboard comes. Null: there's none any more. */
+    fun field(id: Int, f: Field?, n: Int, tapped: Boolean) {
+        if (f == null) { if (keys.open && keys.id == id) endTyping(); return }
+        if (keys.open && keys.id == id && !tapped) { keys.take(f, n); return }
+        val w = windows.lastOrNull { it.id == id && !it.closing }
+        if (!tapped || w == null || w !== front || above != null || hidden || allow != Allow.ALL) return
+        val was = keys.open; if (was && keys.id != id) endTyping(); keys.show(id, f); if (!was) { under(w, true); out.note("KEYS$id") }
+    }
+    fun endTyping(left: Boolean = false) { if (!keys.open) return; if (keys.listening) out.listen(false, keys.hindi); keys.hide(); out.typed(keys.id, left) }
+    /** Heard: words to type. */
+    fun heard(text: String?) { keys.listening = false; if (keys.open && !text.isNullOrBlank()) send(keys.say(text)) }
+    private fun send(e: Keyboard.Edit) = out.type(keys.id, e, keys.sent)
+    /** The board's place: below the page, over the buttons there, but never so low that you'd have to bow. */
+    private fun under(w: WebWindow, at: Boolean) {
+        if (carried) return
+        val s = keys.sheet; val mine = keys.place; val high = Keyboard.HALF_H * s.scale / s.far; val low = mine?.low ?: ownLow(w, high); val yaw = w.goalYaw + (mine?.aside ?: 0.0)
+        if (at) { val far = mine?.far ?: Keyboard.FAR; if (s.goalFar != far) s.distance(far) }
+        if (at) s.put(yaw, w.goalPitch - low) else if (abs(Leash.turn(s.goalYaw - yaw)) > 1e-4 || abs(s.goalPitch - (w.goalPitch - low).coerceIn(-WebWindow.STEEP, WebWindow.STEEP)) > 1e-4) s.glide(yaw, w.goalPitch - low)
+    }
+    private fun ownLow(w: WebWindow, high: Double) = minOf(WebWindow.H / 2 * w.pixel + high + 0.02, LOWEST, reach - high - 0.045)
+    /** Is the keyboard in your hand now? */
+    private var carried = false
+    /** It hangs on your hand, as a window does; let go of it stays there, also the next time. Near its own place it goes back to that. */
+    private fun carry(): Input.Hold {
+        val s = keys.sheet; val p = hand.pointer; val yaw = s.goalYaw; val pitch = s.goalPitch; val x = p.x; val y = p.y; val depth = hand.depth; val far0 = s.goalFar; val byHand = !finger
+        out.note("GRAB KEYS"); out.buzz(); carried = true; hand.carrying = true
+        return object : Input.Hold {
+            override fun move() {
+                if (byHand) { val k = hand.depth / depth; s.distance((far0 * (if (k > PULL) k / PULL else if (k < 1 / PULL) k * PULL else 1.0).pow(1.6)).coerceAtMost(KEYS_FAR)) }
+                s.glide(yaw - (p.x - x) / HandPointer.POINTS, pitch - (p.y - y) / HandPointer.POINTS, quick = true)
+            }
+            override fun end(cancelled: Boolean) {
+                carried = false; hand.carrying = false; val w = windows.lastOrNull { it.id == keys.id } ?: return
+                val aside = Leash.turn(s.goalYaw - w.goalYaw); val low = w.goalPitch - s.goalPitch; val high = Keyboard.HALF_H * s.scale / s.goalFar
+                val own = abs(aside) < HOME && abs(low - ownLow(w, high)) < HOME && abs(s.goalFar - Keyboard.FAR) < 0.15
+                // (in the hand never quite off the screen: it couldn't be fetched back)
+                val most = if (reach < 1.5) reach - 0.1 else 1.2
+                keys.place = if (own) null else Keyboard.Place(aside.coerceIn(-1.2, 1.2), low.coerceIn(-most, most), s.goalFar)
+                if (own) s.distance(Keyboard.FAR); out.note("DROP KEYS"); out.placed(keys.place); under(w, false)
+            }
+        }
+    }
     val carrying get() = moving != null
     fun toggleMenu() { if (menu.open) hideMenu() else showMenu() }
-    fun showMenu() { input.cancel(); held = null; panel.hide(); menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze)); menu.sheet.shown.to = 1.0 }
+    fun showMenu() { endTyping(); input.cancel(); held = null; panel.hide(); menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze)); menu.sheet.shown.to = 1.0 }
     /** As it was kept from the last time. */
     fun set(s: Settings) { panel.set(s); hand.reach = s.pinch }
-    fun showPanel() { input.cancel(); held = null; hideMenu(); panel.show(); panel.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02) }
+    fun showPanel() { endTyping(); input.cancel(); held = null; hideMenu(); panel.show(); panel.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02) }
     /** The page of cards about a window's website; and a question, answered with a card. */
     fun showSite(s: Panel.Site) { showPanel(); panel.about(s) }
     fun ask(title: String, text: String) { showPanel(); panel.ask(title, text) }
@@ -231,7 +285,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         if (!may(Choice.PALM, Allow.PALM)) hand.palmTaken(); if (!may(Choice.FIST, Allow.FIST)) hand.fistTaken()
         if (!may(Choice.TWO, Allow.TWO)) hand.twoTaken(); if (!may(Choice.CROSS, Allow.CROSS)) hand.crossTaken()
         if (!hands && e == HandPointer.Event.DOWN) e = null
-        if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (panel.open) panel.hide() else if (menu.open) hideMenu() else toFront() }
+        if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (panel.open) panel.hide() else if (menu.open) hideMenu() else if (keys.open) endTyping(true) else toFront() }
         if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); if (panel.open) panel.hide() else toggleMenu() } }
         val any = front != null
         if (hand.twoHeld) { hand.twoTaken(); if (!input.active && any && above == null) { out.note(if (hidden) "SHOW" else "HIDE"); out.buzz(); hideOrShow() } }
@@ -246,8 +300,14 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
             hand.pointer.x = HandPointer.around(atan2(dir[0], -dir[2]) * HandPointer.POINTS, hand.pointer.x)
             hand.pointer.y = -atan2(dir[1], hypot(dir[0], dir[2])) * HandPointer.POINTS
         }
+        if (keys.open) { val w = front; if (w == null || w.id != keys.id) endTyping() else if (w !== moving) under(w, false) }
         HandPointer.direction(hand.pointer.x, hand.pointer.y, dir)
         find(eye)
+        // A pinch just beside something: what you pointed at a moment ago is meant, or what the fingertip is on now
+        if (!finger) {
+            if (over == WebWindow.Part.NONE || over == WebWindow.Part.BOARD) { if (e == HandPointer.Event.DOWN) nearby(now, eye) }
+            else if (!closed) { lastX = hand.pointer.x; lastY = hand.pointer.y; lastAt = now }
+        }
         input.hover(over != WebWindow.Part.NONE)
         when (e) {
             HandPointer.Event.DOWN -> if (above != null && over == WebWindow.Part.NONE) { val x = u - WebWindow.W / 2; val y = v - WebWindow.H / 2; if (panel.open) { if (!cursor || panel.outside(x, y)) panel.hide() } else if (!cursor || menu.outside(x, y)) hideMenu() } else if (finger && over == WebWindow.Part.NONE) { if (now - besideAt < TWICE) { out.note("TWICE"); showMenu() } else { out.note("BESIDE"); toFront() }; besideAt = now } else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
@@ -269,19 +329,36 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
             w.step(dt)
         }
         var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
-        menu.step(dt); panel.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
+        menu.step(dt); panel.step(dt); keys.sheet.grip.to = if (carried || at === keys.sheet && over == WebWindow.Part.HANDLE) 1.0 else 0.0; keys.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
         press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor) 1.0 else 0.0
         press.step(dt); near.step(dt); finds.step(dt)
     }
 
+    private var lastX = 0.0; private var lastY = 0.0; private var lastAt = Long.MIN_VALUE / 2
+    private fun nearby(now: Long, eye: DoubleArray) {
+        val x = hand.pointer.x; val y = hand.pointer.y; val a = HandPointer.around(hand.tipX, x); val b = HandPointer.around(lastX, x)
+        fun there(px: Double, py: Double): Boolean {
+            if (hypot(px - x, py - y) > BESIDE) return false
+            hand.pointer.x = px; hand.pointer.y = py; HandPointer.direction(px, py, dir); find(eye)
+            return over != WebWindow.Part.NONE && over != WebWindow.Part.BOARD
+        }
+        if (now - lastAt < 300 && there(b, lastY) || there(a, hand.tipY)) { out.note("NEAR"); return }
+        hand.pointer.x = x; hand.pointer.y = y; HandPointer.direction(x, y, dir); find(eye)
+    }
+
     /** The window under the cursor: the nearest to the front that has something there; else the sheet of the one you use. */
     private fun find(eye: DoubleArray) {
-        cursor = false; over = WebWindow.Part.NONE; menu.hot = null; panel.hot = null
+        cursor = false; over = WebWindow.Part.NONE; menu.hot = null; panel.hot = null; if (typing == null) keys.point(null)
         if (!finger && !hand.visible) return
         val top = above; if (hidden && top == null) return
         val h = held
+        if (h === keys.sheet) { if (h.meet(eye, dir)) on(h); over = if (typing != null) WebWindow.Part.KEY else if (carried) WebWindow.Part.HANDLE else WebWindow.Part.BOARD; return }
         if (h != null) { if (h.meet(eye, dir)) { on(h); over = part(h) }; return }
         if (top != null) { if (top.meet(eye, dir)) { on(top); over = part(top) }; return }
+        if (keys.open && keys.sheet.meet(eye, dir)) {
+            val s = keys.sheet; val x = s.u - WebWindow.W / 2; val y = s.v - WebWindow.H / 2
+            if (keys.covers(x, y)) { on(s); val k = keys.find(x, y); keys.point(k); over = if (k != null) WebWindow.Part.KEY else if (keys.grabs(x, y)) WebWindow.Part.HANDLE else WebWindow.Part.BOARD; return }
+        }
         for (pass in 0..1) for (i in windows.indices.reversed()) {
             // (those that follow you lie over the others)
             val w = windows[i]; if (w.follow != (pass == 0) || w.closing || !w.meet(eye, dir)) continue
@@ -306,7 +383,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     private fun on(w: WebWindow) { cursor = true; at = w; u = w.u; v = w.v }
 
     override fun target(): Input.Target = when (over) {
-        WebWindow.Part.NONE -> Input.Target(Input.Kind.NOTHING)
+        WebWindow.Part.NONE, WebWindow.Part.BOARD -> { out.note("NOTHING"); Input.Target(Input.Kind.NOTHING) }
+        WebWindow.Part.KEY -> Input.Target(Input.Kind.SEEK, keys.hot)
         WebWindow.Part.PAGE -> Input.Target(Input.Kind.PAGE, at)
         WebWindow.Part.BAR, WebWindow.Part.HANDLE -> Input.Target(Input.Kind.GRAB, win = at)
         else -> if (panel.hot?.item == Panel.Item.LIGHT) Input.Target(Input.Kind.SEEK) else Input.Target(Input.Kind.BUTTON, spot())
@@ -319,12 +397,13 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         out.buzz(); w.touchU = u; w.touchV = v; w.touchAt = time
         return object : Input.Hold {
             override fun move() { t.move(u, v, time, hand.opening && !finger, hand.moving && !finger); if (t.sliding) hand.sliding = true }
-            override fun end(cancelled: Boolean) { if (!t.end(cancelled || hand.moving && !finger && !t.sliding, time)) leaving = t }
+            override fun end(cancelled: Boolean) { out.note(if (t.sliding) "SCROLL" else if (cancelled || hand.moving && !finger) "OFF" else "TAP"); if (!t.end(cancelled || hand.moving && !finger && !t.sliding, time)) leaving = t }
         }
     }
 
     /** It hangs on your hand. Over another window's place the two change places; the middle one takes all with it. Pulled towards you or pushed away it comes or goes. */
     override fun drag(win: Any?): Input.Hold {
+        if (win === keys.sheet) return carry()
         val w = win as WebWindow; val p = hand.pointer; val yaw = w.goalYaw; val pitch = w.goalPitch; val x = p.x; val y = p.y; val depth = hand.depth; val far0 = w.goalFar; val byHand = !finger
         out.note("GRAB${w.id}"); out.buzz(); moving = w; hand.carrying = true; toward = w
         return object : Input.Hold {
@@ -344,7 +423,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     override fun down(el: Any?) { pressed = el as? WebWindow.Part ?: WebWindow.Part.CARD }
     override fun up(el: Any?) { pressed = WebWindow.Part.NONE }
     override fun click(el: Any?) {
-        val w = held ?: return; out.buzz()
+        val w = held ?: return; out.buzz(); if (el !is WebWindow.Part) out.note("CARD") else out.note("$el")
         when (el) {
             is Menu.Card -> choose(el)
             is Panel.Card -> set(el)
@@ -374,13 +453,14 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         // (without its sign nobody could bring them back)
         if (!now.on(Choice.TWO)) view.to = 1.0
     }
-    override fun has(win: Any) = win in windows
-    override fun miss() = Unit
+    override fun has(win: Any) = win in windows || win === keys.sheet && keys.open
+    override fun miss() = out.note("MISS")
     // Not here yet: lists, drawing (step 9)
     private object Nothing : Input.Hold { override fun move() = Unit }
     override fun scroll(el: Any?, y0: Double): Input.Hold = Nothing
     /** The slider in the settings: it goes where you point, until you let go. */
     override fun seek(el: Any?): Input.Hold {
+        if (el is Keyboard.Key) return key(el)
         out.buzz(); panel.slide(u - WebWindow.W / 2)
         return object : Input.Hold {
             // (the fingers opening pull the cursor a little: that's no wish)
@@ -389,6 +469,22 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
         }
     }
     override fun draw(): Input.Hold = Nothing
+    /** The key being held. */
+    var typing: Keyboard.Key? = null; private set
+    /** It types as the fingers meet, not when they part: that's quicker. Held, delete goes on by itself. */
+    private fun key(k: Keyboard.Key): Input.Hold {
+        typing = k; out.buzz(); var again = time + 450; val e = keys.press(k); if (e != null) send(e)
+        when (k.kind) {
+            Keyboard.Kind.GO -> { out.enter(keys.id); if (keys.field.go != Field.Go.ENTER && keys.field.go != Field.Go.SEND && keys.field.go != Field.Go.NEXT) endTyping() }
+            Keyboard.Kind.CLOSE -> endTyping(true)
+            Keyboard.Kind.VOICE -> { keys.listening = !keys.listening; out.listen(keys.listening, keys.hindi) }
+            else -> Unit
+        }
+        return object : Input.Hold {
+            override fun move() { if (k.kind == Keyboard.Kind.DELETE && keys.open && time >= again) { again = time + 85; keys.press(k)?.let(::send) } }
+            override fun end(cancelled: Boolean) { typing = null }
+        }
+    }
     override fun resize(win: Any, d: Double): Input.Resizing {
         val w = win as WebWindow; val size = w.grow.to; val far = d
         moving = w; hand.carrying = true; out.buzz()
@@ -401,11 +497,13 @@ class Desk(private val out: Out, val halfW: Double, val far: Double) : Input.Act
     override fun front(win: Any) = use(win as WebWindow)
 
     private companion object {
-        const val SETTLE = 1200L; const val MOST = 9; const val TWICE = 400L
+        const val SETTLE = 1200L; const val MOST = 9; const val TWICE = 400L; const val BESIDE = 32.0      // points: 4.5 degrees
         const val TOP = 1.0; const val BACK = 1.15        // the upper row: so high may its middle be (radians), so many times as far away
         const val FRONT = 0.92                            // one that follows you: a little nearer than the others
         const val MOST_OF = 0.8                           // so much of a window may you look across before it follows
         const val GAP = 0.02                              // between two windows (radians)
+        const val HOME = 0.06; const val KEYS_FAR = 2.0    // so near its own place the keyboard goes back to it; so far away it may be
+        const val LOWEST = 0.5                            // the keyboard's middle, below the window's (radians)
         const val PULL = 1.2                              // so much nearer or further may the hand be before the window comes or goes
     }
 }

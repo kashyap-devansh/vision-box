@@ -65,7 +65,7 @@ class MainActivity : Activity() {
 
     private fun open(vr: Boolean, pattern: Boolean) =
         startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern).putExtra(RoomActivity.FIT, fit).putExtra(RoomActivity.UPRIGHT, intent.getBooleanExtra(RoomActivity.UPRIGHT, false)).putExtra(RoomActivity.WELCOME, welcome || !store.welcomed && !pattern && !choose).putExtra(RoomActivity.SETTINGS, choose).putExtra(RoomActivity.REST, pattern && intent.getBooleanExtra(RoomActivity.REST, false)).also { welcome = false; choose = false }
-            .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)).apply { intent.getStringArrayExtra(RoomActivity.OPEN)?.let { putExtra(RoomActivity.OPEN, it) } })
+            .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)).apply { if (intent.hasExtra(RoomActivity.SHARP)) putExtra(RoomActivity.SHARP, intent.getIntExtra(RoomActivity.SHARP, 0).coerceIn(0, 2)); intent.getStringArrayExtra(RoomActivity.OPEN)?.let { putExtra(RoomActivity.OPEN, it) } })
 
     /** Before the box goes on for the first time. */
     private fun safety(then: () -> Unit) {

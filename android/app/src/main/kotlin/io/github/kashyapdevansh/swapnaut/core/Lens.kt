@@ -40,7 +40,7 @@ class EyeMesh(val cells: Int, tangents: (x: Double, y: Double, out: DoubleArray)
 class ViewSetup(val vr: Boolean, private val width: Double, private val height: Double, var lens: Lens, handTanX: Double) {
     val eyes = if (vr) 2 else 1
     private val handX = handTanX
-    private val handY = handTanX * height / width
+    val handY = handTanX * height / width
 
     /** Half the width and height of an eye's picture, as tangents. A little more than is seen: the late correction needs it. */
     val tanX = if (vr) VR_TAN else handX * SPARE

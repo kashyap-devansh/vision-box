@@ -157,6 +157,7 @@ class HandPointer {
     val pinching get() = gate.on
     /** Between thumb and index tip, in metres, as last seen. */
     val gap get() = gate.gap
+    val flat get() = gate.flat
     var carrying by gate::carrying
     var sliding by gate::sliding
     /** On their way apart. Not when they stay like that: then it's only a looser grip. */
@@ -216,6 +217,9 @@ class HandPointer {
 
     /** When the picture was taken in which the last pinch, or its end, was seen (ms). */
     var turnedAt = 0L; private set
+    /** Where the fingertip itself is: while the fingers close the pointer waits where you pointed before. */
+    var tipX = 0.0; private set
+    var tipY = 0.0; private set
     /** 0: fingers apart, 1: together. */
     val near get() = if (!visible) 0.0 else ((0.075 - gate.gap) / 0.05).coerceIn(0.0, 1.0)
     private val tip = TipFilter(1.2, 0.05, lead = 50.0)     // quicker than the website's: results come later here than the picture
@@ -256,6 +260,7 @@ class HandPointer {
         val turn = gate.step(p, w, t, allowed = !l.cut && !tooClose)
         if (turn != null) turnedAt = t
         for (k in 0..2) palm[k] = PALM.sumOf { room[it * 3 + k] }
+        closing(t, turn, now)
         if (turn == PinchGate.Turn.DOWN) { palm.copyInto(palm0); moved = 0.0; step = 0.0 }
         else if (gate.on || turn != null) {
             val d = around(atan2(palm[0], -palm[2]) * POINTS, atan2(palm0[0], -palm0[2]) * POINTS) - atan2(palm0[0], -palm0[2]) * POINTS
@@ -282,6 +287,29 @@ class HandPointer {
         return when (turn) { PinchGate.Turn.DOWN -> Event.DOWN; PinchGate.Turn.UP -> Event.UP; null -> null }
     }
 
+    /* Closing the fingers takes the fingertip with it, 3 or 4 cm: more than a key is wide. So from when they begin to close the
+       cursor stays where it was, and goes only with the palm. */
+    private val gaps = DoubleArray(LOOKS); private val when_ = LongArray(LOOKS); private val palmX = DoubleArray(LOOKS); private val palmY = DoubleArray(LOOKS); private var seen = 0
+    private var shuts = false; private var shut = 0; private var fromX = 0.0; private var fromY = 0.0; private var fromPalmX = 0.0; private var fromPalmY = 0.0; private var lag = 100L
+    private var aimX = 0.0; private var aimY = 0.0
+    private fun closing(t: Long, turn: PinchGate.Turn?, now: Long) {
+        if (seen == LOOKS) { for (a in listOf(gaps, palmX, palmY)) System.arraycopy(a, 1, a, 0, LOOKS - 1); System.arraycopy(when_, 1, when_, 0, LOOKS - 1); seen-- }
+        val i = seen++; gaps[i] = gate.gap; when_[i] = t; palmX[i] = atan2(palm[0], -palm[2]) * POINTS; palmY[i] = -atan2(palm[1], hypot(palm[0], palm[2])) * POINTS
+        if (i > 0) palmX[i] = around(palmX[i], palmX[i - 1])
+        if (gate.on && turn == null || turn == PinchGate.Turn.UP) { shuts = false; if (turn != null) seen = 0; return }
+        var wide = 0.0; for (k in 0 until seen) wide = maxOf(wide, gaps[k])
+        if (wide < 0.045 || gate.gap > wide * 0.75) { shuts = false; shut = 0; return }
+        // (fingers that only rest nearer than before aren't closing: then you're pointing again)
+        if (++shut > 9) { shuts = false; return }
+        if (!shuts) {
+            var k = seen - 1; while (k > 0 && gaps[k] < wide * 0.88) k--
+            shuts = true; before(minOf(when_[k] + lag, now - BACK)); fromX = lockX; fromY = lockY; fromPalmX = palmX[k]; fromPalmY = palmY[k]
+        }
+        // (a tap shakes the palm a little too)
+        val dx = palmX[i] - fromPalmX; val dy = palmY[i] - fromPalmY; val far = hypot(dx, dy); val part = if (far > SHAKE) (far - SHAKE) / far else 0.0
+        aimX = fromX + dx * part; aimY = fromY + dy * part
+    }
+
     // For the numbers: since the last report, how many looks, with a hand, with one that can't be, and with a palm; and the last hand's facts
     private var looks = 0; private var found = 0; private var odd = 0; private var palms = 0; private var crosses = 0; private val raws = StringBuilder(); private var tallest = 0.0; private var leftHand = false; private val facts = DoubleArray(4); private val shape = DoubleArray(63)
     fun report(): String {
@@ -303,17 +331,19 @@ class HandPointer {
         tip.at(now.toDouble(), (picture - tip.t))
         Quat.rotate(pose, tip.outX / POINTS, -tip.outY / POINTS, -1.0, v)
         val x = around(atan2(v[0], -v[2]) * POINTS, pointer.x); val y = -atan2(v[1], hypot(v[0], v[2])) * POINTS
-        val dt = (now - last).coerceIn(0, 100); last = now
+        val dt = (now - last).coerceIn(0, 100); last = now; if (!gate.on || event == Event.DOWN) { tipX = x; tipY = y }
+        lag = (now - picture).coerceIn(0, 250)
         if (event == Event.DOWN) {
             // Closing the fingers moves the tip: what counts is where you pointed just before
-            down = true; before(now - BACK); lockedUntil = now + LOCK; haveRef = false
+            down = true; if (shuts) { lockX = around(aimX, pointer.x); lockY = aimY } else before(now - BACK); shuts = false; shut = 0; lockedUntil = now + LOCK; haveRef = false
         }
         if (down) {
             if (!haveRef) { refX = x; refY = y; haveRef = true }
-            if (now < lockedUntil && hypot(x - refX, y - refY) < CLEAR && !moving) { offX = lockX - x; offY = lockY - y; pointer.x = lockX; pointer.y = lockY }
+            if (now < lockedUntil && !moving && step < SHAKE + 2) { offX = lockX - x; offY = lockY - y; pointer.x = lockX; pointer.y = lockY }
             else { if (lockedUntil > now) { offX = lockX - refX; offY = lockY - refY; lockedUntil = now }; pointer.x = x + offX; pointer.y = y + offY }
         } else {
-            val k = exp(-dt / 60.0); offX *= k; offY *= k      // back onto the fingertip, gliding
+            if (shuts) { val k = 1 - exp(-dt / 25.0); offX += (around(aimX, x) - x - offX) * k; offY += (aimY - y - offY) * k }
+            else { val k = exp(-dt / 60.0); offX *= k; offY *= k }      // back onto the fingertip, gliding
             pointer.x = x + offX; pointer.y = y + offY
         }
         if (event == Event.UP) { offX = heldX - x; offY = heldY - y; pointer.x = heldX; pointer.y = heldY; down = false }
@@ -332,7 +362,7 @@ class HandPointer {
 
     private fun forget(t: Long): Event? {
         val held = gate.on
-        gate.lost(t); visible = false; good = 0; placed = false; down = false; opening = false; tip.reset(); fistSince = 0; fistDone = false; palmSign.lost(); twoSign.lost(); crossSign.lost(); tooClose = false; trails = 0
+        gate.lost(t); visible = false; good = 0; placed = false; down = false; opening = false; tip.reset(); fistSince = 0; fistDone = false; palmSign.lost(); twoSign.lost(); crossSign.lost(); tooClose = false; trails = 0; shuts = false; seen = 0
         return if (held) Event.CANCEL else null
     }
 
@@ -343,8 +373,8 @@ class HandPointer {
         private val PALM = intArrayOf(0, 5, 9, 13, 17)
         const val SURE = 3; const val JUMP = 0.25; const val CLOSE = 0.6
         const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val FIST = 1000L; const val PALM_HELD = 500L; const val TWO_HELD = 500L; const val CROSS_CLEAR = 230L; const val CROSS_HELD = 450L; const val OPENING = 200L
-        const val BACK = 120L; const val LOCK = 120L; const val CLEAR = 16.0
-        private const val TRAIL = 30
+        const val BACK = 120L; const val LOCK = 120L;
+        private const val TRAIL = 40; private const val LOOKS = 16; private const val SHAKE = 8.0
         private const val ROUND = 2 * PI * POINTS
 
         /** The same direction, counted on from where it was: turning past straight behind must not jump. */

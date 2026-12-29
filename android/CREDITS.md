@@ -28,6 +28,10 @@ CC0 1.0
 
 The names and signs of websites belong to their owners. Swapnaut has nothing to do with them.
 
+FrequencyWords by Hermit Dave (the keyboard's words, from OpenSubtitles 2018; shortened and added to for Swapnaut)
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/ - https://github.com/hermitdave/FrequencyWords
+The changed lists (words_en.txt, words_hi.txt) are under the same licence.
+
 Protocol Buffers
 Copyright Google Inc.
 BSD 3-Clause License: https://github.com/protocolbuffers/protobuf/blob/main/LICENSE

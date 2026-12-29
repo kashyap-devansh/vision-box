@@ -84,6 +84,13 @@ class DeskTest {
         assertEquals(listOf("DOWN", "CANCEL"), r.log); assertFalse(r.desk.cursor)
     }
 
+    /** Pointing at the bar, and with the fingers closing a little off it: the bar is meant. Far off it: nothing. */
+    @Test fun aPinchJustBesideTheBarTakesIt() {
+        val beside = (1..60).map { onBar.second + it * 0.001 }.first { y -> Room().let { r -> r.go(12, "point", onBar.first, y); r.desk.over == WebWindow.Part.NONE } } + 0.003
+        val r = Room(); r.go(12, "point", onBar.first, onBar.second); r.go(3, "point", onBar.first, beside); r.go(8, "pinch", onBar.first, beside); assertTrue("just beside", r.desk.carrying)
+        val f = Room(); f.go(12, "point", onBar.first, onBar.second); f.go(30, "point", onBar.first, beside + 0.06); f.go(8, "pinch", onBar.first, beside + 0.06); assertFalse("far off", f.desk.carrying)
+    }
+
     @Test fun theBarMovesTheWindow() {
         val r = Room(); r.go(12, "point", onBar.first, onBar.second); assertEquals(WebWindow.Part.BAR, r.desk.over); val yaw = r.desk.front!!.yaw
         r.go(10, "pinch", onBar.first, onBar.second)

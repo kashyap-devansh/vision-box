@@ -186,4 +186,18 @@
     <string name="safe_stop">बीच-बीच में आराम करें। चक्कर आए या तबीयत बिगड़े तो तुरंत रुकें।</string>
     <string name="safe_child">छोटे बच्चों के लिए नहीं। चमकती तस्वीरों से कुछ लोगों को दौरा पड़ सकता है।</string>
     <string name="safe_ready">बैठ गए? शुरू करें</string>
+    <string name="key_search">खोजें</string>
+    <string name="key_go">जाएँ</string>
+    <string name="key_send">भेजें</string>
+    <string name="key_next">आगे</string>
+    <string name="key_done">हो गया</string>
+    <string name="key_enter">एंटर</string>
+    <string name="voice_listens">सुन रहा है…</string>
+    <string name="voice_none">इस फ़ोन पर बोलकर लिखना संभव नहीं है</string>
+    <string name="voice_load">फ़ोन यह भाषा ला रहा है। कुछ मिनट बाद फिर कोशिश करें</string>
+    <string name="voice_in_hand">पहले माइक्रोफ़ोन की अनुमति दें: फ़ोन हाथ में लेकर यह बटन एक बार दबाएँ</string>
+    <string name="voice_not">कुछ सुनाई नहीं दिया। फिर कोशिश करें</string>
+    <string name="voice_refused">माइक्रोफ़ोन के बिना आप केवल टाइप कर सकते हैं</string>
+    <string name="privacy_mic">माइक्रोफ़ोन</string>
+    <string name="privacy_mic_is">केवल तब, जब आप कीबोर्ड से बोलते हैं। फ़ोन ख़ुद उसे लिखता है: आपकी आवाज़ कहीं नहीं भेजी जाती।</string>
 </resources>

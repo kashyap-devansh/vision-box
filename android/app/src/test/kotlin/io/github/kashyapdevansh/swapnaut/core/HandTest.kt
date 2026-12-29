@@ -132,7 +132,8 @@ class HandTest {
     private fun gate(gaps: List<Int>, carry: Boolean = false, slide: Boolean = false): List<String> {
         val g = PinchGate(); val out = ArrayList<String>()
         gaps.forEachIndexed { i, mm -> val w = Fake.shape("pinch"); for (k in 0..2) w[12 + k] = w[24 + k]; w[14] += mm / 1000.0
-            g.step(Fake.look(0, "pinch").points!!, w, 1000 + i * 33L)?.let { out.add("$it $i"); g.carrying = carry && it == PinchGate.Turn.DOWN; g.sliding = slide && it == PinchGate.Turn.DOWN } }
+            val p = Fake.look(0, "pinch").points!!; p[8] = p[16] + mm * 0.012 * hypot(p[0] - p[18], p[1] - p[19]); p[9] = p[17]     // (seen apart, as much as they are)
+            g.step(p, w, 1000 + i * 33L)?.let { out.add("$it $i"); g.carrying = carry && it == PinchGate.Turn.DOWN; g.sliding = slide && it == PinchGate.Turn.DOWN } }
         return out
     }
 
@@ -148,6 +149,69 @@ class HandTest {
         "62 60 57 44 36 [113 15 25 15 11 18 9 13 24 ]75 41 45 47 46 48 49 50 52 52 54 56 55 57 58 56 55 48",
         "67 67 68 69 69 69 68 65 56 [113 14 8 4 3 7 ]129 39 50 54 56 59 62 65 64 66 67 65",
         "75 74 75 73 73 72 73 66 63 40 20 [136 16 12 7 10 18 ]121 41 52 59 63 64 66 66 67")
+
+    /** The user's hand at 4K: the tips met, but were measured 32 to 41 mm apart. flat: what the picture showed between them. */
+    @Test fun aPinchMeasuredTooWideCountsToo() {
+        fun run(gaps: List<Int>, flat: Double): List<String> { val g = PinchGate(); val out = ArrayList<String>(); val p = Fake.look(0, "pinch").points!!.copyOf(); p[8] = p[16] + flat * hypot(p[0] - p[18], p[1] - p[19]); p[9] = p[17]
+            gaps.forEachIndexed { i, mm -> val w = Fake.shape("pinch"); for (k in 0..2) w[12 + k] = w[24 + k]; w[14] += mm / 1000.0; g.step(p, w, 1000 + i * 35L)?.let { out.add("$it $i") } }; return out }
+        val real = listOf(66, 65, 68, 70, 71, 70, 69, 69, 68, 61, 59, 52, 50, 43, 38, 35, 35, 32, 36, 38, 41, 39, 37, 36, 29, 20, 6, 10, 13, 7, 9, 18, 32, 39, 42, 42)
+        val got = run(real, 0.12); assertEquals("$got", listOf("DOWN", "UP"), got.map { it.split(' ')[0] }); assertTrue("$got", got[0].split(' ')[1].toInt() in 14..17)
+        assertTrue("seen apart in the picture: later, as before", run(real, 0.4)[0].split(' ')[1].toInt() >= 24)
+        assertTrue("a hand at rest", run(List(60) { 36 + it % 3 }, 0.12).isEmpty())
+        assertTrue("fingers slowly sinking", run((0..80).map { 60 - it * 24 / 80 }, 0.2).isEmpty())
+    }
+
+    /** From pointing to a pinch in n looks, the palm still or moving (metres a look): how far from where you pointed it lands. */
+    private fun closes(n: Int, step: Double = 0.0): Double {
+        val r = Run(); r.pose("point", 14); val x = r.h.pointer.x; val y = r.h.pointer.y; var hand = 0.0; var i = 0
+        r.go(n) { i++; hand += step; val a = Fake.look(it, "point", hand); val b = Fake.look(it, "pinch", hand); val k = i.toDouble() / n
+            HandLook(a.taken, DoubleArray(42) { j -> a.points!![j] * (1 - k) + b.points!![j] * k }, DoubleArray(63) { j -> a.shape!![j] * (1 - k) + b.shape!![j] * k }, 90, tall = 0.3) }
+        r.pose("pinch", 2, hand); assertEquals(listOf(HandPointer.Event.DOWN), r.events)
+        return hypot(r.h.pointer.x - x - kotlin.math.atan(hand / 0.45) * HandPointer.POINTS, r.h.pointer.y - y)
+    }
+    @Test fun closingTheFingersDoesNotMoveTheCursor() {
+        for (n in listOf(2, 4, 6, 9, 12)) { val d = closes(n); println("closing in $n looks: $d points off"); assertTrue("in $n looks: $d", d < 5) }
+        val d = closes(8, 0.004); assertTrue("moving on meanwhile: $d", d < 18)
+    }
+
+    /** A minute and a half of the user's hand (29 December 2026, version 0.12.1): mm between the tips / in the picture. [ and ]: seen then. */
+    private fun recorded(file: String): Map<String, Int> {
+        val g = PinchGate(); var t = 1000L; var old = 0; var new = 0; var held = 0; val text = StringBuilder()
+        for (row in javaClass.getResource("/$file.txt")!!.readText().trim().lines()) {
+            text.append(row.substringBefore(' ')).append(' ')
+            for (x in row.split(' ').drop(1)) {
+                if (x == "[") { old++; text.append("( "); continue }; if (x == "]") { text.append(") "); continue }
+                val mm = x.substringBefore('/').toInt(); val f = x.substringAfter('/', "").toIntOrNull()?.div(100.0) ?: (mm * 0.0135)
+                val w = Fake.shape("pinch"); for (k in 0..2) w[12 + k] = w[24 + k]; w[14] += mm / 1000.0
+                val p = Fake.look(0, "pinch").points!!; p[8] = p[16] + f * hypot(p[0] - p[18], p[1] - p[19]); p[9] = p[17]
+                held = if (g.on) held + 1 else 0; g.sliding = held > 10      // (the long ones were scrolls)
+                when (g.step(p, w, t)) { PinchGate.Turn.DOWN -> { new++; text.append("[ ") }; PinchGate.Turn.UP -> text.append("] "); null -> Unit }; t += 33
+                text.append(x).append(' ')
+            }
+            text.append('\n')
+        }
+        println("$file: $old pinches seen before, $new now\n$text")
+        return text.lines().associate { it.substringBefore(' ') to it.count { c -> c == '[' } }
+    }
+    @Test fun aRealMinute() {
+        val rows = recorded("pinches")
+        for ((at, n) in listOf("09:06" to 6, "09:07" to 3, "09:11" to 2, "08:31" to 1, "08:33" to 1, "08:54" to 1, "09:20" to 1)) assertTrue("$at: ${rows[at]}", rows[at]!! >= n)
+        for (at in listOf("08:28", "08:30", "08:34", "08:38", "08:41", "08:44", "08:46", "08:48", "08:52", "08:55", "09:01", "09:04", "09:16", "09:24", "09:26")) assertEquals("nothing pinched at $at", 0, rows[at])
+    }
+    @Test fun anotherRealMinute() {
+        val rows = recorded("pinches2")
+        assertEquals("a hand on its way to crossed fingers", 0, rows["19:22"]); assertEquals("hidden from the side", true, rows["19:06"]!! <= 3)
+        for (at in listOf("18:25", "18:42", "18:45", "18:56", "19:30", "19:45", "19:58", "20:05")) assertEquals("nothing pinched at $at", 0, rows[at] ?: 0)
+    }
+
+    /** Version 0.12.3: fingers near each other for two seconds, never together; and a keyboard being let go of. */
+    @Test fun aThirdRealMinute() {
+        val rows = recorded("pinches3"); assertEquals("only resting near each other", 0, rows["27:27"])
+        for (at in listOf("27:09", "27:11", "27:12", "27:13")) assertTrue("keys at $at: ${rows[at]}", rows[at]!! >= 3)
+        val mm = listOf(66, 60, 48, 37, 26, 23, 14, 21, 13, 23, 12, 21, 11, 23, 11, 12, 10, 16, 28, 36, 41, 42, 45, 45, 46, 47, 46, 48); val got = gate(mm, carry = true)
+        assertTrue("let go of soon: $got", got.last().startsWith("UP") && got.last().split(' ')[1].toInt() <= 21)
+        assertEquals("one wrong look doesn't drop it", 1, gate(listOf(66, 60, 48, 37, 26, 21, 14, 25, 17, 40, 24, 19, 17, 42, 25, 18, 30, 24), carry = true).size)
+    }
 
     @Test fun realTaps() {
         var saved = 0; var most = 0
@@ -166,7 +230,7 @@ class HandTest {
         val loose = start + listOf(12, 11, 12, 19, 25, 19, 12, 20, 26, 18, 11); assertEquals("a loose grip goes on scrolling", 1, gate(loose, slide = true).size)
         for (shaky in listOf(listOf(20, 17, 10, 27, 19, 16, 13, 12, 10, 8, 9), listOf(11, 11, 15, 23, 9, 13, 10, 5), listOf(15, 7, 15, 23, 17, 13, 14, 12), listOf(14, 10, 14, 10, 11, 12, 19, 21, 13, 21, 17, 9, 10)))
             assertEquals("a real hand, one look wrong: $shaky", 1, gate(start + shaky).size)
-        val wide = start + listOf(12, 11, 13, 25, 34, 40, 44, 40, 35, 30); assertEquals("what's carried isn't dropped", 1, gate(wide, carry = true).size)
+        val wide = start + listOf(12, 11, 13, 25, 34, 40, 44, 40, 35, 30); assertEquals("what's carried isn't dropped at once", 1, gate(start + listOf(12, 11, 13, 25, 34, 40, 38, 25, 14, 12), carry = true).size); assertEquals("but fingers that stay apart let go", 2, gate(wide, carry = true).size)
         assertEquals("a scroll ends too", "UP 9", gate(wide, slide = true).last())
         assertEquals("fingers that stay near aren't a second tap", 2, gate(start + listOf(12, 11, 13, 25, 27, 26, 25, 24, 23, 24, 25, 24, 23, 24)).size)
     }

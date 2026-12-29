@@ -81,6 +81,15 @@ object WindowLook {
           c = c + tint * .10 * hot + .12 * push; float rim = cover(abs(d + 1.3) - 1.1); float ring = cover(abs(d + 3.) - 2.6) * hot; c = mix(c, vec3(.36 + .38 * up), rim * .8); c = mix(c, tint * 1.05 + .05, ring);
           o = (vec4(c, mix(thick.x, 1., max(pic.x, fill))) * a + back * (1. - a)) * show; }"""
 
+    /** The keyboard's board: dark, a little lighter above, a bright upper edge; the keys (t) light up softly round the finger. grip: the bar below, to take hold of it. */
+    const val BOARD = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform vec3 tint; uniform vec3 finger; uniform float grip; uniform float show; out vec4 o;
+        $ROUND
+        void main() { float d = away(q, area, 120.); float g = cover(away(q - vec2(0., area.y + 40.), vec2(150. + 20. * grip, 8. + 3. * grip), 8. + 3. * grip)) * (.75 + .25 * grip); float a = cover(d); float s = smoothstep(56., 0., max(d, 0.)) * .38; if (a <= 0.) { o = mix(vec4(0., 0., 0., s), vec4(vec3(.95), 1.), g) * show; return; }
+          float n = q.y / area.y * .5 + .5; vec2 f = q - finger.xy; float r = dot(f, f); vec3 c = mix(vec3(.165, .176, .22), vec3(.085, .09, .115), smoothstep(0., .5, n)) + tint * .13 * exp(-r / 220000.) * finger.z;
+          vec4 k = texture(t, q / area * .5 + .5); c = c * (1. - k.a) + k.rgb + tint * .42 * k.a * exp(-r / 42000.) * finger.z;
+          float rim = cover(abs(d + 1.6) - 1.4); c = mix(c, vec3(.27 + .36 * smoothstep(.5, 0., n)), rim * .85); o = vec4(c, 1.) * a; o.a = max(o.a, s); o *= show; }"""
+
     /** What's written on the menu. card: the middle and half size of the drawing. */
     const val INK = """#version 300 es
         precision highp float; in vec2 q; uniform sampler2D t; uniform vec4 card; uniform float show; out vec4 o;

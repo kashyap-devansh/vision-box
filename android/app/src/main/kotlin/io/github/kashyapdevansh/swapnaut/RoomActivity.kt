@@ -1,16 +1,21 @@
 package io.github.kashyapdevansh.swapnaut
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.format.Formatter
 import android.util.Log
 import android.view.KeyEvent
@@ -27,7 +32,9 @@ import android.widget.Toast
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
+import io.github.kashyapdevansh.swapnaut.core.Field
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
+import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Settings
@@ -56,7 +63,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             store.lens ?: Lens(), intent.getBooleanExtra(FIT, false), greeting, store.settings) {
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
-        sites = store.sites; view.setSites(sites)
+        sites = store.sites; view.setSites(sites); if (!intent.hasExtra(OPEN)) view.placeKeys(store.keys(vr))
+        if (intent.hasExtra(SHARP)) view.tried = intent.getIntExtra(SHARP, 0)
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
         view.motion = sensor::report
         setContentView(view)
@@ -81,6 +89,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             override fun sign(url: String, icon: Bitmap) { for (s in sites) if (WebPage.site(s.url) == WebPage.site(url)) store.setSign(s.url, icon); icons[WebPage.site(url)] = icon }
             override fun download(url: String, agent: String, about: String?, kind: String?, size: Long) = wantsToSave(url, agent, about, kind, size)
             override fun choose(params: WebChromeClient.FileChooserParams, chosen: ValueCallback<Array<Uri>>) = chooseFile(params, chosen)
+            override fun field(f: Field?, n: Int, tapped: Boolean) = view.setField(id, f, n, tapped)
         })
         apps[id] = app; view.open(id, app, place)
     }
@@ -142,6 +151,43 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         if (code == FILE) { chosen?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chosen = null }
     }
 
+    // Speaking in place of typing: only with the recognizer that works on the phone itself, so no voice goes anywhere
+    private var ear: SpeechRecognizer? = null; private var wanted: Boolean? = null
+    override fun listen(on: Boolean, hindi: Boolean) {
+        if (!on) { ear?.stopListening(); return }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) return deaf(R.string.voice_none)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (vr) return deaf(R.string.voice_in_hand)
+            wanted = hindi; requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE); return
+        }
+        val how = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (hindi) "hi-IN" else "en-IN")
+        ear?.destroy(); ear = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { e ->
+            e.setRecognitionListener(object : RecognitionListener {
+                override fun onResults(r: Bundle?) { view.heard(r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()) }
+                override fun onError(code: Int) {
+                    Log.i("Swapnaut", "voice: $code")
+                    if (code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) { e.triggerModelDownload(how); deaf(R.string.voice_load) }
+                    else deaf(if (code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) R.string.voice_none else R.string.voice_not)
+                }
+                override fun onReadyForSpeech(b: Bundle?) = Unit
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(v: Float) = Unit
+                override fun onBufferReceived(b: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onPartialResults(b: Bundle?) = Unit
+                override fun onEvent(t: Int, b: Bundle?) = Unit
+            })
+            e.startListening(how)
+        }
+    }
+    // (tests over the cable change nothing of the user's)
+    override fun placed(p: Keyboard.Place?) { if (!intent.hasExtra(OPEN)) store.keys(vr, p) }
+    private fun deaf(why: Int) { view.heard(null); view.say(why) }
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results); val hindi = wanted ?: return; wanted = null
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) listen(true, hindi) else deaf(R.string.voice_refused)
+    }
+
     /** The room is built anew for it, once what's open is safely kept. */
     override fun again(fit: Boolean) { next = Bundle().apply { putBoolean(FIT, fit); putBoolean(WELCOME, !fit); putBoolean(VR, vr || fit) }; keep { if (!isDestroyed) recreate() } }
     private var next: Bundle? = null
@@ -183,7 +229,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     }
 
     override fun onResume() { super.onResume(); front = true; view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
-    override fun onPause() { super.onPause(); front = false; view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
+    override fun onPause() { super.onPause(); front = false; if (ear != null) { ear?.destroy(); ear = null; view.heard(null) }; view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
     override fun onDestroy() { super.onDestroy(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
@@ -216,6 +262,6 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         return true
     }
 
-    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7
+    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val SHARP = "sharp"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7; private const val MICROPHONE = 8
         private const val PRESS = 600 }      // longer is a hand holding the phone
 }
