@@ -47,7 +47,7 @@ class BoothDrawing(private val context: Context) {
                 left(c, context.getString(R.string.booth_place, p.ticket, p.number)); right(c, word(if (there) R.string.booth_go else R.string.booth_here), !there)
             }
             Booth.Tab.WAY -> Unit
-            Booth.Tab.HALLS -> { hall(c, -1, R.string.booth_giant, R.string.booth_soon); hall(c, 1, R.string.booth_biggest, R.string.booth_soon) }
+            Booth.Tab.HALLS -> for (h in Hall.ALL) if (h.number >= 2) hall(c, h, at)
             Booth.Tab.OPENING -> {
                 left(c, word(R.string.booth_play)); text.typeface = plain; text.textSize = 34f; val x = 800f; shape.color = if (opening) WARM else Color.argb(90, 255, 255, 255)
                 c.drawRoundRect(RectF(x - 96, -26f, x, 26f), 26f, 26f, shape); shape.color = Color.WHITE; c.drawCircle(if (opening) x - 26 else x - 70, 0f, 20f, shape)
@@ -60,7 +60,7 @@ class BoothDrawing(private val context: Context) {
     /** What the window shows now, for line(). */
     var pointed = -1; var percent = 0
     fun percent(x: Double) = (x.coerceIn(0.0, 1.0) * 100).roundToInt()
-    fun upper(at: Hall): Bitmap { val b = uppers ?: wide().also { uppers = it }; val c = blank(b); for (h in Hall.ALL) hall(c, if (h.number == 0) -1 else 1, NAME[h.number], if (h === at) R.string.booth_now else R.string.booth_enter); return b }
+    fun upper(at: Hall): Bitmap { val b = uppers ?: wide().also { uppers = it }; val c = blank(b); for (h in Hall.ALL) if (h.number < 2) hall(c, h, at); return b }
     private var uppers: Bitmap? = null
 
     /** The ticket that asks whether you want to go (the user's choice, number 3 of the drawings). The end to tear off is a picture of its own. */
@@ -93,12 +93,19 @@ class BoothDrawing(private val context: Context) {
     private fun wide() = Bitmap.createBitmap(Booth.W.toInt(), (2 * RoomRenderer.LINE_H).toInt(), Bitmap.Config.ARGB_8888)
     private fun left(c: Canvas, s: String) = write(c, s, -LEFT, 54f, 900.0, Paint.Align.LEFT)
     private fun right(c: Canvas, s: String, warm: Boolean = false) = write(c, s, LEFT, 43f, 800.0, Paint.Align.RIGHT, if (warm) WARM else Color.WHITE, !warm)
-    private fun hall(c: Canvas, side: Int, name: Int, what: Int) { val here = what == R.string.booth_now; write(c, word(name), side * 444.0 - 370, 44f, 380.0, Paint.Align.LEFT); write(c, word(what), side * 444.0 + 370, 35f, 350.0, Paint.Align.RIGHT, if (here) WARM else Color.WHITE, !here) }
+    /** A hall to choose: its name, below it how large it is (user's wish), and beside them what a pinch does. */
+    private fun hall(c: Canvas, h: Hall, at: Hall) {
+        val here = h === at; val x = if (h.number % 2 == 0) -444.0 else 444.0
+        c.save(); c.translate(0f, -30f); write(c, word(NAME[h.number]), x - 370, 44f, 400.0, Paint.Align.LEFT); c.translate(0f, 48f)
+        write(c, context.getString(R.string.booth_size, word(SIZE[h.number]), java.text.DecimalFormat("0.#").format(h.wide)), x - 370, 34f, 430.0, Paint.Align.LEFT, soft = true)
+        write(c, word(if (here) R.string.booth_now else R.string.booth_enter), x + 370, 34f, 290.0, Paint.Align.RIGHT, if (here) WARM else Color.WHITE, !here); c.restore()
+    }
 
     companion object {
         const val PAD = 4.0; private const val FINE = 1.3f; private val RED = Color.rgb(122, 42, 28); private val CREAM = Color.rgb(246, 226, 194); private val FAINT = Color.rgb(116, 86, 60)
         private const val LEFT = 820.0; private val INK = Color.rgb(28, 24, 22); private val WARM = Color.rgb(255, 205, 150)
-        private val NAME = intArrayOf(R.string.booth_black, R.string.booth_red)
+        private val NAME = intArrayOf(R.string.booth_black, R.string.booth_red, R.string.booth_giant, R.string.booth_biggest)
+        private val SIZE = intArrayOf(R.string.booth_medium, R.string.booth_small, R.string.booth_big, R.string.booth_huge)
         private val NAMES = mapOf(Booth.Tab.SEAT to R.string.booth_seat, Booth.Tab.LIGHTS to R.string.booth_lights, Booth.Tab.SOUND to R.string.booth_sound, Booth.Tab.WAY to R.string.cinema_out, Booth.Tab.HALLS to R.string.booth_halls, Booth.Tab.FILM to R.string.booth_film, Booth.Tab.OPENING to R.string.booth_opening)
     }
 }

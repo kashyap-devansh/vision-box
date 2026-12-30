@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kashyapdevansh.swapnaut"
         minSdk = 28
         targetSdk = 37
-        versionCode = 97
-        versionName = "0.27.0"
+        versionCode = 98
+        versionName = "0.28.0"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "COMMIT", "\"${commit.get()}\"")
     }

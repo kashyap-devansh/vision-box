@@ -64,34 +64,118 @@ object WindowLook {
     const val HALL_V = """#version 300 es
         layout(location = 0) in vec3 a; layout(location = 1) in vec2 c; uniform mat4 m; uniform sampler2D page; uniform float bright; uniform float warm;
         out vec2 at; out vec3 where; flat out vec3 f0; flat out vec3 f1; flat out vec3 f2; flat out vec3 f3; flat out vec3 f4; flat out vec3 f5;
-        vec3 part(float x, float y) { return mix(pow(textureLod(page, vec2(x, y), 9.).rgb, vec3(2.2)), vec3(.75, .60, .41), warm) * bright; }
+        vec3 part(float x, float y) { vec3 p = pow(textureLod(page, vec2(x, y), 9.).rgb, vec3(2.2)); return mix(p, vec3(.75, .60, .41), warm) * bright; }
         void main() { at = c; where = a; f0 = part(1. / 6., .75); f1 = part(.5, .75); f2 = part(5. / 6., .75); f3 = part(1. / 6., .25); f4 = part(.5, .25); f5 = part(5. / 6., .25); gl_Position = m * vec4(a, 1.); }"""
     const val HALL = """#version 300 es
         precision highp float; in vec2 at; in vec3 where; flat in vec3 f0; flat in vec3 f1; flat in vec3 f2; flat in vec3 f3; flat in vec3 f4; flat in vec3 f5;
         uniform sampler2D page; uniform sampler2D lamps; uniform sampler2D upper; uniform sampler2D lower; uniform sampler2D tint; uniform sampler2D dist; uniform sampler2D fine;
-        uniform float edge; uniform vec3 ember; uniform float exits; uniform vec3 seat; uniform float flip; uniform float lit; uniform vec2 wave[5]; uniform float reach; uniform float bright; uniform float dust; uniform float time; uniform float show; out vec4 o;
+        uniform float edge; uniform vec3 ember; uniform float exits; uniform vec3 seat; uniform float flip; uniform float lit; uniform vec2 wave[5]; uniform float reach; uniform float bright; uniform float dust; uniform float time; uniform vec4 beam; uniform float climb; uniform float tops[8]; uniform vec4 spark; uniform float swarm; uniform vec4 film; uniform float show; out vec4 o;
         float some(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-        void main() { vec3 spot = normalize(where) * .4 * exp(texture(dist, at).r * 4.60517); vec3 in_hall = spot + seat; float ahead = -in_hall.z; vec3 l = pow(texture(lamps, at).rgb, vec3(2.2)); vec3 u = pow(texture(upper, at).rgb, vec3(2.2)); vec3 d = pow(texture(lower, at).rgb, vec3(2.2)); if (flip > .5) { u = u.bgr; d = d.bgr; }
+        void main() { vec3 spot = normalize(where) * .4 * exp(texture(dist, at).r * 4.60517); vec3 in_hall = spot + seat; float ahead = -in_hall.z;
+          // (what the film covers needs no light: a third of the work. film: half its width and height, its distance, 0: draw all (the distances are stored in steps of 2 %); how far from its middle it's there, see lands)
+          if (film.z > 0. && abs(length(in_hall.xz) - film.z) < .03 * film.z && abs(in_hall.y) < film.y - .3 && abs(atan(in_hall.x, ahead)) * film.z < film.x - .3 && length(vec2(atan(in_hall.x, ahead) * film.z / film.x, in_hall.y / film.y * .8)) < film.w) { o = vec4(0., 0., 0., 1.) * show; return; }
+          vec3 l = pow(texture(lamps, at).rgb, vec3(2.2)); vec3 u = pow(texture(upper, at).rgb, vec3(2.2)); vec3 d = pow(texture(lower, at).rgb, vec3(2.2)); if (flip > .5) { u = u.bgr; d = d.bgr; }
           float w = lit; for (int i = 0; i < 5; i++) { float x = ahead - wave[i].x; w += wave[i].y * (x > 0. ? exp(-x * x * 1.1) : exp(x * .34)); }
           // (it comes from the screen: first it's there, last behind you)
           float far = length(in_hall - vec3(0., 0., -13.)); float come = smoothstep(reach, reach - 5., far);
+          // (the giant hall's lines of light: each pair lit so far up; what's beside them follows softly. Its measures: docs, cinema/big.cpp)
+          if (climb > .5) { float foot = .7 - .4167 * clamp(ahead, -4.8, 15.6); float up = (in_hall.y + 1.22 - foot) / (9.6 - foot); float k = clamp((ahead + 3.7) / 3.2, 0., 6.99); int i = int(k); float t1 = mix(tops[i], tops[i + 1], smoothstep(.2, .8, fract(k))); float t2 = tops[int(k + .5)];
+            float bulb = smoothstep(.55, .85, min(l.r, min(l.g, l.b))); w *= mix(smoothstep(t1 + .30, t1 - .30, up) * smoothstep(0., .3, t1), smoothstep(t2 + .012, t2 - .012, up), bulb); }
           // (lamps that fall are out behind you first, and get redder; the signs over the doors stay on)
           vec3 c = l * ember * (w * mix(.22, 1., smoothstep(edge - 2.5, edge + 2.5, ahead))) + l * step(2.2 * l.r, l.g) * exits + (u.r * f0 + u.g * f1 + u.b * f2 + d.r * f3 + d.g * f4 + d.b * f5) * texture(tint, at).rgb * 2.5 * come;
+          // (the biggest hall's opening: a spark that lights what it passes, then the light of all those round you: as soft as its lamps, but these are off)
+          if (spark.w + swarm > 0.) { vec3 to = in_hall - spark.xyz; vec3 warm_ = vec3(1., .78, .52); c += texture(tint, at).rgb * warm_ * spark.w * (.12 + min(dot(l, vec3(1.4)), 1.)) / (1. + dot(to, to) * .20) + l * warm_ * swarm * (1. - smoothstep(.45, .7, min(l.r, min(l.g, l.b)))); }
           // Leather, wood, cloth: finer than the light (docs: cinema/detail.cpp)
           float grain = texture(fine, at, -.8).g; c *= grain * grain * 3.;
           // The projector's beam, from high behind you to the screen: a breath of it, and dust that drifts through
-          if (bright * dust > .01) { vec3 dir = normalize(where); float end = min(length(where), 13.); vec3 sum = vec3(0.);
-            for (int i = 0; i < 9; i++) { float s = .7 + (float(i) + .5) * 1.3; if (s > end) break; vec3 p = dir * s + seat; float k = (6. - p.z) / 19.; if (k < .06) continue;
-              vec2 q = vec2(p.x, p.y - mix(5.2, 0., k)) / (k * vec2(8., 4.5)); float inside = smoothstep(1., .8, abs(q.x)) * smoothstep(1., .75, abs(q.y)); if (inside <= 0.) continue;
+          if (bright * dust > .01) { vec3 dir = normalize(where); float end = min(length(where), beam.x); int steps = beam.x > 25. ? 5 : 9; float gap = beam.x / float(steps + 1); vec3 sum = vec3(0.); // (the largest screen leaves less time for it)
+            for (int i = 0; i < steps; i++) { float s = .7 + (float(i) + .5) * gap; if (s > end) break; vec3 p = dir * s + seat; float k = (6. - p.z) / (6. + beam.x); if (k < .06) continue;
+              vec2 q = vec2(p.x, p.y - mix(beam.w, 0., k)) / (k * beam.yz); float inside = smoothstep(1., .8, abs(q.x)) * smoothstep(1., .75, abs(q.y)); if (inside <= 0.) continue;
               vec3 light = pow(textureLod(page, q * .5 + .5, 6.).rgb, vec3(2.2));
-              vec3 g = p * 7. + vec3(.05, .11, .03) * time * (1. + .3 * float(i)); vec3 id = floor(g); float n = some(id); vec3 mid = vec3(.3) + .4 * vec3(some(id + 7.), some(id + 19.), n);
-              float speck = n > .955 ? smoothstep(.10, .0, length(fract(g) - mid)) * (.5 + .5 * sin(time * (1. + n * 2.) + n * 90.)) : 0.;
+              vec3 g = p * 7. + vec3(.05, .11, .03) * time * (1. + .3 * float(i)); vec3 id = floor(g); float n = some(id);
+              float speck = 0.; if (n > .955) { vec3 mid = vec3(.3) + .4 * vec3(some(id + 7.), some(id + 19.), n); speck = smoothstep(.10, .0, length(fract(g) - mid)) * (.5 + .5 * sin(time * (1. + n * 2.) + n * 90.)); }
               sum += light * inside * (.0035 + .30 * speck) / (k * k + .12); }
-            c += sum * bright * come * dust; }
+            c += sum * (9. / float(steps)) * bright * come * dust; }
           // Bright places roll off softly instead of breaking off
           c = 1. - exp(-c * 1.15); c = pow(c, vec3(1. / 2.2));
           // (dark walls in 256 steps would show rings: a trace of noise hides them)
           c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.; o = vec4(max(c, 0.) * show, show); }"""
+    /** Shared by the pieces and the film they build: any number for the n-th piece, and when (s) the piece at g (-1 to 1) lands: from the middle to the edges, a little mixed. */
+    const val PIECES = """float some(float n, float k) { uint x = uint(n) * 1664525u + uint(k) * 1013904223u + 12345u; x ^= x >> 15; x *= 2246822519u; x ^= x >> 13; x *= 3266489917u; x ^= x >> 16; return float(x >> 8) / 16777216.; }
+        float lands(float n, vec2 g, float first, float last) { return mix(first, last, pow(clamp(.40 * some(n, 6.) + .60 * min(length(g * vec2(1., .8)) / 1.28, 1.), 0., 1.), .85)); }"""
+    /** The gathering, the biggest hall's opening (see Cinema): all of it is round you. 128 x 72 lights, each a piece of the film: they burst out just before you and are a galaxy with you
+     *  in it; they open into panes of glass and close into a ball round you, the film on its inside; and it breaks open: past you, left, right and over your head, they fly to the front
+     *  and land where they belong. After them the spark; what falls off it; what falls into its middle before the burst; embers at the end. All worked out here from the time: now; when: the burst,
+     *  the spark stopped, the first and the last land (s after the spark set out). film: half the screen's width and height, and how far it is; flat_: 1 / the view's tangents. Metres from
+     *  the usual seat. solid: 1 the panes (they hide each other), 0 the lights. dist: the hall's own distances, so seats hide what's behind them; flip: -1 for the hall mirrored. */
+    const val SWARM_V = """#version 300 es
+        precision highp float; uniform mat4 m; uniform vec3 seat; uniform vec2 flat_; uniform vec3 film; uniform float now; uniform vec4 when; uniform vec4 spark; uniform sampler2D dist; uniform float flip; uniform float solid;
+        out vec2 q; out vec2 at; flat out vec4 tone; flat out vec4 pane; flat out vec3 slant;
+        $PIECES
+        const float PI = 3.14159265; const float BALL = 5.6;
+        // (its middle: a little before you. User: round your own head you can't see what happens; 4.8 m ahead you aren't in it)
+        const vec3 HEART = vec3(0., .10, -2.3);
+        // (a disc with three arms, tilted, just below your eyes: some of it an arm's length away; a third all round, above and below. It overshoots, and turns, the inside faster)
+        vec3 galaxy(float n, float t) { float s = max(t - when.x, 0.); float x = clamp(s / (1.1 + .8 * some(n, 1.)), 0., 1.) - 1.; float b = 1. + 2.6 * x * x * x + 1.6 * x * x; vec3 p; float kind = some(n, 3.);
+          if (kind < .66) { float far = pow(some(n, 1.), 1.35); float r = .45 + 14. * far; float a = floor(some(n, 2.) * 3.) * 2.0944 + 2.6 * log(r) + (some(n, 4.) + some(n, 5.) - 1.) * (1.15 - .035 * r) - (.30 * s + .05 * s * s) * (2.2 / (1. + .22 * r));
+            vec2 d = r * vec2(cos(a), sin(a)); float thick = (some(n, 7.) + some(n, 8.) - 1.) * (.35 + .11 * r); p = vec3(d.x, -.25 + thick * .8 + .16 * d.x - .42 * d.y, d.y * .92); }
+          else { float h = 2. * some(n, 2.) - 1.; float a = 2. * PI * some(n, 4.) - .16 * s; float r = 1.5 + 9. * some(n, 5.); float k = sqrt(1. - h * h); p = r * vec3(k * cos(a), h, k * sin(a)); }
+          return HEART + p * b; }
+        float closed(float n, float t) { float x = clamp((t - when.x - 2.35 - .55 * some(n, 9.)) / 1.15, 0., 1.); return x * x * (3. - 2. * x); }
+        float gone(float n, vec2 g, float t) { float x = clamp((t - lands(n, g, when.z, when.w)) / 1.75 + 1., 0., 1.); return x * x * (3. - 2. * x); }
+        // (the ball breathes with the drums)
+        float beat(float t) { float x = t - when.x - 4.124; return x < 0. ? 0. : exp(-x * 3.2) + .5 * exp(-mod(x, 1.031) * 5.) * step(1., x); }
+        // (as angles, so they go round you, never through you: across, up, and how far)
+        vec3 polar(float n, vec2 g, float t, float e) { float r = BALL + .7 * (some(n, 10.) - .5) + .22 * beat(t); float far = pow(e, 2.4); float dip = 4. * e * (1. - e);
+          vec3 from = vec3(g.x * PI + .30 * (t - when.x - 3.5) * (1. - e), g.y * 1.12 + .10, r - 2.2 * dip * (.35 + .65 * some(n, 12.))); float over = (some(n, 11.) - .35) * 1.1 * dip;
+          return vec3(mix(from.x, g.x * film.x / film.z, e * e * (3. - 2. * e)), from.y * (1. - e) + over, mix(from.z, film.z, far)); }
+        vec3 place(vec3 a) { return vec3(sin(a.x) * cos(a.y), sin(a.y), -cos(a.x) * cos(a.y)) * a.z; }
+        // (is it behind a seat or a wall? the hall's picture is finer in front: see RoomRenderer.setHall)
+        float hidden(vec3 d) { float l = length(d); float a = atan(d.x * flip, -d.z) / PI; float h = asin(clamp(d.y / l, -1., 1.)) / 1.57079633; float s = a; float t = h; for (int i = 0; i < 4; i++) { s -= (.55 * s + .45 * s * s * s - a) / (.55 + 1.35 * s * s); t -= (.6 * t + .4 * t * t * t - h) / (.6 + 1.2 * t * t); }
+          return smoothstep(.0, .35, l - .4 * exp(textureLod(dist, vec2(s * .5 + .5, .5 - t * .5), 0.).r * 4.60517)); }
+        vec3 turned(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1. - cos(a)); }
+        // (Cinema.spark, at any time; from your eyes)
+        vec3 round_(float s) { float k = s < 3.493 ? log(1. - .26 * (s - .5)) / log(.74) : 5.; float a = 2. * PI * k; float r = 2.8 * (1. - smoothstep(when.y - .9, when.y, s)); return HEART + r * vec3(sin(a), .30 * sin(a + .9), -cos(a)); }
+        // (where the n-th is, from your eyes)
+        vec3 way(float n, vec2 g, float t, float c, float e) { vec3 p = c < 1. ? galaxy(n, t) : vec3(0.); if (c > 0.) { vec3 w = HEART * (1. - e) + place(polar(n, g, t, e)); vec3 end = vec3(sin(g.x * film.x / film.z) * film.z, g.y * film.y, -cos(g.x * film.x / film.z) * film.z) - seat; w = mix(w, end, pow(e, 3.)); p = mix(p, w, c); } return p; }
+        void main() { int id = gl_VertexID / 6; int k = gl_VertexID % 6; vec2 c = vec2(k == 1 || k == 2 || k == 4 ? 1. : -1., k == 2 || k == 4 || k == 5 ? 1. : -1.); float n = float(id); q = c; at = vec2(0.); pane = vec4(0.); slant = vec3(0.); gl_Position = vec4(2., 2., 2., 1.); tone = vec4(0.);
+          vec3 p; vec3 b; float size;
+          if (id < 9216) { vec2 g = (vec2(float(id % 128), float(id / 128)) + .5) / vec2(64., 36.) - 1.; float over = now - lands(n, g, when.z, when.w); if (now < when.x || over > .03) return;
+            float shut = closed(n, now); float e = gone(n, g, now); float opens = smoothstep(.35, .95, shut); if (solid > .5 ? opens <= 0. : opens >= 1.) return; p = way(n, g, now, shut, e); float near = length(p); if (near < .45) return;
+            if (solid > .5) { // a pane: it lies in the ball, tumbles on its way, and lies flat as it lands
+              vec3 a = polar(n, g, now, e); a.y *= 1. - e; vec3 out_ = vec3(sin(a.x) * cos(a.y), sin(a.y), -cos(a.x) * cos(a.y)); vec3 side = vec3(cos(a.x), 0., sin(a.x)); vec3 up = cross(out_, side) * -1.; if (up.y < 0.) up = -up;
+              vec3 k_ = normalize(vec3(some(n, 16.), some(n, 17.), some(n, 18.)) - .5 + vec3(.0, .02, .0)); float turn = (1. - shut) * (4. + 5. * some(n, 15.)) + sin(PI * e) * (1.2 + 3.4 * some(n, 14.)) + .16 * (some(n, 19.) - .5) * (1. - e); side = turned(side, k_, turn); up = turned(up, k_, turn); out_ = turned(out_, k_, turn);
+              float grow = pow(e, 2.4); vec2 half_ = mix(vec2(BALL * PI / 128. * .90 * cos(a.y), BALL * 1.12 / 72. * .90), vec2(film.x / 128., film.y / 72.) * 1.02, grow) * mix(.25, 1., opens); vec3 v = p + side * c.x * half_.x + up * c.y * half_.y;
+              vec4 z = m * vec4(v, 1.); if (z.w < .25) return; vec3 d = p / near; float face = abs(dot(d, out_)); float gleam = pow(max(dot(reflect(d, out_), normalize(vec3(.35, .75, .55))), 0.), 18.) + pow(max(dot(reflect(d, out_), normalize(vec3(-.7, .3, -.4))), 0.), 30.) * .7;
+              float wave = exp(-pow((acos(clamp(-d.z, -1., 1.)) - (now - when.x - 4.10) * 3.6) * 2.4, 2.)); // (a breath of light over the ball, from the front to behind you)
+              gl_Position = z; at = (g + c / vec2(128., 72.)) * .5 + .5; tone = vec4(mix(.42 + .58 * face, 1., smoothstep(.85, 1., e)) * mix(.80, 1., e) + .35 * wave * (1. - e), gleam * (1. - e), opens, smoothstep(.75, 1., e)); slant = vec3(dot(side, d), dot(up, d), face); pane = vec4(1., (1. - hidden(p)) * smoothstep(.45, .9, near), wave * (1. - e), 0.); return; }
+            float s = now - when.x; float before = .014 + .030 * smoothstep(.7, 0., s); b = way(n, g, now - before, closed(n, now - before), e); float far = clamp(near / 14., 0., 1.);
+            vec3 star = mix(vec3(1., .66, .34), vec3(.80, .89, 1.), smoothstep(.05, .75, far + .3 * (some(n, 16.) - .5))) * (some(n, 17.) > .94 ? 1.9 : .50 + .5 * some(n, 18.)); star *= .84 + .16 * sin(now * (2. + 4. * some(n, 8.)) + n); star *= 1. - .40 * exp(-s * 2.4);
+            tone = vec4(star * (1. - opens) * smoothstep(.45, 1.1, near), smoothstep(0., .10, s)); size = mix(.010, .034, pow(some(n, 9.), 3.)) * (1. + near * .07); }
+          else if (solid > .5) return;
+          else if (id == 9216) { if (spark.w <= .003) return; p = spark.xyz - seat; b = p; size = .24 * (.55 + .45 * min(spark.w, 1.8)); tone = vec4(vec3(1., .86, .66) * min(spark.w, 1.5), 2.); }
+          else { vec3 h = vec3(some(n, 2.), some(n, 3.), some(n, 4.)) - .5; vec3 gold = mix(vec3(1., .58, .26), vec3(1., .86, .62), some(n, 7.));
+            if (now < when.x) {
+              if (id < 9617) { float born = when.y * sqrt(some(n, 1.)); float old = now - born; float lives = .5 + 1.1 * some(n, 5.); if (old < 0. || old > lives) return; float x = old / lives; // what falls off the spark
+                p = round_(born) + h * (.10 + .75 * old) + vec3(0., -.35 * old * old, 0.); b = p - (h * .75 + vec3(0., -.7 * old, 0.)) * .03; tone = vec4(gold * (1. - x) * .9, 1.); size = .010 + .012 * some(n, 6.); }
+              else { if (id >= 10117) return; float x = (now - (2.7 + 1.1 * some(n, 1.))) / .72; if (x <= 0. || x >= 1.) return; vec3 d = normalize(h) * (3.5 + 4. * some(n, 5.)); // from everywhere, into its middle
+                p = HEART + d * (1. - x * x * x); float y = max(x - .06, 0.); b = HEART + d * (1. - y * y * y); if (length(p) < .5) return; tone = vec4(gold * smoothstep(0., .3, x) * .8, 1.); size = .012; } }
+            else { float s = now - when.w; if (s < 0.) return; float lives = 1.4 + 1.7 * some(n, 5.); if (s > lives) return; float x = s / lives; // embers, from the film over you
+              vec3 d = vec3(h.x * 18., 2.2 + h.y * 9., -8.5 + h.z * 13.); p = d + vec3(.3 * sin(s * 1.5 + n), -.36 * s, 2.8 * s); b = p - vec3(0., -.012, .064); tone = vec4(gold * (1. - x) * (1. - x) * smoothstep(0., .15, x) * .7, 1.); size = .016 + .012 * some(n, 6.); } }
+          // (a light: a small round one, drawn out along its way)
+          float near = length(p); vec4 z = m * vec4(p, 1.); vec4 y = m * vec4(b, 1.); if (z.w < .3 || y.w < .3) return; tone.rgb *= 1. - hidden(p); vec2 one = z.xy / z.w / flat_; vec2 two = y.xy / y.w / flat_; vec2 way_ = one - two; float long_ = length(way_); vec2 u = long_ > 1e-5 ? way_ / long_ : vec2(1., 0.); float wide = max(size / z.w, .0021);
+          float thin = wide / (wide + long_ * .5); tone.rgb *= mix(1., sqrt(thin), .8); vec2 o = (one + two) * .5 + u * c.x * (wide + min(long_, .35) * .5) + vec2(-u.y, u.x) * c.y * wide; gl_Position = vec4(o * flat_, z.z / z.w, 1.) * z.w; }"""
+    const val SWARM = """#version 300 es
+        precision highp float; in vec2 q; in vec2 at; flat in vec4 tone; flat in vec4 pane; flat in vec3 slant; uniform sampler2D page; uniform float show; out vec4 o;
+        void main() {
+          // (a piece of glass with the film in it: it lies a little deeper than the glass, its ground edges catch the light)
+          if (pane.x > .5) { float free_ = 1. - tone.w; vec2 r = abs(q); float edge = max(r.x, r.y); if (length(max(r - .86, 0.)) > .14 && free_ > .5) discard;
+            vec3 c = texture(page, at - slant.xy * vec2(.010, .018) * free_, -.4).rgb * tone.x; float ground_ = smoothstep(.80, .90, edge) * free_; vec2 side = r.x > r.y ? vec2(sign(q.x), 0.) : vec2(0., sign(q.y));
+            float light = .5 + .5 * dot(side, normalize(vec2(.4, .9))); c = mix(c, c * .55 + vec3(.80, .90, 1.) * (.10 + .34 * light * light), ground_ * .85); c += vec3(.75, .88, 1.) * pow(1. - slant.z, 3.) * .30 * free_ + vec3(1., .95, .86) * tone.y * .55 * (1. - .5 * r.x * r.y) + vec3(1., .84, .60) * pane.z * .10;
+            float a = pane.y * tone.z; if (a < .02) discard; o = vec4(min(c, 1.), 1.) * a * show; return; }
+          // (a small ball of light: a bright heart, a soft body, a faint shine round it)
+          float r = dot(q, q); float round_ = tone.a > 1.5 ? smoothstep(.05, .0, r) + .34 * pow(max(1. - r, 0.), 4.) : (smoothstep(.22, .05, r) * .8 + .30 * pow(max(1. - r, 0.), 2.)) * tone.a;
+          vec3 light = tone.rgb * round_; if (max(light.r, max(light.g, light.b)) < .002) discard; o = vec4(pow(light, vec3(.5)) * smoothstep(0., .02, round_), 0.) * show; }"""
     /** The small hall behind the window of the cinema's controls (see Booth; its light: docs, cinema/little.cpp). a: a place in it; put: where the
      *  hall stands behind its window (halls side by side), and how large; unit: metres. kind: 0 the hall, 1 its screen, 2 a leaf of the door. */
     const val LITTLE_V = """#version 300 es
@@ -107,7 +191,7 @@ object WindowLook {
     const val LITTLE = """#version 300 es
         precision highp float; in vec2 at; in vec3 where; flat in vec3 f0; flat in vec3 f1; flat in vec3 f2;
         uniform sampler2D page; uniform sampler2D base; uniform sampler2D lamps; uniform sampler2D spread; uniform sampler2D marks; uniform highp int kind; uniform vec3 from; uniform float corner;
-        uniform float top; uniform float level; uniform float lit; uniform float spill; uniform float film; uniform vec4 seats[9]; uniform vec3 ring; uniform float beam; uniform float away_; uniform vec3 size; uniform float time; uniform float show; out vec4 o;
+        uniform float top; uniform float level; uniform float lit; uniform float spill; uniform float film; uniform vec4 seats[9]; uniform vec3 ring; uniform float beam; uniform float away_; uniform vec3 size; uniform float pale; uniform float time; uniform float show; out vec4 o;
         $ROUND
         vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
         void main() { // Only what's seen through the window, from this very eye
@@ -135,7 +219,7 @@ object WindowLook {
             float full = smoothstep(k.b - .012, k.b + .012, level); c += k.g * (away_ > 0. ? .16 : 1.) * (warm * (2.6 * full + .035) + vec3(1., .8, .6) * .9 * full * smoothstep(.05, .0, level - k.b));
             float low = smoothstep(.115, .095, h.y); // (seats and floor, not the ceiling)
             if (seats[0].w != 0.) for (int i = 0; i < 9; i++) { vec4 p = seats[i]; vec3 e = h - p.xyz; float n = abs(p.w); vec3 light = p.w < 0. ? warm : cool;
-              float here = step(abs(e.x), size.y) * step(abs(e.z), size.z) * smoothstep(-.012, .0, e.y); c += low * light * n * (here * smoothstep(.55, .30, tint.g) * (.02 + 7. * dot(b, vec3(.33))) + (.015 + tint * .14) * exp(-dot(e, e) / .0012)); }
+              float here = step(abs(e.x), size.y) * step(abs(e.z), size.z) * smoothstep(-.012, .0, e.y); c += low * light * n * (here * max(smoothstep(.55, .30, tint.g), pale * smoothstep(.006, .03, max(b.g, b.b))) * (.02 + 7. * dot(b, vec3(.33))) + (.015 + tint * .14) * exp(-dot(e, e) / .0012)); }
             if (ring.y > 0.) { float r = length(vec2(h.x, h.z - .50)); float on = 0.; if (ring.z > .5) { float x = r - ring.x; on = exp(-x * x * 2600.) + .35 * exp(-abs(x) * 26.) * step(x, 0.); }
               else { float x = fract((r - time * .075) / .058) - .5; on = exp(-x * x * 60.) * smoothstep(ring.x + .02, ring.x - .05, r) * mix(1., .35, r / .55); }
               c += cool * on * ring.y * (tint * .16 + .02 + dot(b, vec3(.5))) * low * smoothstep(.475, .455, h.z + .35 * h.x * h.x); }
@@ -156,22 +240,27 @@ object WindowLook {
     /** A drawn thing hanging in the room (the ticket). */
     const val PAPER = """#version 300 es
         precision highp float; in vec2 v; uniform sampler2D t; uniform float show; out vec4 o; void main() { o = texture(t, vec2(v.x, 1. - v.y), -.5) * show; }"""
-    /** The film's glow in the air around the screen: only added light. */
+    /** The film's glow in the air around the screen: only added light (behind the film itself: none). */
     const val HALO = """#version 300 es
-        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float warm; uniform float show; out vec4 o;
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float low; uniform float warm; uniform float show; out vec4 o;
         $ROUND
-        void main() { float d = max(away(q, area, 4.), 0.); vec2 k = clamp(q / area, -1., 1.) * .5 + .5; vec3 c = mix(textureLod(t, vec2(k.x, 1. - k.y), 7.).rgb, vec3(1., .82, .62), warm);
-          vec2 e = smoothstep(vec2(620., 520.), vec2(0.), max(abs(q) - area, 0.)); o = vec4(c * c * (.16 * exp(-d / 60.) + .07 * exp(-d / 240.)) * e.x * e.y * show, 0.); }"""
+        void main() { vec2 s = q - vec2(0., low); if (all(lessThan(abs(s), area - 12.))) discard; float d = max(away(s, area, 4.), 0.); vec2 k = clamp(q / area, -1., 1.) * .5 + .5; vec3 c = mix(textureLod(t, vec2(k.x, 1. - k.y), 7.).rgb, vec3(1., .82, .62), warm);
+          vec2 e = smoothstep(vec2(620., 520.), vec2(0.), max(abs(s) - area, 0.)); o = vec4(c * c * (.16 * exp(-d / 60.) + .07 * exp(-d / 240.)) * e.x * e.y * show, 0.); }"""
 
     /** The page itself, with round corners. lamp: 1, less for a window you don't use. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and
      *  strong (w) the ripple is. */
     const val PAGE = """#version 300 es
-        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform float warm; uniform vec4 touched; out vec4 o;
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform float warm; uniform vec3 built; uniform vec4 touched; out vec4 o;
+        $PIECES
         $ROUND
         void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec2 k = vec2(at.x, 1. - at.y);
           // Shown smaller than it was drawn it would be soft: four looks a dot at a finer copy (sharp, and still without flicker), and its edges a little stronger
           vec2 x = dFdx(k); vec2 y = dFdy(k);
-          vec3 fine = (texture(t, k + x * .125 + y * .375, -1.3).rgb + texture(t, k - x * .125 - y * .375, -1.3).rgb + texture(t, k + x * .375 - y * .125, -1.3).rgb + texture(t, k - x * .375 + y * .125, -1.3).rgb) * .25; vec3 soft = texture(t, k, .9).rgb; vec3 c = mix(vec3(.05, .052, .07), clamp(fine + (fine - soft) * .3, 0., 1.), ready) * lamp; c = mix(c, vec3(.88, .79, .67), warm);
+          // (shown larger than it was drawn, as on the largest screens, one look is all there is to see)
+          vec2 size = vec2(textureSize(t, 0)); bool large = max(length(x * size), length(y * size)) < 1.15;
+          vec3 fine = large ? texture(t, k, -1.3).rgb : (texture(t, k + x * .125 + y * .375, -1.3).rgb + texture(t, k - x * .125 - y * .375, -1.3).rgb + texture(t, k + x * .375 - y * .125, -1.3).rgb + texture(t, k - x * .375 + y * .125, -1.3).rgb) * .25; vec3 soft = texture(t, k, .9).rgb; vec3 c = mix(vec3(.05, .052, .07), clamp(fine + (fine - soft) * .3, 0., 1.), ready) * lamp; c = mix(c, vec3(.88, .79, .67), warm);
+          // (the gathering: only the pieces that have landed, each bright for a moment. built: now, the first, the last)
+          if (built.z > 0.) { vec2 cell = min(floor(at * vec2(128., 72.)), vec2(127., 71.)); float n = cell.x + 128. * cell.y; float since = built.x - lands(n, (cell + .5) / vec2(64., 36.) - 1., built.y, built.z); if (since < 0.) discard; float fresh = exp(-since * 4.5); c = c * (1. + .22 * fresh) + vec3(.12, .09, .055) * fresh; float after = built.x - built.z; if (after > 0.) c += c * .22 * exp(-after * 2.2); }
           float r = length(q - touched.xy); c = mix(c, vec3(1.), smoothstep(16., 0., abs(r - touched.z)) * touched.w * .6);
           o = vec4(c, 1.) * cover(d) * show; }"""
 

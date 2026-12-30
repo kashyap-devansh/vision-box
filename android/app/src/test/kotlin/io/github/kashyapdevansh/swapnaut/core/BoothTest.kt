@@ -59,7 +59,7 @@ class BoothTest {
         assertTrue(Booth.ASIDE > 2 * atan2(Booth.W / 2 * Booth.PIXEL, Booth.FAR * Booth.METRE) - 0.02)
     }
     @Test fun everySeatCanBeChosen() {
-        assertEquals(listOf(8, 9), Hall.ALL.map { it.seats[Seat.USUAL].ticket })
+        assertEquals(listOf(8, 9, 13, 12), Hall.ALL.map { it.seats[Seat.USUAL].ticket })
         for (h in Hall.ALL) {
             assertEquals(Seat.COUNT, h.seats.size); assertEquals(0.0, h.seats[Seat.USUAL].aim, 1e-12); assertEquals((0..5).toList(), h.seats.map { it.view }.distinct().sorted())
             val b = Booth(); b.hall = h; for (i in h.seats.indices) { val p = h.seats[i].pixel; assertTrue("$i in the window", b.inside(p[0], p[1]) && p[1] < Booth.STRIP); assertEquals(i, b.find(b.main, p[0], p[1])!!.n); assertEquals("beside it: the nearest", i, b.find(b.main, p[0] + 30, p[1] - 12)!!.n) }
@@ -72,7 +72,7 @@ class BoothTest {
         for (h in Hall.ALL) for ((i, s) in h.seats.withIndex()) {
             val r = Room(); r.desk.set(Settings(seat = i, hall = h.number).with(Choice.OPENING, 0)); r.sit(); val w = r.cinema.film!!; assertEquals(i, r.cinema.seat); assertEquals(0, r.asked.size)
             // its middle is straight ahead, as far as it is from there; the curve is the same
-            assertEquals("$i", 0.0, w.middle[0], 1e-6); assertEquals(hypot(s.side, h.far - Seat.PITCH * s.row), -w.middle[2], 1e-6); assertEquals(h.rise * s.row, w.middle[1], 1e-9)
+            assertEquals("$i", 0.0, w.middle[0], 1e-6); assertEquals(hypot(s.side, h.far - h.pitch * s.row), -w.middle[2], 1e-6); assertEquals(h.rise * s.row, w.middle[1], 1e-9)
             assertTrue(w.meet(DoubleArray(3), doubleArrayOf(0.0, w.middle[1], w.middle[2]))); assertEquals(WebWindow.W / 2.0, w.u, 1.0); assertEquals(WebWindow.H / 2.0, w.v, 1.0)
         }
     }
@@ -114,8 +114,9 @@ class BoothTest {
         pull(60.0, 120.0, 200.0); assertTrue("off it comes while you pull", b.going); assertEquals(0.0, b.doors.x, 0.05); r.desk.finger(HandPointer.Event.UP, 200.0 * px, 0.0); r.go(4500); assertFalse(r.cinema.on); assertFalse(b.open)
     }
     @Test fun aFistSendsTheDoorsAway() { val r = Room().shown(); r.booth.ask(0.0); r.go(500); r.sign("point"); r.sign("fist", 90); assertFalse(r.booth.open); assertTrue(r.cinema.on) }
-    @Test fun hallsNotBuiltYetCantBeChosen() {
-        val b = Booth(); b.turn(b.main, Booth.Tab.HALLS); assertEquals(0, b.find(b.main, -444.0, -150.0)!!.n); assertEquals(1, b.find(b.main, 444.0, -150.0)!!.n); assertNull(b.find(b.main, -444.0, 400.0)); assertNull(b.find(b.main, 444.0, 400.0))
+    @Test fun everyHallCanBeChosen() {
+        val b = Booth(); b.turn(b.main, Booth.Tab.HALLS); for ((n, p) in listOf(-444.0 to -150.0, 444.0 to -150.0, -444.0 to 400.0, 444.0 to 400.0).withIndex()) assertEquals(n, b.find(b.main, p.first, p.second)!!.n)
+        for (n in 2..3) { val r = Room().shown(); r.tap(r.booth.main, r.booth.main.x(Booth.Tab.HALLS), Booth.ROW_Y); r.tap(r.booth.main, if (n == 2) -444.0 else 444.0, 400.0); assertEquals(n, r.kept.last().hall); r.go(600); assertTrue(r.cinema.hall === Hall.ALL[n]); r.told.clear(); r.cinema.ready(); assertEquals(listOf("again"), r.told); r.go(18_000); assertTrue(r.cinema.calm) }
     }
     @Test fun intoTheOtherHall() {
         val r = Room().shown(); val c = r.cinema; r.tap(r.booth.main, r.booth.main.x(Booth.Tab.HALLS), Booth.ROW_Y); r.tap(r.booth.main, 444.0, -150.0)

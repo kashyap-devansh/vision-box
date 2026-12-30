@@ -288,13 +288,17 @@
     <string name="booth_row">पंक्ति</string>
     <string name="booth_tear">पिंच करके फाड़ें</string>
     <string name="booth_stay">रुकें</string>
-    <string name="booth_soon">जल्द आ रहा है</string>
     <string name="booth_now">आप यहाँ हैं</string>
     <string name="booth_black">काला हॉल</string>
     <string name="booth_red">लाल हॉल</string>
     <string name="booth_enter">जाने के लिए चुटकी</string>
     <string name="booth_giant">विशाल हॉल</string>
     <string name="booth_biggest">सबसे बड़ा हॉल</string>
+    <string name="booth_size">%1$s · %2$s मी स्क्रीन</string>
+    <string name="booth_small">छोटा</string>
+    <string name="booth_medium">मध्यम</string>
+    <string name="booth_big">बड़ा</string>
+    <string name="booth_huge">बहुत बड़ा</string>
     <string name="booth_play">चलाने के लिए पिंच करें</string>
     <string name="booth_always">हर बार</string>
 </resources>

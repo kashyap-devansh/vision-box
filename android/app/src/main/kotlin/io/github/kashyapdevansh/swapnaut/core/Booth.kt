@@ -86,7 +86,7 @@ class Booth {
         return when (s.tab) {
             Tab.SEAT -> seats.minByOrNull { val p = hall.seats[it.n].pixel; hypot(p[0] - x, p[1] - y) }?.takeIf { val p = hall.seats[it.n].pixel; hypot(p[0] - x, p[1] - y) < 260 }
             Tab.WAY -> null
-            Tab.HALLS -> if (y < WINDOW_Y) halls[if (x < 0) 0 else 1] else null
+            Tab.HALLS -> halls[(if (y < WINDOW_Y) 0 else 2) + (if (x < 0) 0 else 1)]
             Tab.OPENING -> if (y > STRIP && x > 420) switch else play
             else -> pulls[s.tab]
         }
@@ -120,9 +120,9 @@ class Booth {
     /** Then the film is there. */
     val burst get() = if (clock < 4000) 0.0 else 1 + 1.6 * exp(-(clock - 4000) / 400.0)
 
-    /** The red hall's opening, shorter: its lamps fall, then the film comes up. */
-    val lampsLeft get() = 1 - (0..3).sumOf { 0.25 * soft((clock - 500 - 600.0 * it) / 260) }
-    val comes get() = soft((clock - 3300) / 1500.0)
+    /** The other halls' openings, shorter. Red: its lamps fall, then the film comes up. Giant: its lines climb, and sink. Biggest: dark, then the film gathers. */
+    val lampsLeft get() = if (hall === Hall.GIANT) soft((clock - 500) / 1900.0) * (1 - soft((clock - 2800) / 700.0)) else if (hall === Hall.BIGGEST) 1 - soft((clock - 300) / 1500.0) else 1 - (0..3).sumOf { 0.25 * soft((clock - 500 - 600.0 * it) / 260) }
+    val comes get() = if (hall === Hall.GIANT) soft((clock - 3700) / 1300.0) else if (hall === Hall.BIGGEST) soft((clock - 2600) / 2400.0).let { it * it } else soft((clock - 3300) / 1500.0)
 
     companion object {
         /** So far from you is the window, in the small hall's measure; metres to one of it, and to a pixel. */

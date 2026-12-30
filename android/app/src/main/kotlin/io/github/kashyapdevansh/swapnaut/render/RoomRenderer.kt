@@ -7,6 +7,7 @@ import android.os.SystemClock
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Booth
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
+import io.github.kashyapdevansh.swapnaut.core.Cinema
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Clock
 import io.github.kashyapdevansh.swapnaut.core.Desk
@@ -113,8 +114,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     /** The last video, as still() gave it. */
     fun setStill(b: android.graphics.Bitmap) { upload(stillTexture, b); haveStill = true }
     private val copy = Program(FLAT, COPY)
-    private val hallLook = Program(WindowLook.HALL_V, WindowLook.HALL); private val halo = Program(WindowLook.SHEET, WindowLook.HALO); private val origin = DoubleArray(3)
-    private val hallLight = IntArray(6) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val waves = FloatArray(10); private var hall: Mesh? = null
+    private val hallLook = Program(WindowLook.HALL_V, WindowLook.HALL); private val halo = Program(WindowLook.SHEET, WindowLook.HALO); private val swarm = Program(WindowLook.SWARM_V, WindowLook.SWARM); private val origin = DoubleArray(3)
+    private val hallLight = IntArray(6) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val waves = FloatArray(10); private val tops = FloatArray(8); private var hall: Mesh? = null
     /** The cinema's hall: its light (by its lamps; by the film's upper and lower half; its colours; how far everything is, point by point; what it's made of), and the same coarsely, for its shape (mm, HALL_W + 1 a row). Null: no more needed. */
     fun setHall(light: List<android.graphics.Bitmap>, far: ShortArray?, flip: Boolean = false) {
         hall?.close(); hall = null; mirrored = flip; val side = if (flip) -1 else 1
@@ -133,8 +134,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     /** The small halls in the cinema's controls: black, the way out, giant, biggest, red. Their light (from above, lamps, film, marks: those there are) and shape. */
     private class Small(val light: IntArray, val shape: Mesh, val rough: Mesh)
     private val small = arrayOfNulls<Small>(5)
-    private fun small(h: Hall) = small[if (h === Hall.BLACK) 0 else 4]
-    private fun measures(h: Hall) = glUniform3f(little["size"], h.small.toFloat(), h.chairX.toFloat(), h.chairZ.toFloat())
+    private fun small(h: Hall) = small[if (h === Hall.BLACK) 0 else if (h === Hall.RED) 4 else h.number]
+    private fun measures(h: Hall) { glUniform3f(little["size"], h.small.toFloat(), h.chairX.toFloat(), h.chairZ.toFloat()); glUniform1f(little["pale"], if (h.number > 1) 1f else 0f) }
     private val little = Program(WindowLook.LITTLE_V, WindowLook.LITTLE); private val rim = Program(WindowLook.SHEET, WindowLook.RIM)
     private val nothing = newTexture(GL_TEXTURE_2D).also { glBindTexture(GL_TEXTURE_2D, it); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, java.nio.ByteBuffer.allocateDirect(4)) }
     fun setSmall(n: Int, light: List<android.graphics.Bitmap>, far: ShortArray?) {
@@ -164,9 +165,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         for (n in 1 downTo 0) {
             val s = b.stands[n]; val w = s.sheet; if (w.shown.x <= 0.01) continue; val near = s.near.x.coerceIn(0.0, 1.0); val mid = Booth.WINDOW_Y
             if (s.tab == Booth.Tab.HALLS) for (k in 0..3) {
-                val x = if (k % 2 == 0) -.222 else .222; val y = if (k < 2) .133 else -.133; val z = .455; val px = x * 2000; val py = mid - y * 2000; val which = Hall.ALL.getOrNull(k); val here = which === b.hall; val hot = b.hot?.kind == Booth.Kind.HALL && b.hot?.n == k
-                frame(w, 0, px, py, z, 1.0, 0.0); behind(s, x, y, z); measures(which ?: Hall.BLACK); if (which == null) hall(small[k], 0.62, 0.0, 0.0, true) else { hall(small(which), if (here || hot) 0.75 else 0.5, if (here) b.lamps.x else 0.5, if (here) 1.0 else 0.0, true); if (here) screen(0.9) }
-                frame(w, 1, px, py, z, 0.62, (1 - near) * 0.45 + if (which != null) 0.0 else 0.30); if (here || hot) card(w, px, py, Booth.W / 2 * z + 7, Booth.H / 2 * z + 7, 90 * z + 7, if (here) 0xffc890 else 0xffffff, if (hot) 1.0 else 0.6, false, 0, false, 0.0, 0.0)
+                val x = if (k % 2 == 0) -.222 else .222; val y = if (k < 2) .133 else -.133; val z = .455; val px = x * 2000; val py = mid - y * 2000; val which = Hall.ALL[k]; val here = which === b.hall; val hot = b.hot?.kind == Booth.Kind.HALL && b.hot?.n == k
+                frame(w, 0, px, py, z, 1.0, 0.0); behind(s, x, y, z); measures(which); hall(small(which), if (here || hot) 0.75 else 0.5, if (here) b.lamps.x else 0.5, if (here) 1.0 else 0.0, true); if (here) screen(0.9)
+                frame(w, 1, px, py, z, 0.62, (1 - near) * 0.45); if (here || hot) card(w, px, py, Booth.W / 2 * z + 7, Booth.H / 2 * z + 7, 90 * z + 7, if (here) 0xffc890 else 0xffffff, if (hot) 1.0 else 0.6, false, 0, false, 0.0, 0.0)
             } else {
                 frame(w, 0, 0.0, mid, 1.0, 1.0, 0.0); behind(s, 0.0, 0.0, 1.0); measures(b.hall); val mine = small(b.hall); val level = b.lamps.x.coerceIn(0.0, 1.0); val spill = b.spill.x.coerceIn(0.0, 1.0) * Booth.MOST_SPILL; val loud = b.sound.x.coerceIn(0.0, 1.0)
                 when (s.tab) {
@@ -174,7 +175,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
                     Booth.Tab.LIGHTS -> { hall(mine, 0.05 + 0.30 * level, level, 0.8); screen(0.8) }
                     Booth.Tab.SOUND -> { glUniform3f(little["ring"], (0.03 + 0.56 * loud).toFloat(), if (loud > 0.004) (2.0 + 1.6 * loud).toFloat() else 0f, 0f); hall(mine, 0.34, level, 0.8); screen(0.9) }
                     Booth.Tab.FILM -> { glUniform1f(little["beam"], (0.3 + spill).toFloat() * .8f); hall(mine, 0.05, level * 0.5, spill * 7.0); screen(0.55 + 0.35 * spill) }
-                    Booth.Tab.OPENING -> if (b.hall === Hall.RED) { val l = b.lampsLeft; hall(mine, 0.04 + 0.4 * l, l, b.comes * 1.2); if (b.comes > 0.01) screen(b.comes * 0.8) } else { val f = b.burst; val dark = 1 - ((b.clock - 150) / 350.0).coerceIn(0.0, 1.0); glUniform3f(little["ring"], b.front.toFloat(), (b.strength * 6 * near).toFloat(), 1f); hall(mine, 0.04 + 0.3 * dark, level * dark, f * 1.6); if (f > 0) screen(f * 0.7) }
+                    Booth.Tab.OPENING -> if (b.hall !== Hall.BLACK) { val l = b.lampsLeft; hall(mine, 0.04 + 0.4 * l, l, b.comes * 1.2); if (b.comes > 0.01) screen(b.comes * 0.8) } else { val f = b.burst; val dark = 1 - ((b.clock - 150) / 350.0).coerceIn(0.0, 1.0); glUniform3f(little["ring"], b.front.toFloat(), (b.strength * 6 * near).toFloat(), 1f); hall(mine, 0.04 + 0.3 * dark, level * dark, f * 1.6); if (f > 0) screen(f * 0.7) }
                     else -> Unit
                 }
                 frame(w, 1, 0.0, mid, 1.0, 0.76, (1 - near) * 0.45); if (s.tab == Booth.Tab.SEAT) arc(b)
@@ -264,6 +265,24 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         }
     }
 
+    /** The biggest hall's opening: its lights and panes, all round you, worked out by the graphics chip (see SWARM_V). */
+    private fun gather() {
+        val c = desk.cinema; val w = c.film; val show = c.dark; if (covered || w == null || !w.seated || hall == null || show < 0.01 || c.gathering < 0) return; val glows = c.spark(inside)
+        // (the picture is drawn view.zoom larger but the eyes as much closer together: right for a room to live in, but large and far. Here with the eyes as far apart as yours: as near as it looks large)
+        for (i in 0..2) back[i] = eye[i]; for (i in 0..2) eye[i] = middle[i] + (eye[i] - middle[i]) * view.zoom
+        Quat.between(now, w.turn, face); toEye(origin, p); for (i in 0..2) eye[i] = back[i]; Projection.space(view.tanX, view.tanY, face, p[0], p[1], p[2], tmp, matrix)
+        fun s(at: Long) = (at - Cinema.SPARK) / 1000f
+        glUseProgram(swarm.id); glUniformMatrix4fv(swarm["m"], 1, false, matrix, 0); glUniform1i(swarm["page"], 0); glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0)
+        val seat = c.hall.seats[c.seat].shift; glUniform3f(swarm["seat"], (-seat[0]).toFloat(), (-seat[1]).toFloat(), (-seat[2]).toFloat()); glUniform2f(swarm["flat_"], (1 / view.tanX).toFloat(), (1 / view.tanY).toFloat())
+        glUniform3f(swarm["film"], c.hall.wide.toFloat() / 2, (c.hall.wide * WebWindow.H / WebWindow.W / 2).toFloat(), c.hall.far.toFloat()); glUniform1f(swarm["now"], c.gathering / 1000f)
+        glUniform4f(swarm["when"], s(Cinema.BURSTS), s(Cinema.HOLDS), s(Cinema.LANDS), s(Cinema.GROWN)); glUniform4f(swarm["spark"], (inside[0] - seat[0]).toFloat(), (inside[1] - seat[1]).toFloat(), (inside[2] - seat[2]).toFloat(), glows.toFloat()); glUniform1f(swarm["show"], (show * (1 - c.veil)).toFloat())
+        glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, hallLight[4]); glActiveTexture(GL_TEXTURE0); glUniform1i(swarm["dist"], 5); glUniform1f(swarm["flip"], if (mirrored) -1f else 1f); glBindVertexArray(0)
+        glEnable(GL_DEPTH_TEST); glDepthMask(true); glClear(GL_DEPTH_BUFFER_BIT)
+        if (c.gathering < Cinema.GROWN - Cinema.SPARK + 100) { glUniform1f(swarm["solid"], 1f); glDrawArrays(GL_TRIANGLES, 0, 6 * 128 * 72) }
+        glDepthMask(false); glUniform1f(swarm["solid"], 0f); glDrawArrays(GL_TRIANGLES, 0, 6 * (128 * 72 + 1 + 3000))
+        glDepthMask(true); glDisable(GL_DEPTH_TEST); glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, DEEP, 0)
+    }
+
     /** Over the room, as far as it has gone. */
     private fun drawHall() {
         if (covered) return
@@ -275,11 +294,15 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUniform1i(hallLook["page"], 0); for (i in hallLight.indices) { glUniform1i(hallLook[LIGHTS[i]], i + 1); glActiveTexture(GL_TEXTURE1 + i); glBindTexture(GL_TEXTURE_2D, hallLight[i]) }
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0)
         val seat = c.hall.seats[c.seat].shift; glUniform3f(hallLook["seat"], (-seat[0]).toFloat(), (-seat[1]).toFloat(), (-seat[2]).toFloat()); glUniform1f(hallLook["flip"], if (mirrored) 1f else 0f)
-        glUniform1f(hallLook["bright"], (if (w.seated) BRIGHTER * 1.7 * c.spill * (1 - c.veil) * c.cast * c.shown * w.shown.x else 0.0).toFloat()); glUniform1f(hallLook["lit"], (BRIGHTER * c.lamps).toFloat()); for (i in 0..4) { waves[2 * i] = c.front(i).toFloat(); waves[2 * i + 1] = (BRIGHTER * 5.5 * c.strength(i)).toFloat() }
-        glUniform1f(hallLook["warm"], c.warmth.toFloat()); glUniform1f(hallLook["edge"], c.edge.toFloat()); val level = c.level.coerceAtLeast(1e-3); glUniform3f(hallLook["ember"], 1f, level.pow(0.16).toFloat(), level.pow(0.32).toFloat()); glUniform1f(hallLook["exits"], if (c.hall === Hall.RED) (BRIGHTER * 0.3 * (1 - c.veil)).toFloat() else 0f)
-        glUniform2fv(hallLook["wave[0]"], 5, waves, 0); glUniform1f(hallLook["dust"], (1 - 1.3 * maxOf(desk.booth.main.sheet.shown.x, desk.booth.side.sheet.shown.x)).coerceIn(0.0, 1.0).toFloat()); glUniform1f(hallLook["reach"], c.reach.toFloat()); glUniform1f(hallLook["time"], (SystemClock.elapsedRealtime() % 1_000_000 / 1000.0).toFloat()); glUniform1f(hallLook["show"], k.toFloat())
+        glUniform1f(hallLook["bright"], (if (w.seated) BRIGHTER * (if (c.hall.number > 1) 2.4 else 1.7) * c.spill * (1 - c.veil) * c.cast * c.shines * w.shown.x else 0.0).toFloat()); glUniform1f(hallLook["lit"], (BRIGHTER * c.lamps).toFloat()); for (i in 0..4) { waves[2 * i] = c.front(i).toFloat(); waves[2 * i + 1] = (BRIGHTER * 5.5 * c.strength(i)).toFloat() }
+        glUniform1f(hallLook["warm"], c.warmth.toFloat()); glUniform1f(hallLook["edge"], c.edge.toFloat()); val level = c.level.coerceAtLeast(1e-3); glUniform3f(hallLook["ember"], 1f, level.pow(0.16).toFloat(), level.pow(0.32).toFloat()); glUniform1f(hallLook["exits"], if (c.hall !== Hall.BLACK) (BRIGHTER * 0.3 * (1 - c.veil)).toFloat() else 0f)
+        glUniform4f(hallLook["beam"], c.hall.far.toFloat(), c.hall.wide.toFloat() / 2, (c.hall.wide * WebWindow.H / WebWindow.W / 2).toFloat(), (c.hall.beam - 1.22).toFloat())
+        val glows = c.spark(inside); glUniform4f(hallLook["spark"], (inside[0] - seat[0]).toFloat(), (inside[1] - seat[1]).toFloat(), (inside[2] - seat[2]).toFloat(), (glows * 2.6 * (1 - c.veil)).toFloat()); val filmed = c.hall !== Hall.BLACK && w.seated && (c.calm || c.piecing) && c.shown > 0.999 && w.shown.x > 0.999; glUniform4f(hallLook["film"], c.hall.wide.toFloat() / 2, (c.hall.wide * WebWindow.H / WebWindow.W / 2).toFloat(), if (filmed) c.hall.far.toFloat() else 0f, c.solid.toFloat())
+        glUniform1f(hallLook["swarm"], (BRIGHTER * c.swarm * (1 - c.veil)).toFloat())
+        glUniform1f(hallLook["climb"], if (c.climbing) 1f else 0f); if (c.climbing) { for (i in tops.indices) tops[i] = c.top(i).toFloat(); glUniform1fv(hallLook["tops[0]"], tops.size, tops, 0) }
+        glUniform2fv(hallLook["wave[0]"], 5, waves, 0); glUniform1f(hallLook["dust"], (c.dust - 1.3 * maxOf(desk.booth.main.sheet.shown.x, desk.booth.side.sheet.shown.x)).coerceIn(0.0, 1.0).toFloat()); glUniform1f(hallLook["reach"], c.reach.toFloat()); glUniform1f(hallLook["time"], (SystemClock.elapsedRealtime() % 1_000_000 / 1000.0).toFloat()); glUniform1f(hallLook["show"], k.toFloat())
         h.draw()
-        if (w.seated && c.shown > 0 && c.open > 0) { glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0); on(halo, w, 0f, 0f, WebWindow.W / 2f + 620, WebWindow.H / 2f + 520, c.shown * w.shown.x * (c.open + 0.8 * c.warmth * (1 - c.open)) * (1 - c.veil) * c.flash.coerceAtMost(1.0) * desk.panel.light.x); glUniform1f(halo["warm"], c.warmth.toFloat()); glUniform2f(halo["area"], WebWindow.W / 2f * c.wide.toFloat(), WebWindow.H / 2f * c.open.toFloat()); sheet.draw() }
+        if (w.seated && c.shown > 0 && c.open > 0) { glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0); on(halo, w, 0f, 0f, WebWindow.W / 2f + 620, WebWindow.H / 2f + 520, c.shown * w.shown.x * (c.open + 0.8 * c.warmth * (1 - c.open)) * (1 - c.veil) * c.flash.coerceAtMost(1.0) * (if (c.piecing) c.built.pow(3.0) else 1.0) * desk.panel.light.x); glUniform1f(halo["warm"], c.warmth.toFloat()); glUniform1f(halo["low"], (c.low * WebWindow.H / 2).toFloat()); glUniform2f(halo["area"], WebWindow.W / 2f * c.wide.toFloat(), WebWindow.H / 2f * c.open.toFloat()); sheet.draw() }
         glDisable(GL_BLEND)
     }
     /** While it's there: the lens setup in place of the room. */
@@ -326,8 +349,10 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         pw = (2 * view.tanX * k).roundToInt().coerceIn(64, most[0]); ph = (2 * view.tanY * k).roundToInt().coerceIn(64, most[0])
         eyeTextures = IntArray(view.eyes) { newTexture(GL_TEXTURE_2D).also { glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, pw, ph) } }
         glGenFramebuffers(view.eyes, frames, 0)
+        // (only for the biggest hall's opening, see gather)
+        val deep = IntArray(1); glGenRenderbuffers(1, deep, 0); glBindRenderbuffer(GL_RENDERBUFFER, deep[0]); glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, pw, ph)
         for (i in frames.indices) {
-            glBindFramebuffer(GL_FRAMEBUFFER, frames[i]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, eyeTextures[i], 0)
+            glBindFramebuffer(GL_FRAMEBUFFER, frames[i]); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, eyeTextures[i], 0); glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, deep[0])
             check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) { "framebuffer" }
         }
         bh = (BACK * ph / pw).coerceIn(16, 4 * BACK)
@@ -381,6 +406,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
             for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (!covered && win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
+            gather()
             if (!covered) drawBooth(); drawGate(); if (!desk.searching) drawKeys(); drawMenu(); drawPanel(); drawDial(); if (desk.searching) drawKeys(); drawRest(); drawCall()
             val win = desk.at
             if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
@@ -576,7 +602,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUniform4f(glass["spot"], win.buttonX(win.lit).toFloat(), win.buttonY(win.lit).toFloat(), win.light.x.toFloat(), if (desk.at === win && desk.pressed == win.lit) 1f else 0f); sheet.draw()
         }
 
-        on(paper, win, 0f, 0f, (w2 + 4) * (if (win === c.film) broad else 1f), (h2 + 4) * (if (win === c.film) high else 1f), show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["warm"], (if (win === c.film && win.seated) c.warmth else 0.0).toFloat()); glUniform1f(paper["corner"], if (win.seated) 3f else 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
+        on(paper, win, 0f, if (win === c.film && win.seated) (c.low * h2).toFloat() else 0f, (w2 + 4) * (if (win === c.film) broad else 1f), (h2 + 4) * (if (win === c.film) high else 1f), show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["warm"], (if (win === c.film && win.seated) c.warmth else 0.0).toFloat()); glUniform1f(paper["corner"], if (win.seated) 3f else 36f); fun s(at: Long) = (at - Cinema.SPARK) / 1000f
+        if (win === c.film && win.seated && c.piecing) glUniform3f(paper["built"], c.gathering / 1000f, s(Cinema.LANDS), s(Cinema.GROWN)) else glUniform3f(paper["built"], 0f, 0f, 0f)
+        glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
         val age = ((time - win.touchAt) / 380f).coerceIn(0f, 1f)       // a ripple where you touched
         glUniform4f(paper["touched"], win.touchU.toFloat() - w2, win.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
     }
@@ -761,6 +789,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
               vec2 h = q - vec2(0., -.72); float r = length(h); float w2 = fwidth(h.x) + .0005; if (kind > 1 || side > 0.) c = mix(c, hand > 1.5 ? vec3(1., .6, .35) : hand > .5 ? vec3(1.) : vec3(.3), 1. - smoothstep(.014, .014 + w2, r));
               o = vec4(c, 1.); }"""
         /** The hall's net: so many fields, as in its file. */
+        private val DEEP = intArrayOf(GL_DEPTH_ATTACHMENT)
         private val LIGHTS = arrayOf("lamps", "upper", "lower", "tint", "dist", "fine")
         const val HALL_W = 640; const val HALL_H = 320; const val SMALL_W = 192; const val SMALL_H = 112; private const val ARC = 14
         /** Where the words in the controls' windows are, and half their height (see BoothDrawing). */

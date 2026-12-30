@@ -51,6 +51,33 @@ class CinemaTest {
         var last = c.cast; while (t < Cinema.HIT + 300) { r.go(16); t += 16; assertTrue(c.cast - last in -1e-9..0.03); last = c.cast }
         assertEquals(1.0, c.open, 1e-9); r.go(3000); assertTrue(c.calm); assertEquals(Cinema.GLOW, c.lamps, 1e-6); assertEquals(1.0, c.cast, 1e-9); assertEquals(Hall.RED.far, c.film!!.far, 1e-9)
     }
+    @Test fun theRise() {
+        val r = Room(); r.desk.set(Settings(hall = 2)); r.desk.open(1); r.go(2000); val c = r.desk.cinema; r.desk.toggleCinema(); var t = 0; assertTrue(c.hall === Hall.GIANT)
+        fun at(ms: Long) { r.go((ms - t).toInt()); t += ((ms - t) / 16 * 16).toInt() }
+        at(2500); assertTrue("all its lamps", c.lamps > 0.75 && (0..7).all { c.top(it) > 1.5 }); assertEquals(0.0, c.shown, 1e-9)
+        at(Cinema.UPS[0] - 50); assertEquals("dark at one stroke", 0.0, (0..7).maxOf { c.top(it) } * c.lamps, 1e-6)
+        // from behind you to the front, each pair after the one before
+        for (i in 1..7) { at(Cinema.UPS[i] + 300); assertTrue("pair $i climbs", c.top(i) in 0.1..1.03); if (i < 7) assertTrue(c.top(i) >= c.top(i + 1)); for (j in i + 1..7) if (Cinema.UPS[j] > t) assertEquals(0.0, c.top(j), 1e-9) }
+        at(Cinema.SINKS - 50); assertTrue("all of them, and the lamps above", (0..7).all { c.top(it) > 1.5 }); assertEquals(0.0, c.shown, 1e-9)
+        at(Cinema.SINKS + 1300); assertTrue("all sunk", (0..7).all { c.top(it) < 0.01 }); at(Cinema.RISES - 50); assertEquals(0.0, c.lamps, 1e-9)
+        at(Cinema.RISES + 1500); assertTrue(c.open in 0.05..0.6 && c.wide == 1.0); assertEquals("it stands on the floor", 1.0, c.open + c.low, 1e-9)
+        var last = c.cast; while (t < Cinema.RISEN + 300) { r.go(16); t += 16; assertTrue(c.cast - last in -1e-9..0.03); last = c.cast }
+        assertEquals(1.0, c.open, 1e-9); assertEquals(0.0, c.low, 1e-9); r.go(3000); assertTrue(c.calm); assertEquals(Cinema.GLOW, c.lamps, 1e-6); assertEquals(24.5, c.film!!.scale * WebWindow.W, 1e-9)
+    }
+    @Test fun theGathering() {
+        val r = Room(); r.desk.set(Settings(hall = 3)); r.desk.open(1); r.go(2000); val c = r.desk.cinema; assertTrue(c.gathering < 0); r.desk.toggleCinema(); var t = 0; assertTrue(c.hall === Hall.BIGGEST); val p = DoubleArray(3)
+        fun at(ms: Long) { r.go((ms - t).toInt()); t += ((ms - t) / 16 * 16).toInt() }
+        at(Cinema.SPARK - 30); assertTrue(c.gathering < 0); assertEquals(0.0, c.spark(p), 1e-9)
+        // five times past your face, faster each time (the sound's whooshes), round you
+        at(Cinema.SPARK + 60); val near = ArrayList<Long>(); var a = 9.0; var b = 9.0; while (t < Cinema.HOLDS - 300) { r.go(16); t += 16; c.spark(p); val d = p[2]; if (t < Cinema.HOLDS - 950) assertEquals("always round you", 2.8, kotlin.math.hypot(p[0], p[2] + 2.3), 1e-6); if (b < a && b < d && b < -2.3) near.add(t - 16L); a = b; b = d }
+        assertEquals("$near", 5, near.size.coerceAtMost(5)); for (i in 2 until near.size) assertTrue("$near", near[i] - near[i - 1] < near[i - 1] - near[i - 2])
+        at(Cinema.HOLDS + 20); assertEquals("dark", 0.0, c.lamps, 0.01); c.spark(p); assertEquals("and stops before you", -2.3, p[2], 0.02); assertEquals(0.1, p[1], 0.02); assertEquals(0.0, c.swarm, 1e-9)
+        at(Cinema.BURSTS + 250); assertTrue("it bursts, not too bright", c.swarm in 0.3..0.67); at(Cinema.RUSH); assertTrue(c.piecing); assertEquals(0.0, c.shown, 1e-9); assertEquals(0.0, c.cast, 1e-9); assertFalse(c.calm)
+        // the film's light grows with every piece, and once a little more as it's whole: never a hard flash
+        var last = c.cast; var most = 0.0; while (t < Cinema.GROWN + 1600) { r.go(16); t += 16; assertTrue("$t ${c.cast - last}", c.cast - last in -0.02..0.15); last = c.cast; most = maxOf(most, last) }
+        assertTrue("$most", most in 1.4..1.71); assertFalse("the film alone now", c.piecing); assertEquals(1.0, c.shown, 1e-9); assertTrue("embers still", c.gathering > 0 && c.calm)
+        r.go(3500); assertTrue(c.gathering < 0); assertEquals(1.0, c.cast, 0.01); assertEquals(0.0, c.swarm + c.spark(p), 1e-9); assertEquals(Cinema.GLOW, c.lamps, 1e-6); assertEquals(52.0, c.film!!.scale * WebWindow.W, 1e-9)
+    }
     @Test fun withoutTheOpening() {
         val r = Room(); r.desk.set(Settings().with(Choice.OPENING, 0)); r.desk.open(1); r.go(2000); r.desk.toggleCinema(); assertEquals(listOf("at once"), r.told); r.go(1600)
         val c = r.desk.cinema; assertEquals(1.0, c.shown, 1e-9); assertEquals(1.0, c.open, 1e-9); assertEquals(Cinema.GLOW, c.lamps, 1e-9)
