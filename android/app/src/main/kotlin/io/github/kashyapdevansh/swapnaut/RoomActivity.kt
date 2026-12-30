@@ -76,7 +76,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         view.motion = sensor::report
         setContentView(view)
         if (intent.getBooleanExtra(REST, false)) view.restSoon()
-        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
+        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
@@ -88,6 +88,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         }
         // (last: a window that opens closes the settings)
         if (intent.getBooleanExtra(SETTINGS, false)) view.showPanel(if (intent.getStringExtra(CALL)?.startsWith("page") == true) Panel.Page.CALLS else null)
+        if (test?.startsWith("cinema") == true) view.postDelayed({ view.toggleCinema() }, 6000)
         if (test == "hear") ear.listen(false)
         if (test?.startsWith("back") == true) calls.testBack(test.last().digitToInt())
         if (test == "sims") calls.sims().let { all -> Log.i("Swapnaut", "call: ${all.size} SIMs to choose from, named ${all.count { !it.startsWith("SIM ") }}") }

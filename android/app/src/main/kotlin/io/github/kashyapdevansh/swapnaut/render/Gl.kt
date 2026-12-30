@@ -74,21 +74,23 @@ fun upload(texture: Int, b: Bitmap) {
 }
 
 /** Corners and triangles kept on the graphics chip. `floats` numbers for each corner, `parts` of them each. */
-class Mesh(vertices: FloatArray, indices: ShortArray, private vararg val parts: Int) {
+class Mesh private constructor(vertices: FloatArray, private val count: Int, private val type: Int, corners: ByteBuffer, private vararg val parts: Int) {
+    constructor(vertices: FloatArray, indices: ShortArray, vararg parts: Int) : this(vertices, indices.size, GL_UNSIGNED_SHORT, room(indices.size * 2).apply { asShortBuffer().put(indices) }, *parts)
+    /** For more than 65,535 corners. */
+    constructor(vertices: FloatArray, indices: IntArray, vararg parts: Int) : this(vertices, indices.size, GL_UNSIGNED_INT, room(indices.size * 4).apply { asIntBuffer().put(indices) }, *parts)
     private val vao = IntArray(1); private val buffers = IntArray(2)
-    private val count = indices.size
 
     init {
         glGenVertexArrays(1, vao, 0); glGenBuffers(2, buffers, 0); glBindVertexArray(vao[0])
         val v = ByteBuffer.allocateDirect(vertices.size * 4).order(ByteOrder.nativeOrder()); v.asFloatBuffer().put(vertices)
         glBindBuffer(GL_ARRAY_BUFFER, buffers[0]); glBufferData(GL_ARRAY_BUFFER, v.capacity(), v, GL_STATIC_DRAW)
-        val i = ByteBuffer.allocateDirect(count * 2).order(ByteOrder.nativeOrder()); i.asShortBuffer().put(indices)
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]); glBufferData(GL_ELEMENT_ARRAY_BUFFER, i.capacity(), i, GL_STATIC_DRAW)
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]); glBufferData(GL_ELEMENT_ARRAY_BUFFER, corners.capacity(), corners, GL_STATIC_DRAW)
         var at = 0
         for ((n, size) in parts.withIndex()) { glEnableVertexAttribArray(n); glVertexAttribPointer(n, size, GL_FLOAT, false, parts.sum() * 4, at * 4); at += size }
         glBindVertexArray(0)
     }
 
     fun close() { glDeleteVertexArrays(1, vao, 0); glDeleteBuffers(2, buffers, 0) }
-    fun draw() { glBindVertexArray(vao[0]); glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, 0) }
+    fun draw() { glBindVertexArray(vao[0]); glDrawElements(GL_TRIANGLES, count, type, 0) }
+    private companion object { fun room(bytes: Int): ByteBuffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()) }
 }

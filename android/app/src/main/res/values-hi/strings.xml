@@ -269,4 +269,8 @@
     <string name="dial_which">किस सिम से?</string>
     <string name="over_ask">कॉल के दौरान कमरे में रहें?</string>
     <string name="over_ask_why">कॉल करने या उठाने पर फ़ोन अपनी कॉल स्क्रीन खोलता है और कमरा ढक जाता है। आपको तुरंत वापस लाने के लिए Swapnaut को \"दूसरे ऐप्लिकेशन के ऊपर दिखाना\" की अनुमति चाहिए। अब फ़ोन की सेटिंग खुलेगी: Swapnaut चुनें, चालू करें, वापस आएँ और फिर से VR बॉक्स दबाएँ।\n\nइसका और कोई उपयोग नहीं है: कुछ सेकंड के लिए स्क्रीन पर एक अदृश्य बिंदु रहता है, ताकि Android हमें वापस आने दे।</string>
+    <string name="cinema">सिनेमा</string>
+    <string name="cinema_out">बाहर</string>
+    <string name="set_opening">सिनेमा की शुरुआत</string>
+    <string name="set_opening_do">फ़िल्म से पहले रोशनी और आवाज़</string>
 </resources>

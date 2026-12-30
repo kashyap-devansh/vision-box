@@ -29,6 +29,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         fun answer(yes: Boolean) = Unit
         /** Somebody calls: answer, decline, or end it. */
         fun call(b: Call.Button) = Unit
+        /** The cinema begins (opening: with its animation), or is over. */
+        fun cinema(on: Boolean, opening: Boolean) = Unit
         /** The user wants to call somebody: who is there? And: this number, please. */
         fun people() = Unit
         /** How loud is the phone? And: so loud, please (0 to 1). done: let go of. */
@@ -69,6 +71,16 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     /** What lies over the windows now, and takes every pinch: the settings or the menu. */
     private val above get() = if (panel.open) panel.sheet else if (dial.open) dial.sheet else if (menu.open) menu.sheet else null
     val hand = HandPointer()
+    val cinema = Cinema(); private var wantsCinema = false
+    /** The window you use becomes the screen of a cinema; without one: YouTube. Once more: out of it. */
+    fun toggleCinema() {
+        if (cinema.on) return cinema.leave()
+        val w = front; if (w == null) { wantsCinema = true; return out.open(App.ALL.first { it.id == App.YOUTUBE }) }
+        endTyping(); input.cancel(); held = null; wantsCinema = false; view.to = 1.0; hideMenu(); panel.hide(); dial.hide()
+        val opening = panel.now.on(Choice.OPENING); cinema.start(w, time, opening); out.note("CINEMA"); out.cinema(true, opening)
+    }
+    /** In the cinema only its film is there. */
+    private fun out(w: WebWindow) = cinema.on && w !== cinema.film
     private val input = Input(hand.pointer, this)
     /** What the cursor is on, and what is pressed (for showing it). */
     var over = WebWindow.Part.NONE; private set
@@ -103,7 +115,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     val view = Spring(1.0, 0.35)
     val hidden get() = view.to == 0.0
     private fun hide() { endTyping(); input.cancel(); held = null; view.to = 0.0 }
-    private fun hideOrShow() { if (hidden) view.to = 1.0 else hide() }
+    private fun hideOrShow() { if (cinema.on) cinema.leave() else if (hidden) view.to = 1.0 else hide() }
     /** For good, and at once. */
     private fun closeAll() {
         input.cancel(); held = null; for (w in windows.filter { !it.closing }) { close(w); w.shown.set(0.0) }
@@ -192,7 +204,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
-        hideMenu(); if (place == null) { panel.hide(); dial.hide() }; view.to = 1.0; val w = WebWindow(halfW, far, id, app); w.less = less
+        cinema.leave(); hideMenu(); if (place == null) { panel.hide(); dial.hide() }; view.to = 1.0; val w = WebWindow(halfW, far, id, app); w.less = less
         if (place != null) {
             w.set(place.size, place.far); w.back = place.back; w.follow = place.follow; windows.add(0, w); w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze))
             if (w.follow) { w.aside = (place.yaw ?: 0.0) * less; w.above = place.pitch * less }
@@ -202,7 +214,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         } else { w.set(panel.now.size, panel.now.far * far / 2.0); windows.add(w); before(w, null) }
         // It appears where it belongs
         w.set(w.grow.to, w.goalFar); go(w, true)
-        shine(); return w
+        shine(); if (wantsCinema && place == null) toggleCinema(); return w
     }
     /** In the box the room is shown larger, and all that's in it: windows and menus are made smaller by that, and look as before. */
     fun larger(zoom: Double) { less = (ROOMY + (GROWN - ROOMY) * ((zoom - 1) / 0.4).coerceIn(0.0, 1.0)) * minOf(1.0, 1 / zoom); for (w in windows) { val k = less / w.less; w.less = less; w.spotYaw *= k; w.spotPitch *= k; w.aside *= k; w.above *= k }; menu.sheet.less = less; panel.sheet.less = less; dial.sheet.less = less; rest.sheet.less = less; call.sheet.less = less; keys.sheet.less = less; anchor?.let { hereYaw = it.goalYaw - it.spotYaw; herePitch = it.goalPitch - it.spotPitch }; stand() }
@@ -212,7 +224,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     private fun spot(w: WebWindow, yaw: Double, pitch: Double) { w.spotYaw = Leash.turn(yaw - hereYaw); w.spotPitch = pitch - herePitch }
     /** To its place. at: at once. */
     private fun go(w: WebWindow, at: Boolean = false) {
-        if (w === moving || w.closing) return
+        if (w === moving || w.closing || w.seated) return
         val y = if (w.follow) w.leash.yaw + w.aside else hereYaw + w.spotYaw; val p = if (w.follow) w.leash.pitch + w.above else herePitch + w.spotPitch
         if (at) w.put(y, p) else w.glide(y, p)
     }
@@ -220,6 +232,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     /** One that's open already, before you. */
     private fun bring(w: WebWindow) {
+        if (w === cinema.film) return; cinema.leave()
         view.to = 1.0; use(w); if (w.follow) { w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze)); w.aside = 0.0; w.above = lift(w); go(w); return }
         before(w, doubleArrayOf(w.goalYaw, w.goalPitch, w.back)); go(w)
     }
@@ -296,7 +309,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     private fun choose(c: Menu.Card) {
         if (c === menu.star) { menu.own = !menu.own; menu.hot = null; return }
-        hideMenu(); if (c === menu.gear) return showPanel(); if (c === menu.phone) return showDial()
+        hideMenu(); if (c === menu.gear) return showPanel(); if (c === menu.phone) return showDial(); if (c === menu.film) return toggleCinema()
         c.window?.let { if (it in windows && !it.closing) bring(it); return }
         val app = c.app ?: return
         val there = if (app.id == App.BROWSER) null else windows.lastOrNull { it.app == app.id && !it.closing }
@@ -304,7 +317,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     }
 
     fun close(w: WebWindow) {
-        if (held === w) input.cancel()
+        if (held === w) input.cancel(); if (w === cinema.film) cinema.leave()
         w.shown.to = 0.0; shine()
     }
 
@@ -335,6 +348,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (!placed) for (w in windows) if (w.follow) w.leash.put(Quat.yaw(head), Quat.pitch(head))
         if (m != null && (!placed || asked)) { here(m); stand(!placed) }
         along(head)
+        val film = cinema.film; if (asked && film?.seated == true) film.put(Quat.yaw(head), Quat.pitch(head).let { if (abs(it) < LYING) 0.0 else it })
+        if (cinema.frame(now, Quat.yaw(head)) && film != null) { go(film, true); out.cinema(false, false) }
         if (!placed) placed = now - started > SETTLE
         asked = false
 
@@ -392,7 +407,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             w.awake.to = if (moving === w || part != WebWindow.Part.NONE) 1.0 else 0.0
             w.step(dt)
         }
-        var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
+        var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03 && w !== cinema.film) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
         menu.step(dt); panel.step(dt); dial.step(dt); keys.sheet.grip.to = if (carried || at === keys.sheet && over == WebWindow.Part.HANDLE) 1.0 else 0.0; keys.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
         call.frame(now, dt, Quat.yaw(head), Quat.pitch(head), front?.takeIf { !hidden })
         press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor) 1.0 else 0.0
@@ -425,7 +440,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (board(eye)) return
         for (pass in 0..1) for (i in windows.indices.reversed()) {
             // (those that follow you lie over the others)
-            val w = windows[i]; if (w.follow != (pass == 0) || w.closing || !w.meet(eye, dir)) continue
+            val w = windows[i]; if (w.follow != (pass == 0) || w.closing || out(w) || !w.meet(eye, dir)) continue
             val part = part(w)
             if (part != WebWindow.Part.NONE || w.covers(w.u, w.v)) { on(w); over = part; return }
         }
@@ -447,7 +462,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         else if (w === dial.sheet) { val c = dial.find(x, y); dial.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
         else if (w === menu.sheet) { val c = if (menu.open) menu.find(x, y) else null; menu.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
         else {
-            w.part(w.u, w.v)
+            // (the cinema's screen has nothing but its page: all else is in the menu)
+            val p = w.part(w.u, w.v); if (!cinema.on || w.seated && cinema.open > 0.9 && p == WebWindow.Part.PAGE) p else WebWindow.Part.NONE
         }
     }
     /** What a press is on: a part, or a card. */
@@ -592,6 +608,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         /** The keyboard's "window" while it's there to look for somebody. */
         const val DIAL = Keyboard.NAMES
         const val SETTLE = 1200L; const val MOST = 9; const val TWICE = 400L; const val BESIDE = 32.0      // points: 4.5 degrees
+        const val LYING = 0.35                            // looking up so far (radians) you're lying down: the cinema goes there too
         const val NEARLY = 0.3; const val ROUND = 2.4     // (radians) so near a place that place is meant; so far to the side windows find a place by themselves
         const val TOP = 1.0; const val BACK = 1.15        // the upper row: so high may its middle be (radians), so many times as far away
         const val FRONT = 0.92                            // one that follows you: a little nearer than the others

@@ -26,6 +26,9 @@ ISC License: https://lucide.dev/license
 Simple Icons (some of the menu's icons)
 CC0 1.0
 
+Freesound (the sound as the cinema opens, mixed from recordings by Xanco123, Karma-Ron, dorhel, Qvantor, TILIADESIGN, Rizzard, zazz.sound.design, qubodup, xkeril, Johnmode, susssounds and johnnyguitar01)
+CC0 1.0: https://freesound.org
+
 The names and signs of websites belong to their owners. Swapnaut has nothing to do with them.
 
 FrequencyWords by Hermit Dave (the keyboard's words, from OpenSubtitles 2018; shortened and added to for Swapnaut)

@@ -111,6 +111,37 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     /** The last video, as still() gave it. */
     fun setStill(b: android.graphics.Bitmap) { upload(stillTexture, b); haveStill = true }
     private val copy = Program(FLAT, COPY)
+    private val hallLook = Program(WindowLook.HALL_V, WindowLook.HALL); private val halo = Program(WindowLook.SHEET, WindowLook.HALO); private val origin = DoubleArray(3)
+    private val hallLight = IntArray(5) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val waves = FloatArray(10); private var hall: Mesh? = null
+    /** The cinema's hall: its light (by its lamps; by the film's upper and lower half; its colours; how far everything is, point by point), and the same coarsely, for its shape (mm, HALL_W + 1 a row). Null: no more needed. */
+    fun setHall(light: List<android.graphics.Bitmap>, far: ShortArray?) {
+        hall?.close(); hall = null
+        if (light.size < hallLight.size || far == null) { for (t in hallLight) { glBindTexture(GL_TEXTURE_2D, t); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, null) }; return }
+        for (i in hallLight.indices) upload(hallLight[i], light[i])
+        val row = HALL_W + 1; val v = FloatArray(row * (HALL_H + 1) * 5); val i = IntArray(HALL_W * HALL_H * 6); var n = 0
+        for (y in 0..HALL_H) for (x in 0..HALL_W) {
+            // (finer in front, where you look: as in bake2.cpp)
+            val s = 2.0 * x / HALL_W - 1; val t = 1 - 2.0 * y / HALL_H; val az = PI * (.55 * s + .45 * s * s * s); val el = PI / 2 * (.6 * t + .4 * t * t * t); val d = (far[y * row + x].toInt() and 0xffff) / 1000.0; val k = (y * row + x) * 5
+            v[k] = (sin(az) * cos(el) * d).toFloat(); v[k + 1] = (sin(el) * d).toFloat(); v[k + 2] = (-cos(az) * cos(el) * d).toFloat(); v[k + 3] = x.toFloat() / HALL_W; v[k + 4] = y.toFloat() / HALL_H
+        }
+        for (y in 0 until HALL_H) for (x in 0 until HALL_W) { val a = y * row + x; for (c in intArrayOf(a, a + 1, a + row, a + row, a + 1, a + row + 1)) i[n++] = c }
+        hall = Mesh(v, i, 3, 2)
+    }
+    /** Over the room, as far as it has gone. */
+    private fun drawHall() {
+        val c = desk.cinema; val k = c.dark; if (k <= 0.002) return
+        val h = hall; val w = c.film
+        glEnable(GL_BLEND); if (h == null || w == null) { darken(k); glDisable(GL_BLEND); return }
+        glUseProgram(hallLook.id); if (w.seated) Quat.between(now, w.turn, face) else { Quat.axis(0.0, 1.0, 0.0, Quat.yaw(now), rel); Quat.between(now, rel, face) }
+        toEye(origin, p); Projection.space(view.tanX, view.tanY, face, p[0], p[1], p[2], tmp, matrix); glUniformMatrix4fv(hallLook["m"], 1, false, matrix, 0)
+        glUniform1i(hallLook["page"], 0); for (i in hallLight.indices) { glUniform1i(hallLook[LIGHTS[i]], i + 1); glActiveTexture(GL_TEXTURE1 + i); glBindTexture(GL_TEXTURE_2D, hallLight[i]) }
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0)
+        glUniform1f(hallLook["bright"], (if (w.seated) BRIGHTER * 1.7 * c.open * c.wide * c.flash * c.shown * w.shown.x else 0.0).toFloat()); glUniform1f(hallLook["lit"], (BRIGHTER * c.lamps).toFloat()); for (i in 0..4) { waves[2 * i] = c.front(i).toFloat(); waves[2 * i + 1] = (BRIGHTER * 5.5 * c.strength(i)).toFloat() }
+        glUniform2fv(hallLook["wave[0]"], 5, waves, 0); glUniform1f(hallLook["reach"], c.reach.toFloat()); glUniform1f(hallLook["time"], (SystemClock.elapsedRealtime() % 1_000_000 / 1000.0).toFloat()); glUniform1f(hallLook["show"], k.toFloat())
+        h.draw()
+        if (w.seated && c.shown > 0 && c.open > 0) { glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0); on(halo, w, 0f, 0f, WebWindow.W / 2f + 620, WebWindow.H / 2f + 520, c.shown * w.shown.x * c.open * c.flash.coerceAtMost(1.0) * desk.panel.light.x); glUniform2f(halo["area"], WebWindow.W / 2f * c.wide.toFloat(), WebWindow.H / 2f * c.open.toFloat()); sheet.draw() }
+        glDisable(GL_BLEND)
+    }
     /** While it's there: the lens setup in place of the room. */
     var fit: Fit? = null
     /** While it's there: the first minute, over all the rest. */
@@ -190,21 +221,23 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         Quat.rotate(now, 0.0, 0.0, -1.0, p); val half = atan(hypot(view.tanX, view.tanY)) + 0.1
         for (i in desk.windows.indices) {
             val w = desk.windows[i]; val m = w.middle
-            w.seen = desk.view.x > 0.01 && acos(((m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / w.far).coerceIn(-1.0, 1.0)) < half + hypot(w.right, w.tall / 2)
+            w.seen = w.seated || desk.view.x > 0.01 && (desk.cinema.dark < 0.99 || w === desk.cinema.film) && acos(((m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / w.far).coerceIn(-1.0, 1.0)) < half + hypot(w.right, w.tall / 2)
             val l = layers[w.id]; if (w.seen && l != null && l.fresh.getAndSet(false)) l.take()
         }
 
         // (the same blur for both eyes: it has no depth)
         glActiveTexture(GL_TEXTURE0)
         if (shown) {
-            glViewport(0, 0, BACK, bh); glBindFramebuffer(GL_FRAMEBUFFER, backFrame[0]); glClear(GL_COLOR_BUFFER_BIT); drawRoom(0.0)
+            glViewport(0, 0, BACK, bh); glBindFramebuffer(GL_FRAMEBUFFER, backFrame[0]); glClear(GL_COLOR_BUFFER_BIT); if (desk.cinema.dark < 0.999) drawRoom(0.0)
+            middle.copyInto(eye); drawHall()
             glBindTexture(GL_TEXTURE_2D, backTexture); glGenerateMipmap(GL_TEXTURE_2D)
         }
         glViewport(0, 0, pw, ph)
         for (e in 0 until view.eyes) {
             glBindFramebuffer(GL_FRAMEBUFFER, frames[e]); glClear(GL_COLOR_BUFFER_BIT)
-            if (shown) drawRoom(if (view.eyes == 1) 0.0 else (0.5 - e) * EYES / view.zoom / ROOM_FAR)
+            if (shown && desk.cinema.dark < 0.999) drawRoom(if (view.eyes == 1) 0.0 else (0.5 - e) * EYES / view.zoom / ROOM_FAR)
             Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES / view.zoom, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
+            drawHall()
             glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
             for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
@@ -339,7 +372,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private fun larger() {
         if (!view.vr) return
         val a = angle ?: DEFAULT; val full = view.filling(minOf(-a.left, a.right)); val t = SystemClock.elapsedRealtime(); val before = zoom.x
-        val how = if (fit != null || welcome != null) 1 else desk.room
+        // (the cinema fills all the box shows by itself: nothing has to be made larger)
+        val how = if (fit != null || welcome != null || desk.cinema.run { on && !leaving && dark > 0.6 }) 1 else desk.room
         zoom.to = when (how) { 0 -> USUAL; 1 -> 1.0; 4 -> full.pow(0.85); else -> full.pow((how - 1) / 4.0) }
         val first = zoomAt == 0L; if (first) zoom.set(zoom.to) else zoom.step((t - zoomAt).coerceAtMost(100)); zoomAt = t
         if (first || zoom.x != before) { view.zoom = zoom.x; desk.larger(zoom.x) }
@@ -387,8 +421,11 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     private fun drawWindow(win: WebWindow, l: Layer) {
-        val show = win.shown.x * desk.view.x * (welcome?.reveal(win.id) ?: 1.0) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        val c = desk.cinema; val show = win.shown.x * desk.view.x * (if (!c.on) 1.0 else if (win === c.film) c.shown else 1 - c.dark) * (welcome?.reveal(win.id) ?: 1.0) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        if (show <= 0.002) return
         glBindTexture(GL_TEXTURE_2D, l.texture)
+        val high = (c.high * (if (win.seated) c.open else 1.0)).toFloat(); val broad = (c.broad * (if (win.seated) c.wide else 1.0)).toFloat()
+        if (!win.seated && (win !== c.film || c.high > 0.99)) {
         on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); glUniform1f(glow["edge"], edge); sheet.draw()
 
         on(glass, win, 40f, 40f, w2 + 100, h2 + 128, show); glUniform1i(glass["ink"], 1); glUniform1i(glass["room"], 2)
@@ -397,8 +434,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUniform1f(glass["edge"], edge); glUniform2f(glass["thick"], thick, frost)
         glUniform1f(glass["awake"], win.awake.x.toFloat()); glUniform1f(glass["grip"], if (desk.keys.open && desk.keys.id == win.id) -4f else win.grip.x.toFloat()); glUniform1f(glass["busy"], if (l.busy) time % 1600 / 1600f + 0.001f else 0f)
         glUniform4f(glass["spot"], win.buttonX(win.lit).toFloat(), win.buttonY(win.lit).toFloat(), win.light.x.toFloat(), if (desk.at === win && desk.pressed == win.lit) 1f else 0f); sheet.draw()
+        }
 
-        on(paper, win, 0f, 0f, w2 + 4, h2 + 4, show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["corner"], 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
+        on(paper, win, 0f, 0f, (w2 + 4) * (if (win === c.film) broad else 1f), (h2 + 4) * (if (win === c.film) high else 1f), show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["corner"], if (win.seated) 3f else 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
         val age = ((time - win.touchAt) / 380f).coerceIn(0f, 1f)       // a ripple where you touched
         glUniform4f(paper["touched"], win.touchU.toFloat() - w2, win.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
     }
@@ -422,6 +460,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         val o = m.star; card(s, o.x, o.y, o.halfW, o.halfH, o.halfH, 0x8ab8ff, o.hot.x, m.hot === o && desk.pressed == WebWindow.Part.CARD, 0, false)
         val g = m.gear; card(s, g.x, g.y, g.halfW, g.halfH, g.halfH, 0x8ab8ff, g.hot.x, m.hot === g && desk.pressed == WebWindow.Part.CARD, 0, false)
         val p = m.phone; card(s, p.x, p.y, p.halfW, p.halfH, p.halfH, 0x8ab8ff, p.hot.x, m.hot === p && desk.pressed == WebWindow.Part.CARD, 0, false)
+        val f = m.film; card(s, f.x, f.y, f.halfW, f.halfH, f.halfH, 0x8ab8ff, f.hot.x, m.hot === f && desk.pressed == WebWindow.Part.CARD, 0, false)
         write(s, menuInk, 0.0, (Menu.HIGH + Menu.LOW) / 2, Menu.LEFT + 20, (Menu.LOW - Menu.HIGH) / 2)
     }
     /** The settings, as the menu. (While you choose how bright the room is, it's shown as it will be.) */
@@ -581,6 +620,11 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
                 c = vec3(.55, .72, .9) * l * (1. - smoothstep(.85, 1., max(abs(q.x), abs(q.y)))) * (q.y < -.35 && q.y > -.69 && abs(q.x) < .64 ? 0. : 1.); }
               vec2 h = q - vec2(0., -.72); float r = length(h); float w2 = fwidth(h.x) + .0005; if (kind > 1 || side > 0.) c = mix(c, hand > 1.5 ? vec3(1., .6, .35) : hand > .5 ? vec3(1.) : vec3(.3), 1. - smoothstep(.014, .014 + w2, r));
               o = vec4(c, 1.); }"""
+        /** The hall's net: so many fields, as in its file. */
+        private val LIGHTS = arrayOf("lamps", "upper", "lower", "tint", "dist")
+        const val HALL_W = 640; const val HALL_H = 320
+        /** Than it was worked out: through the box's lenses it looked too dark. */
+        const val BRIGHTER = 1.8
         private const val WORDS = """#version 300 es
             precision mediump float; in vec2 v; uniform sampler2D t; out vec4 o; void main() { o = texture(t, vec2(v.x, 1. - v.y)); }"""
         private const val LENS_V = """#version 300 es

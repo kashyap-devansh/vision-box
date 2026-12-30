@@ -271,4 +271,8 @@
     <string name="dial_which">Which SIM?</string>
     <string name="over_ask">Stay in the room during calls?</string>
     <string name="over_ask_why">When you call or answer, the phone opens its own call screen and covers the room. To bring you straight back, Swapnaut needs \"Display over other apps\". The phone\'s settings open now: choose Swapnaut, switch it on, come back and tap VR box again.\n\nIt\'s used for nothing else: for a few seconds one invisible dot lies on the screen, so that Android lets us back.</string>
+    <string name="cinema">Cinema</string>
+    <string name="cinema_out">Leave</string>
+    <string name="set_opening">Cinema opening</string>
+    <string name="set_opening_do">The lights and sound before the film</string>
 </resources>

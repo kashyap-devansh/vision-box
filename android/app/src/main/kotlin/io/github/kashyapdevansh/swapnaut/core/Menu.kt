@@ -68,6 +68,8 @@ class Menu(halfW: Double) {
     val gear = Card(PILL_W + GAP + PILL_H, PILL_Y, PILL_H, PILL_H, null, null)
     /** Beside that: to call somebody. */
     val phone = Card(PILL_W + 2 * GAP + 2 * PILL_H + 130, PILL_Y, 130.0, PILL_H, null, null)
+    /** Left of the star: the cinema, and out of it. */
+    val film = Card(-(PILL_W + 2 * GAP + 2 * PILL_H + 130), PILL_Y, 130.0, PILL_H, null, null)
     var hot: Card? = null
 
     fun show(all: List<WebWindow>) {
@@ -82,7 +84,7 @@ class Menu(halfW: Double) {
         var best: Card? = null; var far = GAP / 2 + 1
         for (c in cards) { val d = c.away(x, y); if (d < far) { far = d; best = c } }
         for (c in windows) { val d = c.away(x, y); if (d < far) { far = d; best = c } }
-        if (gear.away(x, y) < far) best = gear else if (phone.away(x, y) < far) best = phone else if (star.away(x, y) < far) best = star
+        if (gear.away(x, y) < far) best = gear else if (phone.away(x, y) < far) best = phone else if (film.away(x, y) < far) best = film else if (star.away(x, y) < far) best = star
         return best
     }
     /** Far enough beside it all to mean "away with it". */
@@ -93,6 +95,7 @@ class Menu(halfW: Double) {
         for (c in cards) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt) }
         for (c in windows) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt) }
         gear.hot.to = if (gear === hot) 1.0 else 0.0; gear.hot.step(dt)
+        film.hot.to = if (film === hot) 1.0 else 0.0; film.hot.step(dt)
         phone.hot.to = if (phone === hot) 1.0 else 0.0; phone.hot.step(dt)
         sheet.step(dt)
     }

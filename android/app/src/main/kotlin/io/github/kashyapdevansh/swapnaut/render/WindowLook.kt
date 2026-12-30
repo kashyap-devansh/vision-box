@@ -57,6 +57,45 @@ object WindowLook {
           if (side < 1.) k = mix(k, vec3(1.), sign_); else if (max(abs(q.x) - 510., abs(q.y - y) - 42.) < 0.) k = k * (1. - w.a) + w.rgb;
           o = vec4(c, thick.x) * a; o += vec4(s * exp(-max(d, 0.) / 17.) * .40 * lit * lit * edge, 0.) * (1. - a) * smoothstep(80., 50., d); o = o * (1. - b) + vec4(k, max(thick.x, w.a)) * b; o = o * (1. - g) + vec4(vec3(.95), 1.) * g; o *= show; }"""
 
+    /** The cinema's hall, all round you. Its light was worked out beforehand (docs: cinema/bake2.cpp): lamps: by its own lamps; upper, lower:
+     *  by a white picture, red, green and blue for the left, middle and right third of its upper and lower half; tint: what colour things
+     *  are; dist: how far (0.4 to 40 m, logarithmic). Here it takes on the colours the film has now (page: its smallest copies). wave: how far ahead each wave of light is, and how
+     *  strong; reach: so far from the screen the film's light has come. */
+    const val HALL_V = """#version 300 es
+        layout(location = 0) in vec3 a; layout(location = 1) in vec2 c; uniform mat4 m; uniform sampler2D page; uniform float bright;
+        out vec2 at; out vec3 where; flat out vec3 f0; flat out vec3 f1; flat out vec3 f2; flat out vec3 f3; flat out vec3 f4; flat out vec3 f5;
+        vec3 part(float x, float y) { return pow(textureLod(page, vec2(x, y), 9.).rgb, vec3(2.2)) * bright; }
+        void main() { at = c; where = a; f0 = part(1. / 6., .75); f1 = part(.5, .75); f2 = part(5. / 6., .75); f3 = part(1. / 6., .25); f4 = part(.5, .25); f5 = part(5. / 6., .25); gl_Position = m * vec4(a, 1.); }"""
+    const val HALL = """#version 300 es
+        precision highp float; in vec2 at; in vec3 where; flat in vec3 f0; flat in vec3 f1; flat in vec3 f2; flat in vec3 f3; flat in vec3 f4; flat in vec3 f5;
+        uniform sampler2D page; uniform sampler2D lamps; uniform sampler2D upper; uniform sampler2D lower; uniform sampler2D tint; uniform sampler2D dist;
+        uniform float lit; uniform vec2 wave[5]; uniform float reach; uniform float bright; uniform float time; uniform float show; out vec4 o;
+        float some(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        void main() { vec3 spot = normalize(where) * .4 * exp(texture(dist, at).r * 4.60517); float ahead = -spot.z; vec3 l = pow(texture(lamps, at).rgb, vec3(2.2)); vec3 u = pow(texture(upper, at).rgb, vec3(2.2)); vec3 d = pow(texture(lower, at).rgb, vec3(2.2));
+          float w = lit; for (int i = 0; i < 5; i++) { float x = ahead - wave[i].x; w += wave[i].y * (x > 0. ? exp(-x * x * 1.1) : exp(x * .34)); }
+          // (it comes from the screen: first it's there, last behind you)
+          float far = length(spot - vec3(0., 0., -13.)); float come = smoothstep(reach, reach - 5., far);
+          vec3 c = l * w + (u.r * f0 + u.g * f1 + u.b * f2 + d.r * f3 + d.g * f4 + d.b * f5) * texture(tint, at).rgb * 2.5 * come;
+          // The projector's beam, from high behind you to the screen: a breath of it, and dust that drifts through
+          if (bright > .01) { vec3 dir = normalize(where); float end = min(length(where), 13.); vec3 sum = vec3(0.);
+            for (int i = 0; i < 9; i++) { float s = .7 + (float(i) + .5) * 1.3; if (s > end) break; vec3 p = dir * s; float k = (6. - p.z) / 19.; if (k < .06) continue;
+              vec2 q = vec2(p.x, p.y - mix(5.2, 0., k)) / (k * vec2(8., 4.5)); float inside = smoothstep(1., .8, abs(q.x)) * smoothstep(1., .75, abs(q.y)); if (inside <= 0.) continue;
+              vec3 light = pow(textureLod(page, q * .5 + .5, 6.).rgb, vec3(2.2));
+              vec3 g = p * 7. + vec3(.05, .11, .03) * time * (1. + .3 * float(i)); vec3 id = floor(g); float n = some(id); vec3 mid = vec3(.3) + .4 * vec3(some(id + 7.), some(id + 19.), n);
+              float speck = n > .955 ? smoothstep(.10, .0, length(fract(g) - mid)) * (.5 + .5 * sin(time * (1. + n * 2.) + n * 90.)) : 0.;
+              sum += light * inside * (.0035 + .30 * speck) / (k * k + .12); }
+            c += sum * bright * come; }
+          // Bright places roll off softly instead of breaking off
+          c = 1. - exp(-c * 1.15); c = pow(c, vec3(1. / 2.2));
+          // (dark walls in 256 steps would show rings: a trace of noise hides them)
+          c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.; o = vec4(max(c, 0.) * show, show); }"""
+    /** The film's glow in the air around the screen: only added light. */
+    const val HALO = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float show; out vec4 o;
+        $ROUND
+        void main() { float d = max(away(q, area, 4.), 0.); vec2 k = clamp(q / area, -1., 1.) * .5 + .5; vec3 c = textureLod(t, vec2(k.x, 1. - k.y), 7.).rgb;
+          vec2 e = smoothstep(vec2(620., 520.), vec2(0.), max(abs(q) - area, 0.)); o = vec4(c * c * (.16 * exp(-d / 60.) + .07 * exp(-d / 240.)) * e.x * e.y * show, 0.); }"""
+
     /** The page itself, with round corners. lamp: 1, less for a window you don't use. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and
      *  strong (w) the ripple is. */
     const val PAGE = """#version 300 es

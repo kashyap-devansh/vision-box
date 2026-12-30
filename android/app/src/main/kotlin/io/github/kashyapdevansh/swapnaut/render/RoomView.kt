@@ -70,6 +70,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun reload(w: WebWindow) { post { pages[w.id]?.reload() } }
         override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val l = renderer?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { l?.close() } } }
         override fun buzz() = tick.buzz()
+        override fun cinema(on: Boolean, opening: Boolean) { post { this@RoomView.cinema(on, opening && desk.panel.now.on(Choice.SOUNDS)) } }
         override fun open(app: App) { post { pages.open(app) } }
         override fun changed(s: Settings) { roomCamera.sharp(sharpness(s)); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
         override fun again(i: Panel.Item) { post { pages.again(i == Panel.Item.FIT) } }
@@ -185,6 +186,21 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private var words4 = 0; private var wordsUntil = 0L
     /** For tests: the reminder in a few seconds. */
     fun restSoon() { gl.post { desk.rest.soon(desk.panel.now.rest) } }
+    /** (main thread) The hall's files are read as it opens, and only kept while you're in it. */
+    private var opening: MediaPlayer? = null
+    private fun cinema(on: Boolean, sound: Boolean) {
+        opening?.release(); opening = null
+        if (!on) { gl.post { renderer?.setHall(emptyList(), null) }; return }
+        if (sound) opening = MediaPlayer.create(context, R.raw.hall_black_open)?.apply { setOnCompletionListener { it.release(); if (opening === it) opening = null }; start() }
+        hall()
+    }
+    private fun hall() = Thread({
+        val o = BitmapFactory.Options().apply { inScaled = false }; val all = listOf(R.drawable.hall_black_lamps, R.drawable.hall_black_upper, R.drawable.hall_black_lower, R.drawable.hall_black_tint, R.drawable.hall_black_far).map { id -> java.util.concurrent.CompletableFuture.supplyAsync { BitmapFactory.decodeResource(resources, id, o) } }.map { it.get() }
+        val far = resources.openRawResource(R.raw.hall_black).use { it.readBytes() }.let { x -> ShortArray(x.size / 2) { i -> ((x[2 * i].toInt() and 255) or (x[2 * i + 1].toInt() shl 8)).toShort() } }
+        gl.post { renderer?.setHall(all, far); all.forEach { it.recycle() } }
+    }, "hall").start()
+    /** For tests: into the cinema, and out of it. */
+    fun toggleCinema() { gl.post { desk.toggleCinema() } }
     fun toggleMenu() { gl.post { notes += " KEY"; fit?.next() ?: greeted()?.next() ?: desk.toggleMenu() } }
     /** Fitting the picture to the box, before anything else is shown. */
     private var greetedOnce = false
@@ -259,7 +275,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val done = CountDownLatch(1); gl.post { close(); done.countDown() }; done.await(2, TimeUnit.SECONDS)
     }
 
-    fun end() { gl.post { sounds?.end() }; thread.quitSafely() }
+    fun end() { opening?.release(); opening = null; gl.post { sounds?.end() }; thread.quitSafely() }
 
     private fun open(surface: Surface, w: Int, h: Int) {
         close()
@@ -275,7 +291,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
             desk.windows.forEach { layer(it.id) }
-            menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; pages.still?.let(r::setStill)
+            menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; if (desk.cinema.on) hall(); pages.still?.let(r::setStill)
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
@@ -342,8 +358,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val time = DateFormat.getTimeFormat(context).format(Date())
         val d = time.hashCode() * 31 + battery.hashCode() + 1
         if (desk.menu.sheet.shown.x > 0.01) {
-            var s = d * 2 + (if (desk.menu.own) 1 else 0); for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()
-            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, ::title, pages.last, time, battery, pages::sign)) }
+            var s = d * 4 + (if (desk.menu.own) 1 else 0) + (if (desk.cinema.on) 2 else 0); for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()
+            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, desk.cinema.on, ::title, pages.last, time, battery, pages::sign)) }
         }
         val p = desk.panel
         if (p.sheet.shown.x > 0.01) { val s = ((p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 31 + (p.site?.hashCode() ?: 0) + p.question.hashCode()) * 2 + (if (p.asking > 0) 64 else 0) + (if (p.cleared) 128 else 0) + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }

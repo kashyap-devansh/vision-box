@@ -39,9 +39,9 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     var scale = halfW / (W / 2); private set
     private val own = scale; private var usual = scale
     /** All there is is shown larger: so many times smaller it is itself, and looks as before. */
-    var less = 1.0; set(v) { if (field == v) return; field = v; usual = own * v; scale = usual * size; put(yaw, pitch, true) }
+    var less = 1.0; set(v) { if (field == v) return; field = v; usual = own * v; if (seated) return; scale = usual * size; put(yaw, pitch, true) }
     /** 1: as wide as it began. */
-    var size = 1.0; private set(v) { field = v; scale = usual * v }
+    var size = 1.0; private set(v) { field = v; if (!seated) scale = usual * v }
     val turn = Quat.identity(); val middle = DoubleArray(3)
     /** How round it is: usually it bends around you. Bent more, it's a slice of a smaller cylinder, whose middle is here. */
     private val round = bend; val bend get() = if (round != null) round * less else far; val axis = DoubleArray(3)
@@ -66,6 +66,11 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
 
     init { put(0.0, 0.0) }
 
+    /** It's the cinema's screen now: it has its place there, and nothing moves it, until stand(). */
+    var seated = false; private set
+    fun sit(far: Double, wide: Double, yaw: Double, pitch: Double) { seated = true; this.far = far; scale = wide / W; put(yaw, pitch) }
+    fun stand() { if (!seated) return; seated = false; far = toFar.x; scale = usual * size; put(yaw, pitch) }
+
     /** Where it's going, or is. */
     val goalYaw get() = if (gliding) (if (hurry) hurryYaw else toYaw).to else yaw
     /** How far it is by your own choice; in the upper row it stands a little further back (so many times as far). */
@@ -87,6 +92,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
 
     /** Goes there by itself. quick: it's in your hand. */
     fun glide(yaw: Double, pitch: Double, quick: Boolean = false) {
+        if (seated) return
         val y = if (quick) hurryYaw else toYaw; val p = if (quick) hurryPitch else toPitch
         if (!gliding || hurry != quick) { y.set(this.yaw); p.set(this.pitch) }
         gliding = true; hurry = quick
@@ -96,8 +102,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
 
     fun step(dt: Long) {
         if (grow.x != grow.to) size = grow.step(dt)
-        if (toFar.x != toFar.to) { far = toFar.step(dt); put(yaw, pitch, true) }
-        if (gliding) { val y = if (hurry) hurryYaw else toYaw; val p = if (hurry) hurryPitch else toPitch; put(y.step(dt), p.step(dt), true); gliding = y.x != y.to || p.x != p.to }
+        if (toFar.x != toFar.to) { val f = toFar.step(dt); if (!seated) { far = f; put(yaw, pitch, true) } }
+        if (gliding && !seated) { val y = if (hurry) hurryYaw else toYaw; val p = if (hurry) hurryPitch else toPitch; put(y.step(dt), p.step(dt), true); gliding = y.x != y.to || p.x != p.to }
         shown.step(dt); awake.step(dt); light.step(dt); grip.step(dt); front.step(dt)
     }
 

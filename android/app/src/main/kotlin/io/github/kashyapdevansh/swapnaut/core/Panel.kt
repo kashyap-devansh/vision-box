@@ -7,7 +7,7 @@ import kotlin.math.max
 enum class Choice(val count: Int, val usual: Int, val off: Boolean = false) {
     NIGHT(4, 0, true), REST(5, 2, true),
     COLOUR(6, 0), GLASS(3, 0), GLOW(3, 1, true), DIM(2, 1, true), SHARP(3, 0), ZOOM(6, 4),
-    SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true), FOLLOW(2, 0, true),
+    SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true), FOLLOW(2, 0, true), OPENING(2, 1, true),
     HAND(3, 1, true), HAND_COLOUR(6, 0), CURSOR(3, 1), PINCH(3, 1),
     PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true), WALK(4, 3, true),
     SOUNDS(2, 1, true), BUZZ(4, 2, true), CALLS(2, 1, true), HUSH(2, 1, true), RING(3, 1), TALK(3, 0)
@@ -61,7 +61,7 @@ class Panel(halfW: Double) {
             card(Page.CALLS, 0, ROW + 3 * STEP, 2), card(Item.FIT, 2, ROW + 3 * STEP), card(Item.WELCOME, 3, ROW + 3 * STEP),
             card(Item.UNDO, 0, ROW + 4 * STEP - 48, 2, 57.0), card(Item.RESET, 2, ROW + 4 * STEP - 48, 2, 57.0)),
         Page.LOOK to six(Choice.COLOUR, Choice.GLASS, Choice.GLOW, Choice.DIM, Choice.SHARP, Choice.ZOOM),
-        Page.WINDOWS to five(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP, Choice.FOLLOW),
+        Page.WINDOWS to six(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP, Choice.FOLLOW, Choice.OPENING),
         Page.HANDS to four(Choice.HAND, Choice.HAND_COLOUR, Choice.CURSOR, Choice.PINCH),
         Page.SIGNS to five(Choice.PALM, Choice.FIST, Choice.TWO, Choice.CROSS, Choice.WALK),
         Page.FEEL to listOf(card(Choice.SOUNDS, 0, UPPER, 4), card(Choice.BUZZ, 0, UPPER + STEP, 4), back),
