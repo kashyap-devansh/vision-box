@@ -84,7 +84,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     /** A website in a window of its own. */
     private fun open(home: String, url: String, app: String?, place: Desk.Place? = null) {
         val id = ++numbers
-        pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url, store.desktop(WebPage.site(url)), object : WebPage.Out {
+        pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url, store.desktop(WebPage.site(url)), if (vr) WebPage.BOX_LETTERS else 100, object : WebPage.Out {
             override fun info(title: String, site: String, loading: Boolean) = view.setPage(id, title, site, loading)
             override fun sign(url: String, icon: Bitmap) { for (s in sites) if (WebPage.site(s.url) == WebPage.site(url)) store.setSign(s.url, icon); icons[WebPage.site(url)] = icon }
             override fun download(url: String, agent: String, about: String?, kind: String?, size: Long) = wantsToSave(url, agent, about, kind, size)

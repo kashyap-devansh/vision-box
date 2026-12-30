@@ -504,7 +504,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         private val LINES = intArrayOf(0xbfebff, 0x409eff, 0xa57bff, 0xff6fa8, 0xff9145, 0x4fd994); val HAND_AS = intArrayOf(5, 0, 1, 2, 3, 4)
         private const val WAVE = 240; const val DOTS = 340; const val MOTES = 44; const val SPARKS = 54; const val SAY_W = 900f; const val SAY_H = 210f
         /** In the box so many times more points than the screen has: through the lenses every one is seen, and letters stay crisp. */
-        private const val FINE = 1.2
+        private const val FINE = 1.5
         /** The room is looked at as if so far away (m): as the windows. And the usual size: as in 0.12.4, where the lens was a wrong one, and 6 % more (the user's wish, 30 December 2026). */
         private const val ROOM_FAR = 2.0; private const val USUAL = 0.94
         private const val EYES = 0.063; const val NECK_UP = 0.075; const val NECK_FORWARD = 0.08; const val BONE = 0.0035; const val BACK = 192

@@ -168,7 +168,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         shine(); return w
     }
     /** In the box the room is shown larger, and all that's in it: windows and menus are made smaller by that, and look as before. */
-    fun larger(zoom: Double) { less = ROOMY * minOf(1.0, 1 / zoom); for (w in windows) w.less = less; menu.sheet.less = less; panel.sheet.less = less; rest.sheet.less = less; keys.sheet.less = less; if (windows.isNotEmpty()) home() }
+    fun larger(zoom: Double) { less = (ROOMY + (GROWN - ROOMY) * ((zoom - 1) / 0.4).coerceIn(0.0, 1.0)) * minOf(1.0, 1 / zoom); for (w in windows) w.less = less; menu.sheet.less = less; panel.sheet.less = less; rest.sheet.less = less; keys.sheet.less = less; if (windows.isNotEmpty()) home() }
     private var less = 1.0
     /** The middle of it all is where you look. */
     private fun here(w: WebWindow) { ringYaw = Quat.yaw(gaze); ringPitch = Quat.pitch(gaze) + lift(w) }
@@ -506,7 +506,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         const val MOST_OF = 0.8                           // so much of a window may you look across before it follows
         const val GAP = 0.02                              // between two windows (radians)
         /** Windows in the box: so the room is seen around them, and a hand at their edges by the camera. */
-        const val ROOMY = 0.87; const val HOME = 0.06; const val KEYS_FAR = 2.0    // so near its own place the keyboard goes back to it; so far away it may be
+        const val ROOMY = 0.87; const val GROWN = 0.95   // (in a room that fills the box there's space for larger ones: more dots for each letter)
+        const val HOME = 0.06; const val KEYS_FAR = 2.0    // so near its own place the keyboard goes back to it; so far away it may be
         const val LOWEST = 0.5                            // the keyboard's middle, below the window's (radians)
         const val PULL = 1.2                              // so much nearer or further may the hand be before the window comes or goes
     }

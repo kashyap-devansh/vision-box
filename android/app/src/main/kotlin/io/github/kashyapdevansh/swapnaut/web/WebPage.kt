@@ -39,7 +39,7 @@ import org.json.JSONTokener
 
 /* A real website, on a display that exists only as a picture for our window (Chromium's documented way: video keeps working).
    Pinches come in as touches. Everything here on the main thread. */
-class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val start: String, private var desktop: Boolean, private val out: Out) {
+class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val start: String, private var desktop: Boolean, private val letters: Int, private val out: Out) {
     interface Out {
         fun info(title: String, site: String, loading: Boolean)
         fun sign(url: String, icon: Bitmap)
@@ -120,11 +120,13 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     val large get() = desktop
     /** As a computer would see it, or a phone. */
     fun asDesktop(on: Boolean) { desktop = on; show?.web?.let { agent(it); it.loadUrl(url) } }
+    /** Larger letters, but not where lines have a fixed height: YouTube would cut off the second line of a video's name. */
+    private fun fitLetters(v: WebView, url: String) { val n = if (TIGHT.any { val s = site(url); s == it || s.endsWith(".$it") }) 100 else letters; if (v.settings.textZoom != n) v.settings.textZoom = n }
     private fun agent(v: WebView) {
         v.settings.userAgentString = null      // (its own one again)
         val version = Regex("Chrome/[0-9.]+").find(v.settings.userAgentString ?: "")?.value
         if (desktop && version != null) v.settings.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $version Safari/537.36"
-        v.settings.useWideViewPort = desktop; v.settings.loadWithOverviewMode = desktop
+        fitLetters(v, v.url ?: start); v.settings.useWideViewPort = desktop; v.settings.loadWithOverviewMode = desktop
     }
     fun home() { show?.open(home) }
     /** All it remembers is gone: it begins again. */
@@ -185,7 +187,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                 if (u.scheme == "http" && r.isForMainFrame) v.loadUrl(u.buildUpon().scheme("https").build().toString())
                 return true
             }
-            override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) { val s = site(url); if (s != site) title = ""; site = s; tell() }
+            override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) { fitLetters(v, url ?: start); val s = site(url); if (s != site) title = ""; site = s; tell() }
             override fun onPageFinished(v: WebView, url: String?) { if (forgetting) { forgetting = false; v.clearHistory() } }
             /** The page crashed. Without this the whole app would go with it. */
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
@@ -226,6 +228,9 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
               return{b:v.slice(Math.max(0,s-200),s),a:v.slice(s,s+60),g:g}}
             var b='',a='';try{var q=(e.getRootNode().getSelection?e.getRootNode():d).getSelection(),r=q.getRangeAt(0),x=r.cloneRange(),y=r.cloneRange();x.selectNodeContents(e);x.setEnd(r.startContainer,r.startOffset);y.selectNodeContents(e);y.setStart(r.endContainer,r.endOffset);b=x.toString().slice(-200);a=y.toString().slice(0,60)}catch(z){}
             return{b:b,a:a,g:g||'enter'}})"""
+        /** Letters in the box: larger, in %. The page keeps its width, so YouTube keeps its three videos in a row. */
+        const val BOX_LETTERS = 125
+        private val TIGHT = listOf("youtube.com", "instagram.com")
         private const val DENSITY = 300       // 1920 pixels are 1024 of a page's units: three videos in a row on YouTube
         fun site(url: String?) = url?.let { android.net.Uri.parse(it).host }?.removePrefix("www.") ?: ""
     }
