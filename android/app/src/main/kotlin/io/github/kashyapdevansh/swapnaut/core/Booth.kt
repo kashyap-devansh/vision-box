@@ -92,6 +92,8 @@ class Booth {
         }
     }
     fun inside(x: Double, y: Double) = abs(x) < W / 2 && abs(y - WINDOW_Y) < H / 2
+    /** In the gap to the other window (user: they stood too close): a pinch there means neither, and closes nothing. */
+    fun between(x: Double, y: Double) = (if (at === main) x else -x) in W / 2..GAP && y > WINDOW_Y - H / 2 - 70 && y < ROW_Y + ROW_H + 70
     /** Far enough beside it all to mean "away with it". */
     fun outside(x: Double, y: Double) = abs(x) > W / 2 + 70 || y < WINDOW_Y - H / 2 - 70 || y > ROW_Y + ROW_H + 70
 
@@ -131,7 +133,7 @@ class Booth {
         const val W = 1840.0; const val H = 1080.0; const val WINDOW_Y = 120.0; const val DEEP = WINDOW_Y / 2000
         /** Below this is the dark strip with the words. And the row of names. */
         const val STRIP = 515.0; const val ROW_Y = 754.0; const val ROW_H = 48.0; const val TAB_W = 292.0
-        private const val LOW = 0.10; const val ASIDE = 0.87
+        private const val LOW = 0.10; const val ASIDE = 0.98; private const val GAP = 1300.0
         /** The doors: metres to one of the hall's measure, how far before them you stand in it, how high your eyes are; the sheet over them. */
         const val LIFE = 6.5; const val STAND = 0.17; const val EYES = 0.045; private const val WALK = 0.44; private const val GATE_FAR = 2.2; private const val GATE_PIXEL = 0.00125
         const val TICKET_W = 1000.0; const val TICKET_H = 390.0; const val TICKET_Y = 30.0; const val TEAR_X = 204.0; private const val TEAR = 170.0

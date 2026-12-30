@@ -56,7 +56,7 @@ class BoothTest {
         val r = Room().shown(); assertEquals(Booth.Tab.SEAT, r.booth.main.tab); assertTrue(r.booth.at === r.booth.main); assertEquals(0.0, r.booth.main.sheet.yaw, 0.02)
         assertEquals(1.0, r.booth.main.near.x, 0.05); Quat.axis(0.0, 1.0, 0.0, -0.8, r.head); r.go(900); assertTrue(r.booth.at === r.booth.side); assertEquals(1.0, r.booth.side.near.x, 0.05); assertEquals(0.0, r.booth.main.near.x, 0.05)
         // (their edges don't touch)
-        assertTrue(Booth.ASIDE > 2 * atan2(Booth.W / 2 * Booth.PIXEL, Booth.FAR * Booth.METRE) - 0.02)
+        assertTrue("a gap of 6 degrees at least", Booth.ASIDE > 2 * atan2(Booth.W / 2 * Booth.PIXEL, Booth.FAR * Booth.METRE) + 0.105)
     }
     @Test fun everySeatCanBeChosen() {
         assertEquals(listOf(8, 9, 13, 12), Hall.ALL.map { it.seats[Seat.USUAL].ticket })
@@ -127,5 +127,6 @@ class BoothTest {
         r.desk.set(r.desk.panel.now.with(Choice.OPENING, 0)); r.told.clear(); r.desk.toggleBooth(); r.go(700); assertTrue(r.booth.open); r.tap(r.booth.main, r.booth.main.x(Booth.Tab.HALLS), Booth.ROW_Y); r.tap(r.booth.main, -444.0, -150.0); r.go(600); c.ready(); r.go(900)
         assertTrue(c.hall === Hall.BLACK); assertTrue(r.told.isEmpty()); assertEquals(1.0, c.shown, 1e-9); assertTrue(c.calm); assertEquals(Hall.BLACK.wide, w.scale * WebWindow.W, 1e-9)
     }
+    @Test fun betweenThemNothingCloses() { val r = Room().shown(); r.tap(r.booth.main, 1080.0, 0.0); assertTrue(r.booth.open) }
     @Test fun besideItItCloses() { val r = Room().shown(); r.tap(r.booth.main, 0.0, -700.0); assertFalse(r.booth.open); assertTrue(r.pages.isEmpty()) }
 }
