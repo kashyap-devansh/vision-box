@@ -21,6 +21,7 @@ import android.view.SurfaceView
 import androidx.annotation.RequiresApi
 import io.github.kashyapdevansh.swapnaut.R
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Booth
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import io.github.kashyapdevansh.swapnaut.core.Call
 import io.github.kashyapdevansh.swapnaut.core.Choice
@@ -36,6 +37,9 @@ import io.github.kashyapdevansh.swapnaut.core.Dialer
 import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Person
 import io.github.kashyapdevansh.swapnaut.core.Recent
+import io.github.kashyapdevansh.swapnaut.core.Cinema
+import io.github.kashyapdevansh.swapnaut.core.Hall
+import io.github.kashyapdevansh.swapnaut.core.Seat
 import io.github.kashyapdevansh.swapnaut.core.Settings
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
@@ -71,6 +75,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val l = renderer?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { l?.close() } } }
         override fun buzz() = tick.buzz()
         override fun cinema(on: Boolean, opening: Boolean) { post { this@RoomView.cinema(on, opening && desk.panel.now.on(Choice.SOUNDS)) } }
+        override fun seat(n: Int) { hall(n) }
+        override fun again() { post { this@RoomView.sound(desk.panel.now.on(Choice.SOUNDS), Cinema.SEAT) } }
         override fun open(app: App) { post { pages.open(app) } }
         override fun changed(s: Settings) { roomCamera.sharp(sharpness(s)); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
         override fun again(i: Panel.Item) { post { pages.again(i == Panel.Item.FIT) } }
@@ -126,6 +132,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private var face: android.graphics.Bitmap? = null; private val caller = CallDrawing(context)
     fun placeKeys(p: Keyboard.Place?) { gl.post { desk.keys.place = p } }
     fun heard(text: String?) { gl.post { desk.heard(text) } }
+    private val boothWords = BoothDrawing(context); private val boothState = IntArray(2); private val nameState = IntArray(2); private var upperDrawn: Hall? = null; private var gateDrawn = false; private var plateState = 0
     private val choices = PanelDrawing(context); private var panelState = 0; private var callState = 0; private var restDrawn = false
     private var view: ViewSetup? = null; private val papers = HashMap<Int, Surface>()
     private var handWait = 0.0; private var handChange = 0.0; private var handPainted = 0L; private var handResults = 0L; private var handSpent = 0.0; private var pageCount = 0L
@@ -189,16 +196,34 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     /** (main thread) The hall's files are read as it opens, and only kept while you're in it. */
     private var opening: MediaPlayer? = null
     private fun cinema(on: Boolean, sound: Boolean) {
-        opening?.release(); opening = null
-        if (!on) { gl.post { renderer?.setHall(emptyList(), null) }; return }
-        if (sound) opening = MediaPlayer.create(context, R.raw.hall_black_open)?.apply { setOnCompletionListener { it.release(); if (opening === it) opening = null }; start() }
-        hall()
+        sound(on && sound)
+        if (!on) { gl.post { renderer?.let { r -> r.setHall(emptyList(), null); for (i in SMALL.indices) r.setSmall(i, emptyList(), null) } }; return }
+        hall(desk.cinema.seat); small()
     }
-    private fun hall() = Thread({
-        val o = BitmapFactory.Options().apply { inScaled = false }; val all = listOf(R.drawable.hall_black_lamps, R.drawable.hall_black_upper, R.drawable.hall_black_lower, R.drawable.hall_black_tint, R.drawable.hall_black_far).map { id -> java.util.concurrent.CompletableFuture.supplyAsync { BitmapFactory.decodeResource(resources, id, o) } }.map { it.get() }
-        val far = resources.openRawResource(R.raw.hall_black).use { it.readBytes() }.let { x -> ShortArray(x.size / 2) { i -> ((x[2 * i].toInt() and 255) or (x[2 * i + 1].toInt() shl 8)).toShort() } }
-        gl.post { renderer?.setHall(all, far); all.forEach { it.recycle() } }
+    /** From so far on (ms): when it's played again the window is a screen already. */
+    private fun sound(on: Boolean, from: Long = 0) {
+        opening?.release(); opening = null
+        if (on) opening = MediaPlayer.create(context, OPENINGS[desk.cinema.hall.number])?.apply { setOnCompletionListener { it.release(); if (opening === it) opening = null }; if (from > 0) seekTo(from, MediaPlayer.SEEK_CLOSEST); start() }
+    }
+    /** The hall as it's seen from this seat. */
+    private fun hall(n: Int, at: Hall = desk.cinema.hall) = Thread({
+        val seat = at.seats[n]; val (pictures, shape) = VIEWS[at.number][seat.view]
+        val o = BitmapFactory.Options().apply { inScaled = false }; val all = pictures.map { id -> java.util.concurrent.CompletableFuture.supplyAsync { BitmapFactory.decodeResource(resources, id, o) } }.map { it.get() }
+        val far = shape(shape)
+        gl.post { if (desk.cinema.on && desk.cinema.seat == n && desk.cinema.hall === at) { renderer?.setHall(all, far, seat.side < 0); desk.cinema.ready() }; all.forEach { it.recycle() } }
     }, "hall").start()
+    private fun shape(id: Int) = resources.openRawResource(id).use { it.readBytes() }.let { x -> ShortArray(x.size / 2) { i -> ((x[2 * i].toInt() and 255) or (x[2 * i + 1].toInt() shl 8)).toShort() } }
+    /** The small halls of its controls. */
+    private fun small() = Thread({
+        val o = BitmapFactory.Options().apply { inScaled = false }
+        for ((i, s) in SMALL.withIndex()) { val all = s.first.map { BitmapFactory.decodeResource(resources, it, o) }; val far = shape(s.second); gl.post { if (desk.cinema.on) renderer?.setSmall(i, all, far); all.forEach { it.recycle() } } }
+    }, "small halls").start()
+    /** For tests: the cinema's controls, at one of their pages. */
+    fun toggleBooth(tab: String) { gl.post { desk.toggleBooth(); if (tab.startsWith("way")) desk.booth.ask(0.0); if (tab == "way-out") gl.postDelayed({ desk.booth.leave() }, 2500); Booth.Tab.entries.firstOrNull { it.name.equals(tab, true) }?.let { t -> desk.booth.turn(desk.booth.stands.first { t in it.tabs }, t) } } }
+    fun takeSeat(n: Int) { gl.post { desk.cinema.move(n) } }
+    fun takeHall(n: Int) { gl.post { desk.cinema.move(desk.cinema.seat, Hall.ALL[n]) } }
+    /** The next time the cinema opens it's this hall, seen from this seat, with the usual light, whatever the user chose; nothing is kept. */
+    fun startIn(n: Int, seat: Int) { gl.post { desk.panel.tune(desk.panel.now.copy(hall = n, seat = seat, spill = 1.0, lamps = Cinema.GLOW)) } }
     /** For tests: into the cinema, and out of it. */
     fun toggleCinema() { gl.post { desk.toggleCinema() } }
     fun toggleMenu() { gl.post { notes += " KEY"; fit?.next() ?: greeted()?.next() ?: desk.toggleMenu() } }
@@ -291,7 +316,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
             desk.windows.forEach { layer(it.id) }
-            menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; if (desk.cinema.on) hall(); pages.still?.let(r::setStill)
+            menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; boothState.fill(0); nameState.fill(0); upperDrawn = null; gateDrawn = false; if (desk.cinema.on) { hall(desk.cinema.seat); small() }; pages.still?.let(r::setStill)
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
@@ -363,6 +388,18 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         }
         val p = desk.panel
         if (p.sheet.shown.x > 0.01) { val s = ((p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 31 + (p.site?.hashCode() ?: 0) + p.question.hashCode()) * 2 + (if (p.asking > 0) 64 else 0) + (if (p.cleared) 128 else 0) + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }
+        val b = desk.booth; if (b.asking) {
+            if (!gateDrawn) { gateDrawn = true; plateState = 0; r.setTicket(0, boothWords.shade()) }
+            val s = 1 + (desk.cinema.seat + 9 * desk.cinema.hall.number) * 4 + (if (b.hot?.kind == Booth.Kind.STAY) 1 else 0) + (if (b.hot?.kind == Booth.Kind.DOORS) 2 else 0)
+            if (s != plateState) { plateState = s; r.setTicket(1, boothWords.ticket(desk.cinema.hall, desk.cinema.seat, b.hot?.kind == Booth.Kind.STAY)); r.setTicket(2, boothWords.end(b.hot?.kind == Booth.Kind.DOORS)) }
+        }
+        for ((i, x) in b.stands.withIndex()) if (x.sheet.shown.x > 0.01) {
+            if (nameState[i] != x.tab.ordinal + 1) { nameState[i] = x.tab.ordinal + 1; r.setNames(i, boothWords.names(x)) }
+            boothWords.pointed = b.hot?.takeIf { it.kind == Booth.Kind.SEAT }?.n ?: -1; boothWords.percent = boothWords.percent(when (x.tab) { Booth.Tab.LIGHTS -> Booth.level(p.now.lamps); Booth.Tab.FILM -> p.now.spill / Booth.MOST_SPILL; else -> p.volume.to })
+            val s = java.util.Objects.hash(x.tab, when (x.tab) { Booth.Tab.SEAT -> boothWords.pointed + 100 * desk.cinema.seat + 10_000 * desk.cinema.hall.number; Booth.Tab.OPENING -> p.now[Choice.OPENING]; Booth.Tab.LIGHTS, Booth.Tab.SOUND, Booth.Tab.FILM -> boothWords.percent; else -> 0 }) or 1
+            if (s != boothState[i]) { boothState[i] = s; r.setLine(i, boothWords.line(x, desk.cinema.seat, p.now.on(Choice.OPENING), desk.cinema.hall)) }
+            if (x.tab == Booth.Tab.HALLS && upperDrawn !== desk.cinema.hall) { upperDrawn = desk.cinema.hall; r.setUpper(boothWords.upper(desk.cinema.hall)) }
+        }
         if (!restDrawn && desk.rest.sheet.shown.to == 1.0) { restDrawn = true; r.setRest(choices.rest(p.now.rest)) }
         val q = desk.dial; if (q.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(q.changes, q.scroll.x.toInt(), q.hot?.kind, q.hot?.n, q.held, q.rolling, down, photos) or 1; if (s != dialState && (q.open || dialState == 0)) { dialState = s; r.setDial(dialer.draw(q, down, pages::photo)) } }
         val c = desk.call; if (c.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(c.name, c.number, c.shape, c.look, if (c.shape == Call.State.TALKING) c.seconds else 0, c.hot?.button, c.hot != null && down, c.muted, c.made, System.identityHashCode(face)) or 1; if (s != callState && (c.open || callState == 0)) { callState = s; r.setCall(caller.draw(c, face, down)) } }
@@ -387,6 +424,24 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private companion object {
         /** The first windows: numbers 0, -1, -2 (the websites' begin at 1). */
         val FILMS = listOf(R.raw.film_earth to R.string.film_earth, R.raw.film_storm to R.string.film_storm, R.raw.film_desert to R.string.film_desert)
+        /** Each hall from its seats (see Seat.view): light and shape. Its opening's sound. And the small halls. */
+        val VIEWS = listOf(listOf(
+            listOf(R.drawable.hall_black_lamps, R.drawable.hall_black_upper, R.drawable.hall_black_lower, R.drawable.hall_black_tint, R.drawable.hall_black_far, R.drawable.hall_black_fine) to R.raw.hall_black,
+            listOf(R.drawable.hall_black_near_lamps, R.drawable.hall_black_near_upper, R.drawable.hall_black_near_lower, R.drawable.hall_black_near_tint, R.drawable.hall_black_near_far, R.drawable.hall_black_near_fine) to R.raw.hall_black_near,
+            listOf(R.drawable.hall_black_back_lamps, R.drawable.hall_black_back_upper, R.drawable.hall_black_back_lower, R.drawable.hall_black_back_tint, R.drawable.hall_black_back_far, R.drawable.hall_black_back_fine) to R.raw.hall_black_back,
+            listOf(R.drawable.hall_black_side_lamps, R.drawable.hall_black_side_upper, R.drawable.hall_black_side_lower, R.drawable.hall_black_side_tint, R.drawable.hall_black_side_far, R.drawable.hall_black_side_fine) to R.raw.hall_black_side,
+            listOf(R.drawable.hall_black_near_side_lamps, R.drawable.hall_black_near_side_upper, R.drawable.hall_black_near_side_lower, R.drawable.hall_black_near_side_tint, R.drawable.hall_black_near_side_far, R.drawable.hall_black_near_side_fine) to R.raw.hall_black_near_side,
+            listOf(R.drawable.hall_black_back_side_lamps, R.drawable.hall_black_back_side_upper, R.drawable.hall_black_back_side_lower, R.drawable.hall_black_back_side_tint, R.drawable.hall_black_back_side_far, R.drawable.hall_black_back_side_fine) to R.raw.hall_black_back_side), listOf(
+            listOf(R.drawable.hall_red_lamps, R.drawable.hall_red_upper, R.drawable.hall_red_lower, R.drawable.hall_red_tint, R.drawable.hall_red_far, R.drawable.hall_red_fine) to R.raw.hall_red,
+            listOf(R.drawable.hall_red_near_lamps, R.drawable.hall_red_near_upper, R.drawable.hall_red_near_lower, R.drawable.hall_red_near_tint, R.drawable.hall_red_near_far, R.drawable.hall_red_near_fine) to R.raw.hall_red_near,
+            listOf(R.drawable.hall_red_back_lamps, R.drawable.hall_red_back_upper, R.drawable.hall_red_back_lower, R.drawable.hall_red_back_tint, R.drawable.hall_red_back_far, R.drawable.hall_red_back_fine) to R.raw.hall_red_back,
+            listOf(R.drawable.hall_red_side_lamps, R.drawable.hall_red_side_upper, R.drawable.hall_red_side_lower, R.drawable.hall_red_side_tint, R.drawable.hall_red_side_far, R.drawable.hall_red_side_fine) to R.raw.hall_red_side,
+            listOf(R.drawable.hall_red_near_side_lamps, R.drawable.hall_red_near_side_upper, R.drawable.hall_red_near_side_lower, R.drawable.hall_red_near_side_tint, R.drawable.hall_red_near_side_far, R.drawable.hall_red_near_side_fine) to R.raw.hall_red_near_side,
+            listOf(R.drawable.hall_red_back_side_lamps, R.drawable.hall_red_back_side_upper, R.drawable.hall_red_back_side_lower, R.drawable.hall_red_back_side_tint, R.drawable.hall_red_back_side_far, R.drawable.hall_red_back_side_fine) to R.raw.hall_red_back_side))
+        val OPENINGS = intArrayOf(R.raw.hall_black_open, R.raw.hall_red_open)
+        val SMALL = listOf(listOf(R.drawable.small_black_top, R.drawable.small_black_lamps, R.drawable.small_black_film, R.drawable.small_black_marks) to R.raw.small_black, listOf(R.drawable.gate_top, R.drawable.gate_out, R.drawable.gate_marks) to R.raw.gate,
+            listOf(R.drawable.small_giant) to R.raw.small_giant, listOf(R.drawable.small_biggest) to R.raw.small_biggest,
+            listOf(R.drawable.small_red_top, R.drawable.small_red_lamps, R.drawable.small_red_film, R.drawable.small_red_marks) to R.raw.small_red)
         const val AWAKE = 3; const val TAG = "Swapnaut"; const val REFRESH = 16_666_667L; const val SECOND = 1_000_000_000L
         const val HAND = 0.92      // in the hand a bit less than the whole camera picture is shown: spare edge for turning
     }

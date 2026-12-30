@@ -20,12 +20,13 @@ object Fake {
     private val open = base + mapOf(4 to (-.95 to -.9), 6 to (-.35 to -1.4), 7 to (-.38 to -1.65), 8 to (-.4 to -1.88), 10 to (0.0 to -1.5), 11 to (0.0 to -1.8), 12 to (0.0 to -2.05), 14 to (.3 to -1.38), 15 to (.33 to -1.66), 16 to (.35 to -1.9), 18 to (.55 to -1.15), 19 to (.6 to -1.35), 20 to (.64 to -1.55))
     private val two = fist + mapOf(6 to (-.38 to -1.4), 7 to (-.46 to -1.65), 8 to (-.54 to -1.88), 10 to (0.0 to -1.5), 11 to (0.0 to -1.8), 12 to (.02 to -2.05))
     private val crossed = two + mapOf(7 to (-.24 to -1.62), 8 to (-.12 to -1.86), 11 to (-.1 to -1.76), 12 to (-.24 to -2.0))
+    private val three = fist + mapOf(6 to (-.38 to -1.4), 7 to (-.42 to -1.65), 8 to (-.46 to -1.88), 10 to (.0 to -1.5), 11 to (.0 to -1.8), 12 to (.0 to -2.05), 14 to (.3 to -1.4), 15 to (.34 to -1.68), 16 to (.37 to -1.92))
     private val horns = fist + mapOf(6 to (-.38 to -1.4), 7 to (-.42 to -1.65), 8 to (-.46 to -1.88), 18 to (.55 to -1.15), 19 to (.6 to -1.35), 20 to (.64 to -1.55))
     private val flat = open + mapOf(7 to (-.33 to -1.62), 8 to (-.32 to -1.88))
     private val together = two + mapOf(7 to (-.33 to -1.62), 8 to (-.32 to -1.88))
     private const val PALM = 0.085
 
-    fun shape(pose: String) = (if (pose == "pinch") pinch else if (pose == "two") two else if (pose == "horns") horns else if (pose == "crossed") crossed else if (pose == "flat") flat else if (pose == "together") together else if (pose == "fist") fist else if (pose == "open" || pose == "back") open else point).let { m -> DoubleArray(63).also { a -> for (i in 0..20) { a[i * 3] = m.getValue(i).first * PALM; a[i * 3 + 1] = m.getValue(i).second * PALM + 0.08; a[i * 3 + 2] = 0.01 * (i % 4) } } }
+    fun shape(pose: String) = (if (pose == "pinch") pinch else if (pose == "two") two else if (pose == "horns") horns else if (pose == "three") three else if (pose == "crossed") crossed else if (pose == "flat") flat else if (pose == "together") together else if (pose == "fist") fist else if (pose == "open" || pose == "back") open else point).let { m -> DoubleArray(63).also { a -> for (i in 0..20) { a[i * 3] = m.getValue(i).first * PALM; a[i * 3 + 1] = m.getValue(i).second * PALM + 0.08; a[i * 3 + 2] = 0.01 * (i % 4) } } }
 
     /** x, y: where the wrist's middle is (m); z: how far away. */
     fun look(t: Long, pose: String, x: Double = 0.0, y: Double = 0.0, z: Double = 0.45, cut: Boolean = false, tall: Double = 0.3): HandLook {
@@ -301,5 +302,11 @@ class HandTest {
 
     @Test fun theUpperEdgeCanBeHeldToo() {
         val w = WebWindow(0.8, 2.0); assertEquals(WebWindow.Part.BAR, w.part(300.0, -40.0)); assertEquals(WebWindow.Part.PAGE, w.part(300.0, 2.0)); assertEquals(WebWindow.Part.NONE, w.part(300.0, -120.0))
+    }
+    @Test fun threeFingers() {
+        for (pose in listOf("point", "pinch", "two", "horns", "crossed", "flat", "together", "fist", "open", "back")) assertFalse(pose, Hand.three(Fake.shape(pose)))
+        val l = Fake.look(0, "three"); assertTrue(Hand.three(l.shape!!)); assertFalse(Hand.two(l.shape)); assertFalse(Hand.horns(l.shape)); assertFalse(Hand.palm(l.points!!, l.shape, false, DoubleArray(4)))
+        val r = Run(); r.pose("point", 25); r.pose("three", 20); assertTrue(r.h.threeHeld); assertFalse(r.h.twoHeld || r.h.hornsHeld || r.h.palmHeld); r.h.threeTaken(); r.pose("three", 40); assertFalse("once", r.h.threeHeld)
+        r.pose("fist", 25); assertFalse("closing the hand after it means nothing", r.h.fistHeld)
     }
 }

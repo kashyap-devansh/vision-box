@@ -275,4 +275,28 @@
     <string name="cinema_out">Leave</string>
     <string name="set_opening">Cinema opening</string>
     <string name="set_opening_do">The lights and sound before the film</string>
+    <!-- The cinema's controls -->
+    <string name="booth_seat">Seat</string>
+    <string name="booth_lights">Lights</string>
+    <string name="booth_sound">Sound</string>
+    <string name="booth_halls">Halls</string>
+    <string name="booth_film">Film light</string>
+    <string name="booth_opening">Opening</string>
+    <string name="booth_place">Row %1$d, seat %2$d</string>
+    <string name="booth_here">You sit here</string>
+    <string name="booth_go">Pinch to sit here</string>
+    <string name="booth_pull">Pinch and slide forward or backward</string>
+    <string name="booth_way">Leave the hall?</string>
+    <string name="booth_row">Row</string>
+    <string name="booth_tear">pinch and tear off</string>
+    <string name="booth_stay">Stay</string>
+    <string name="booth_soon">Coming soon</string>
+    <string name="booth_now">You are here</string>
+    <string name="booth_black">Black hall</string>
+    <string name="booth_red">Red hall</string>
+    <string name="booth_enter">Pinch to go there</string>
+    <string name="booth_giant">Giant hall</string>
+    <string name="booth_biggest">Biggest hall</string>
+    <string name="booth_play">Pinch to play it</string>
+    <string name="booth_always">Every time</string>
 </resources>

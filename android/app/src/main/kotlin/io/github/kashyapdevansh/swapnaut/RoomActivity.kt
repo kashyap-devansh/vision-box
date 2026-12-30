@@ -39,6 +39,7 @@ import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.Panel
+import io.github.kashyapdevansh.swapnaut.core.Seat
 import io.github.kashyapdevansh.swapnaut.core.Settings
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
@@ -88,7 +89,13 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         }
         // (last: a window that opens closes the settings)
         if (intent.getBooleanExtra(SETTINGS, false)) view.showPanel(if (intent.getStringExtra(CALL)?.startsWith("page") == true) Panel.Page.CALLS else null)
-        if (test?.startsWith("cinema") == true) view.postDelayed({ view.toggleCinema() }, 6000)
+        if (test?.startsWith("cinema") == true) {
+            // cinema, a page of its controls or seat and its number: cinema-lights, cinema-seat2; cinema-to1: into that hall; cinema-hall1-4-lights: at once in that hall, on that seat, and the page
+            val more = test.substringAfter('-', ""); val parts = more.split('-'); val n = more.removePrefix("seat").toIntOrNull(); val to = more.removePrefix("to").toIntOrNull(); val h = parts[0].removePrefix("hall").toIntOrNull()
+            if (h != null && parts[0] != "$h") view.startIn(h, parts.getOrNull(1)?.toIntOrNull() ?: Seat.USUAL)
+            view.postDelayed({ view.toggleCinema() }, 6000); val page = if (h != null) parts.getOrElse(2) { "" } else more
+            if (to != null) view.postDelayed({ view.takeHall(to) }, 16_000) else if (n != null) view.postDelayed({ view.takeSeat(n) }, 16_000) else if (page.isNotEmpty()) view.postDelayed({ view.toggleBooth(page) }, if (h != null) 23_000 else 16_000)
+        }
         if (test == "hear") ear.listen(false)
         if (test?.startsWith("back") == true) calls.testBack(test.last().digitToInt())
         if (test == "sims") calls.sims().let { all -> Log.i("Swapnaut", "call: ${all.size} SIMs to choose from, named ${all.count { !it.startsWith("SIM ") }}") }

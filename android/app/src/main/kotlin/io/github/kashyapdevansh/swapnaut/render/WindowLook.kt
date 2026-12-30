@@ -60,51 +60,118 @@ object WindowLook {
     /** The cinema's hall, all round you. Its light was worked out beforehand (docs: cinema/bake2.cpp): lamps: by its own lamps; upper, lower:
      *  by a white picture, red, green and blue for the left, middle and right third of its upper and lower half; tint: what colour things
      *  are; dist: how far (0.4 to 40 m, logarithmic). Here it takes on the colours the film has now (page: its smallest copies). wave: how far ahead each wave of light is, and how
-     *  strong; reach: so far from the screen the film's light has come. */
+     *  strong; reach: so far from the screen the film's light has come. seat: where you sit, from the usual place; flip: 1 for the hall mirrored. */
     const val HALL_V = """#version 300 es
-        layout(location = 0) in vec3 a; layout(location = 1) in vec2 c; uniform mat4 m; uniform sampler2D page; uniform float bright;
+        layout(location = 0) in vec3 a; layout(location = 1) in vec2 c; uniform mat4 m; uniform sampler2D page; uniform float bright; uniform float warm;
         out vec2 at; out vec3 where; flat out vec3 f0; flat out vec3 f1; flat out vec3 f2; flat out vec3 f3; flat out vec3 f4; flat out vec3 f5;
-        vec3 part(float x, float y) { return pow(textureLod(page, vec2(x, y), 9.).rgb, vec3(2.2)) * bright; }
+        vec3 part(float x, float y) { return mix(pow(textureLod(page, vec2(x, y), 9.).rgb, vec3(2.2)), vec3(.75, .60, .41), warm) * bright; }
         void main() { at = c; where = a; f0 = part(1. / 6., .75); f1 = part(.5, .75); f2 = part(5. / 6., .75); f3 = part(1. / 6., .25); f4 = part(.5, .25); f5 = part(5. / 6., .25); gl_Position = m * vec4(a, 1.); }"""
     const val HALL = """#version 300 es
         precision highp float; in vec2 at; in vec3 where; flat in vec3 f0; flat in vec3 f1; flat in vec3 f2; flat in vec3 f3; flat in vec3 f4; flat in vec3 f5;
-        uniform sampler2D page; uniform sampler2D lamps; uniform sampler2D upper; uniform sampler2D lower; uniform sampler2D tint; uniform sampler2D dist;
-        uniform float lit; uniform vec2 wave[5]; uniform float reach; uniform float bright; uniform float time; uniform float show; out vec4 o;
+        uniform sampler2D page; uniform sampler2D lamps; uniform sampler2D upper; uniform sampler2D lower; uniform sampler2D tint; uniform sampler2D dist; uniform sampler2D fine;
+        uniform float edge; uniform vec3 ember; uniform float exits; uniform vec3 seat; uniform float flip; uniform float lit; uniform vec2 wave[5]; uniform float reach; uniform float bright; uniform float dust; uniform float time; uniform float show; out vec4 o;
         float some(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-        void main() { vec3 spot = normalize(where) * .4 * exp(texture(dist, at).r * 4.60517); float ahead = -spot.z; vec3 l = pow(texture(lamps, at).rgb, vec3(2.2)); vec3 u = pow(texture(upper, at).rgb, vec3(2.2)); vec3 d = pow(texture(lower, at).rgb, vec3(2.2));
+        void main() { vec3 spot = normalize(where) * .4 * exp(texture(dist, at).r * 4.60517); vec3 in_hall = spot + seat; float ahead = -in_hall.z; vec3 l = pow(texture(lamps, at).rgb, vec3(2.2)); vec3 u = pow(texture(upper, at).rgb, vec3(2.2)); vec3 d = pow(texture(lower, at).rgb, vec3(2.2)); if (flip > .5) { u = u.bgr; d = d.bgr; }
           float w = lit; for (int i = 0; i < 5; i++) { float x = ahead - wave[i].x; w += wave[i].y * (x > 0. ? exp(-x * x * 1.1) : exp(x * .34)); }
           // (it comes from the screen: first it's there, last behind you)
-          float far = length(spot - vec3(0., 0., -13.)); float come = smoothstep(reach, reach - 5., far);
-          vec3 c = l * w + (u.r * f0 + u.g * f1 + u.b * f2 + d.r * f3 + d.g * f4 + d.b * f5) * texture(tint, at).rgb * 2.5 * come;
+          float far = length(in_hall - vec3(0., 0., -13.)); float come = smoothstep(reach, reach - 5., far);
+          // (lamps that fall are out behind you first, and get redder; the signs over the doors stay on)
+          vec3 c = l * ember * (w * mix(.22, 1., smoothstep(edge - 2.5, edge + 2.5, ahead))) + l * step(2.2 * l.r, l.g) * exits + (u.r * f0 + u.g * f1 + u.b * f2 + d.r * f3 + d.g * f4 + d.b * f5) * texture(tint, at).rgb * 2.5 * come;
+          // Leather, wood, cloth: finer than the light (docs: cinema/detail.cpp)
+          float grain = texture(fine, at, -.8).g; c *= grain * grain * 3.;
           // The projector's beam, from high behind you to the screen: a breath of it, and dust that drifts through
-          if (bright > .01) { vec3 dir = normalize(where); float end = min(length(where), 13.); vec3 sum = vec3(0.);
-            for (int i = 0; i < 9; i++) { float s = .7 + (float(i) + .5) * 1.3; if (s > end) break; vec3 p = dir * s; float k = (6. - p.z) / 19.; if (k < .06) continue;
+          if (bright * dust > .01) { vec3 dir = normalize(where); float end = min(length(where), 13.); vec3 sum = vec3(0.);
+            for (int i = 0; i < 9; i++) { float s = .7 + (float(i) + .5) * 1.3; if (s > end) break; vec3 p = dir * s + seat; float k = (6. - p.z) / 19.; if (k < .06) continue;
               vec2 q = vec2(p.x, p.y - mix(5.2, 0., k)) / (k * vec2(8., 4.5)); float inside = smoothstep(1., .8, abs(q.x)) * smoothstep(1., .75, abs(q.y)); if (inside <= 0.) continue;
               vec3 light = pow(textureLod(page, q * .5 + .5, 6.).rgb, vec3(2.2));
               vec3 g = p * 7. + vec3(.05, .11, .03) * time * (1. + .3 * float(i)); vec3 id = floor(g); float n = some(id); vec3 mid = vec3(.3) + .4 * vec3(some(id + 7.), some(id + 19.), n);
               float speck = n > .955 ? smoothstep(.10, .0, length(fract(g) - mid)) * (.5 + .5 * sin(time * (1. + n * 2.) + n * 90.)) : 0.;
               sum += light * inside * (.0035 + .30 * speck) / (k * k + .12); }
-            c += sum * bright * come; }
+            c += sum * bright * come * dust; }
           // Bright places roll off softly instead of breaking off
           c = 1. - exp(-c * 1.15); c = pow(c, vec3(1. / 2.2));
           // (dark walls in 256 steps would show rings: a trace of noise hides them)
           c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.; o = vec4(max(c, 0.) * show, show); }"""
+    /** The small hall behind the window of the cinema's controls (see Booth; its light: docs, cinema/little.cpp). a: a place in it; put: where the
+     *  hall stands behind its window (halls side by side), and how large; unit: metres. kind: 0 the hall, 1 its screen, 2 a leaf of the door. */
+    const val LITTLE_V = """#version 300 es
+        layout(location = 0) in vec3 a; layout(location = 1) in vec2 c; uniform mat4 m; uniform vec3 put; uniform float unit; uniform highp int kind; uniform vec3 door; uniform vec3 size; uniform sampler2D page;
+        out vec2 at; out vec3 where; flat out vec3 f0; flat out vec3 f1; flat out vec3 f2;
+        vec3 part(float x) { return pow(mix(textureLod(page, vec2(x, .3), 9.).rgb, textureLod(page, vec2(x, .7), 9.).rgb, .5), vec3(2.2)); }
+        void main() { at = c; where = a; f0 = part(1. / 6.); f1 = part(.5); f2 = part(5. / 6.);
+          if (kind == 1) { float x = a.x * size.x; float y = .030 + .45 * size.x * (1. + a.y); float z = .498 - .35 * x * x; at = a.xy * .5 + .5; where = vec3(x, .91309 * y + .40776 * z - .250, .91309 * z - .40776 * y + .012); }
+          if (kind == 2) { float k = a.x * .5 + .5; at = vec2(k, a.y * .5 + .5); where = vec3(door.x * (.169 - .168 * k * cos(door.y)), -.021 + .183 * a.y, .330 + .168 * k * sin(door.y)); }
+          vec3 p = vec3(put.xy, 0.) + where * put.z; gl_Position = m * vec4(p.x * unit, (p.y - .06) * unit, -p.z * unit, 1.); }"""
+    /** top, level, spill: how strong the light from above, its lamps (they fill up from below) and the film's are; seats: across, above the floor, along it, and how much
+     *  it glows (below 0: yours); ring: waves of light from the screen, how far the last has come and how strong; beam: the projector's; out_: the light behind the doors. */
+    const val LITTLE = """#version 300 es
+        precision highp float; in vec2 at; in vec3 where; flat in vec3 f0; flat in vec3 f1; flat in vec3 f2;
+        uniform sampler2D page; uniform sampler2D base; uniform sampler2D lamps; uniform sampler2D spread; uniform sampler2D marks; uniform highp int kind; uniform vec3 from; uniform float corner;
+        uniform float top; uniform float level; uniform float lit; uniform float spill; uniform float film; uniform vec4 seats[9]; uniform vec3 ring; uniform float beam; uniform float away_; uniform vec3 size; uniform float time; uniform float show; out vec4 o;
+        $ROUND
+        vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+        void main() { // Only what's seen through the window, from this very eye
+          vec2 w = mix(from.xy, where.xy, from.z / (from.z - where.z)); float a = cover(away(w, vec2(.46, .27), abs(corner))); if (corner < 0.) a = 1.; if (a <= 0.) discard; // (corner below 0: no window, you stand in it)
+          vec3 warm = vec3(1., .62, .30); vec3 cool = vec3(.80, .90, 1.); vec3 c = vec3(0.); float y = where.y + .250; float z = where.z - .012; vec3 h = vec3(where.x, .91309 * y - .40776 * z, .91309 * z + .40776 * y);
+          if (kind == 1) c = lin(texture(page, at).rgb) * film;
+          else if (kind == 2) { // a leaf of the door, x from its hinge: round flutes of wood in a frame, a brass bar to push, a brass plate below
+            float px = fwidth(at.x) + .0001; vec2 e = vec2(min(at.x, 1. - at.x) * 1.10, min(at.y, 1. - at.y) * 2.38); float rail = 1. - smoothstep(.060, .064, min(e.x, e.y));
+            float u = (at.x - .055) / .89 * 10.; float f = (fract(u) - .5) * 2.; float turn = sqrt(max(1. - f * f, 0.)); float id = floor(u);
+            float g = sin(at.x * 330. + 3. * sin(at.y * 4. + id * 2.7) + 1.4 * sin(at.y * 13. + at.x * 60.)); float g2 = sin(at.x * 95. + 2. * sin(at.y * 2.3 + id * 1.3));
+            vec3 wood = vec3(.345, .140, .056) * (.86 + .10 * g * smoothstep(.02, .004, px) + .14 * g2); float shape = mix((.16 + .84 * turn) * (1. + .22 * f), .92, rail);
+            float seam = smoothstep(.0, .012, abs(min(e.x, e.y) - .062)); float fall = .42 + .75 * at.y * at.y; float under = smoothstep(1., .955, at.y); c = wood * shape * mix(.35, 1., seam) * fall * mix(.30, 1., under) * top * 1.25;
+            c += vec3(.9, .72, .5) * pow(turn, 14.) * .035 * (1. - rail) * fall * top;
+            vec3 brass = vec3(1., .69, .34);
+            if (at.y < .085 && at.x > .03 && at.x < .97) { float b = sin(at.y * 900.) * .04 * smoothstep(.004, .001, fwidth(at.y)); c = brass * (.16 + .20 * exp(-pow((at.x - .55) / .22, 2.)) + b) * smoothstep(.085, .081, at.y) + c * smoothstep(.081, .085, at.y); }
+            float t = (at.x - .905) / .0155; float bar = smoothstep(px / .0155, -px / .0155, abs(t) - 1.) * smoothstep(.004, -.004, abs(at.y - .50) - .215); float shadow = smoothstep(2.6, .6, abs(t + 1.2)) * smoothstep(.02, -.01, abs(at.y - .49) - .215); c *= 1. - .6 * shadow;
+            c = mix(c, brass * (.10 + .75 * exp(-pow((t + .30) / .30, 2.)) + .16 * exp(-pow((t - .62) / .18, 2.))) * (.55 + .7 * at.y), bar);
+            // light through the gap as it opens
+            c += vec3(1., .66, .34) * away_ * (.9 * smoothstep(.985, 1., at.x) + (.10 + 1.4 * wood.r * shape) * .30 * exp(-(1. - at.x) / .16)); }
+          else { vec3 b = lin(texture(base, at).rgb); vec3 l = lin(texture(lamps, at).rgb); vec3 s = lin(texture(spread, at).rgb); vec4 k = texture(marks, at); vec3 tint = b / (max(b.r, max(b.g, b.b)) + .004);
+            // (life-size, all light is soft: it's close to your eyes)
+            if (away_ > 0.) { b *= vec3(1.16, .94, .76); }
+            c = b * top + l * lit + (s.r * f0 + s.g * f1 + s.b * f2) * tint * spill;
+            // a lamp is lit as far up as it's pulled
+            float full = smoothstep(k.b - .012, k.b + .012, level); c += k.g * (away_ > 0. ? .16 : 1.) * (warm * (2.6 * full + .035) + vec3(1., .8, .6) * .9 * full * smoothstep(.05, .0, level - k.b));
+            float low = smoothstep(.115, .095, h.y); // (seats and floor, not the ceiling)
+            if (seats[0].w != 0.) for (int i = 0; i < 9; i++) { vec4 p = seats[i]; vec3 e = h - p.xyz; float n = abs(p.w); vec3 light = p.w < 0. ? warm : cool;
+              float here = step(abs(e.x), size.y) * step(abs(e.z), size.z) * smoothstep(-.012, .0, e.y); c += low * light * n * (here * smoothstep(.55, .30, tint.g) * (.02 + 7. * dot(b, vec3(.33))) + (.015 + tint * .14) * exp(-dot(e, e) / .0012)); }
+            if (ring.y > 0.) { float r = length(vec2(h.x, h.z - .50)); float on = 0.; if (ring.z > .5) { float x = r - ring.x; on = exp(-x * x * 2600.) + .35 * exp(-abs(x) * 26.) * step(x, 0.); }
+              else { float x = fract((r - time * .075) / .058) - .5; on = exp(-x * x * 60.) * smoothstep(ring.x + .02, ring.x - .05, r) * mix(1., .35, r / .55); }
+              c += cool * on * ring.y * (tint * .16 + .02 + dot(b, vec3(.5))) * low * smoothstep(.475, .455, h.z + .35 * h.x * h.x); }
+            // outside: warm evening light
+            if (away_ > 0. && where.z > .5) c = mix(vec3(1.15, .80, .46), vec3(.95, .50, .20), smoothstep(-.20, .15, where.y)) * (.25 + 1.2 * away_); }
+          if (beam > 0.) { vec3 g = vec3(0.); vec3 d = where - from; float t0 = -from.z / d.z; for (int i = 0; i < 10; i++) { vec3 p = from + d * mix(t0, 1., (float(i) + .5) / 10.); float yy = p.y + .250; float zz = p.z - .012; vec3 q = vec3(p.x, .91309 * yy - .40776 * zz, .91309 * zz + .40776 * yy);
+              float k = (q.z - .195) / .275; if (k <= .02 || k > 1.) continue; vec2 e = vec2(q.x, q.y - mix(.455, .030 + .45 * size.x, k)) / (k * size.x * vec2(1., .45)); float in_ = smoothstep(1., .82, abs(e.x)) * smoothstep(1., .8, abs(e.y)); if (in_ > 0.) g += lin(textureLod(page, e * .5 + .5, 5.).rgb) * in_ / (k + .25); }
+            c += g * beam * .031; }
+          c = pow(1. - exp(-c * 1.35), vec3(1. / 2.2)); c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.; o = vec4(max(c, 0.), 1.) * a * show; }"""
+    /** The window's frame, over the small hall: a fine bright edge, and shade below for the words. kind 0: what's behind it all: its shadow, and the dark. */
+    const val RIM = """#version 300 es
+        precision highp float; in vec2 q; uniform vec4 card; uniform float corner; uniform int kind; uniform float words; uniform float dull; uniform float show; out vec4 o;
+        $ROUND
+        void main() { vec2 p = q - card.xy; float d = away(p, card.zw, corner); float a = cover(d); float n = p.y / card.w * .5 + .5;
+          if (kind == 0) { float s = smoothstep(90., 0., max(away(p - vec2(0., 22.), card.zw, corner), 0.)) * .5; o = vec4(vec3(.012) * a, max(a, s)) * show; return; }
+          float shade = max(smoothstep(words, .5 + .5 * words, n) * .78 * step(words, .999), dull) * a; float line = cover(abs(d + 2.) - 1.6); float soft = exp(-abs(d + 2.) / 7.) * .16 * a;
+          vec3 metal = mix(vec3(1., .90, .78), vec3(.46, .40, .35), smoothstep(0., .8, n)) * (1. - .5 * dull); o = (vec4(metal * line, line) + vec4(metal * soft, shade) * (1. - line)) * show; }"""
+    /** A drawn thing hanging in the room (the ticket). */
+    const val PAPER = """#version 300 es
+        precision highp float; in vec2 v; uniform sampler2D t; uniform float show; out vec4 o; void main() { o = texture(t, vec2(v.x, 1. - v.y), -.5) * show; }"""
     /** The film's glow in the air around the screen: only added light. */
     const val HALO = """#version 300 es
-        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float show; out vec4 o;
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float warm; uniform float show; out vec4 o;
         $ROUND
-        void main() { float d = max(away(q, area, 4.), 0.); vec2 k = clamp(q / area, -1., 1.) * .5 + .5; vec3 c = textureLod(t, vec2(k.x, 1. - k.y), 7.).rgb;
+        void main() { float d = max(away(q, area, 4.), 0.); vec2 k = clamp(q / area, -1., 1.) * .5 + .5; vec3 c = mix(textureLod(t, vec2(k.x, 1. - k.y), 7.).rgb, vec3(1., .82, .62), warm);
           vec2 e = smoothstep(vec2(620., 520.), vec2(0.), max(abs(q) - area, 0.)); o = vec4(c * c * (.16 * exp(-d / 60.) + .07 * exp(-d / 240.)) * e.x * e.y * show, 0.); }"""
 
     /** The page itself, with round corners. lamp: 1, less for a window you don't use. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and
      *  strong (w) the ripple is. */
     const val PAGE = """#version 300 es
-        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform vec4 touched; out vec4 o;
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform float warm; uniform vec4 touched; out vec4 o;
         $ROUND
         void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec2 k = vec2(at.x, 1. - at.y);
           // Shown smaller than it was drawn it would be soft: four looks a dot at a finer copy (sharp, and still without flicker), and its edges a little stronger
           vec2 x = dFdx(k); vec2 y = dFdy(k);
-          vec3 fine = (texture(t, k + x * .125 + y * .375, -1.3).rgb + texture(t, k - x * .125 - y * .375, -1.3).rgb + texture(t, k + x * .375 - y * .125, -1.3).rgb + texture(t, k - x * .375 + y * .125, -1.3).rgb) * .25; vec3 soft = texture(t, k, .9).rgb; vec3 c = mix(vec3(.05, .052, .07), clamp(fine + (fine - soft) * .3, 0., 1.), ready) * lamp;
+          vec3 fine = (texture(t, k + x * .125 + y * .375, -1.3).rgb + texture(t, k - x * .125 - y * .375, -1.3).rgb + texture(t, k + x * .375 - y * .125, -1.3).rgb + texture(t, k - x * .375 + y * .125, -1.3).rgb) * .25; vec3 soft = texture(t, k, .9).rgb; vec3 c = mix(vec3(.05, .052, .07), clamp(fine + (fine - soft) * .3, 0., 1.), ready) * lamp; c = mix(c, vec3(.88, .79, .67), warm);
           float r = length(q - touched.xy); c = mix(c, vec3(1.), smoothstep(16., 0., abs(r - touched.z)) * touched.w * .6);
           o = vec4(c, 1.) * cover(d) * show; }"""
 

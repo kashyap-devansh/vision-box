@@ -26,7 +26,7 @@ class PinchGate(private val fists: Boolean = true) {
     private val lately = DoubleArray(8); private var looks = 0
     private var peak = 1.0      // the widest since the last pinch
     // The last half second of looks: a pinch is a movement, not a place
-    private val recent = DoubleArray(18) { 0.0 }; private var recents = 0; private var calm = 0
+    private val recent = DoubleArray(18); private var recents = 0; private var calm = 0
     /** Seen as a pinch though the tips were measured apart. */
     private var loose = false
     // The four looks before this one, tips in metres and in the picture: a quick pinch is only a dip in both

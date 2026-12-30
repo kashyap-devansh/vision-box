@@ -5,6 +5,7 @@ import android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES
 import android.opengl.GLES30.*
 import android.os.SystemClock
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Booth
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Clock
@@ -21,6 +22,7 @@ import io.github.kashyapdevansh.swapnaut.core.Menu
 import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Projection
 import io.github.kashyapdevansh.swapnaut.core.Rest
+import io.github.kashyapdevansh.swapnaut.core.Hall
 import io.github.kashyapdevansh.swapnaut.core.Quat
 import io.github.kashyapdevansh.swapnaut.core.Spring
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
@@ -112,23 +114,159 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     fun setStill(b: android.graphics.Bitmap) { upload(stillTexture, b); haveStill = true }
     private val copy = Program(FLAT, COPY)
     private val hallLook = Program(WindowLook.HALL_V, WindowLook.HALL); private val halo = Program(WindowLook.SHEET, WindowLook.HALO); private val origin = DoubleArray(3)
-    private val hallLight = IntArray(5) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val waves = FloatArray(10); private var hall: Mesh? = null
-    /** The cinema's hall: its light (by its lamps; by the film's upper and lower half; its colours; how far everything is, point by point), and the same coarsely, for its shape (mm, HALL_W + 1 a row). Null: no more needed. */
-    fun setHall(light: List<android.graphics.Bitmap>, far: ShortArray?) {
-        hall?.close(); hall = null
+    private val hallLight = IntArray(6) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val waves = FloatArray(10); private var hall: Mesh? = null
+    /** The cinema's hall: its light (by its lamps; by the film's upper and lower half; its colours; how far everything is, point by point; what it's made of), and the same coarsely, for its shape (mm, HALL_W + 1 a row). Null: no more needed. */
+    fun setHall(light: List<android.graphics.Bitmap>, far: ShortArray?, flip: Boolean = false) {
+        hall?.close(); hall = null; mirrored = flip; val side = if (flip) -1 else 1
         if (light.size < hallLight.size || far == null) { for (t in hallLight) { glBindTexture(GL_TEXTURE_2D, t); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, null) }; return }
         for (i in hallLight.indices) upload(hallLight[i], light[i])
         val row = HALL_W + 1; val v = FloatArray(row * (HALL_H + 1) * 5); val i = IntArray(HALL_W * HALL_H * 6); var n = 0
         for (y in 0..HALL_H) for (x in 0..HALL_W) {
             // (finer in front, where you look: as in bake2.cpp)
             val s = 2.0 * x / HALL_W - 1; val t = 1 - 2.0 * y / HALL_H; val az = PI * (.55 * s + .45 * s * s * s); val el = PI / 2 * (.6 * t + .4 * t * t * t); val d = (far[y * row + x].toInt() and 0xffff) / 1000.0; val k = (y * row + x) * 5
-            v[k] = (sin(az) * cos(el) * d).toFloat(); v[k + 1] = (sin(el) * d).toFloat(); v[k + 2] = (-cos(az) * cos(el) * d).toFloat(); v[k + 3] = x.toFloat() / HALL_W; v[k + 4] = y.toFloat() / HALL_H
+            v[k] = (side * sin(az) * cos(el) * d).toFloat(); v[k + 1] = (sin(el) * d).toFloat(); v[k + 2] = (-cos(az) * cos(el) * d).toFloat(); v[k + 3] = x.toFloat() / HALL_W; v[k + 4] = y.toFloat() / HALL_H
         }
         for (y in 0 until HALL_H) for (x in 0 until HALL_W) { val a = y * row + x; for (c in intArrayOf(a, a + 1, a + row, a + row, a + 1, a + row + 1)) i[n++] = c }
         hall = Mesh(v, i, 3, 2)
     }
+    private var mirrored = false
+    /** The small halls in the cinema's controls: black, the way out, giant, biggest, red. Their light (from above, lamps, film, marks: those there are) and shape. */
+    private class Small(val light: IntArray, val shape: Mesh, val rough: Mesh)
+    private val small = arrayOfNulls<Small>(5)
+    private fun small(h: Hall) = small[if (h === Hall.BLACK) 0 else 4]
+    private fun measures(h: Hall) = glUniform3f(little["size"], h.small.toFloat(), h.chairX.toFloat(), h.chairZ.toFloat())
+    private val little = Program(WindowLook.LITTLE_V, WindowLook.LITTLE); private val rim = Program(WindowLook.SHEET, WindowLook.RIM)
+    private val nothing = newTexture(GL_TEXTURE_2D).also { glBindTexture(GL_TEXTURE_2D, it); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, java.nio.ByteBuffer.allocateDirect(4)) }
+    fun setSmall(n: Int, light: List<android.graphics.Bitmap>, far: ShortArray?) {
+        small[n]?.let { it.shape.close(); it.rough.close(); glDeleteTextures(it.light.size, it.light, 0) }; small[n] = null; if (far == null) return
+        val row = SMALL_W + 1; val v = FloatArray(row * (SMALL_H + 1) * 5); var k = 0
+        for (y in 0..SMALL_H) for (x in 0..SMALL_W) {
+            val d = (far[y * row + x].toInt() and 0xffff) / 10000.0; val s = x.toDouble() / SMALL_W; val t = y.toDouble() / SMALL_H; val i = 2 * s - 1; val j = 1 - 2 * t
+            // (the doors were seen from close by, finer in the middle: as in little.cpp)
+            if (n == 1) { v[k++] = ((.35 * i + .65 * i * i * i) * 2.75 * Booth.STAND * d).toFloat(); v[k++] = (Booth.EYES + (.5 * j + .5 * j * j * j) * 1.55 * Booth.STAND * d).toFloat(); v[k++] = (Booth.STAND * (d - 1)).toFloat() }
+            else { v[k++] = (i * .465 * d).toFloat(); v[k++] = (Booth.DEEP + (j * .275 - Booth.DEEP) * d).toFloat(); v[k++] = (Booth.FAR * (d - 1)).toFloat() }
+             v[k++] = s.toFloat(); v[k++] = t.toFloat()
+        }
+        // (rough: every other point, for the four side by side)
+        fun net(s: Int): ShortArray { val i = ShortArray(SMALL_W / s * (SMALL_H / s) * 6); var j = 0; for (y in 0 until SMALL_H step s) for (x in 0 until SMALL_W step s) { val a = y * row + x; for (c in intArrayOf(a, a + s, a + s * row, a + s * row, a + s, a + s * row + s)) i[j++] = c.toShort() }; return i }
+        small[n] = Small(IntArray(light.size) { j -> newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR).also { upload(it, light[j]) } }, Mesh(v, net(1), 3, 2), Mesh(v, net(2), 3, 2))
+    }
+    private val names = IntArray(2) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val lines = IntArray(2) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val upper = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    fun setNames(n: Int, b: android.graphics.Bitmap) = upload(names[n], b)
+    fun setLine(n: Int, b: android.graphics.Bitmap) = upload(lines[n], b)
+    fun setUpper(b: android.graphics.Bitmap) = upload(upper, b)
+    private val seats = FloatArray(4 * 9); private val inside = DoubleArray(3); private val back = Quat.identity()
+
+    /** The cinema's controls: windows into the small hall. */
+    private fun drawBooth() {
+        val b = desk.booth; val most = maxOf(b.main.sheet.shown.x, b.side.sheet.shown.x); if (most <= 0.01) return
+        darken(most * 0.45)
+        for (n in 1 downTo 0) {
+            val s = b.stands[n]; val w = s.sheet; if (w.shown.x <= 0.01) continue; val near = s.near.x.coerceIn(0.0, 1.0); val mid = Booth.WINDOW_Y
+            if (s.tab == Booth.Tab.HALLS) for (k in 0..3) {
+                val x = if (k % 2 == 0) -.222 else .222; val y = if (k < 2) .133 else -.133; val z = .455; val px = x * 2000; val py = mid - y * 2000; val which = Hall.ALL.getOrNull(k); val here = which === b.hall; val hot = b.hot?.kind == Booth.Kind.HALL && b.hot?.n == k
+                frame(w, 0, px, py, z, 1.0, 0.0); behind(s, x, y, z); measures(which ?: Hall.BLACK); if (which == null) hall(small[k], 0.62, 0.0, 0.0, true) else { hall(small(which), if (here || hot) 0.75 else 0.5, if (here) b.lamps.x else 0.5, if (here) 1.0 else 0.0, true); if (here) screen(0.9) }
+                frame(w, 1, px, py, z, 0.62, (1 - near) * 0.45 + if (which != null) 0.0 else 0.30); if (here || hot) card(w, px, py, Booth.W / 2 * z + 7, Booth.H / 2 * z + 7, 90 * z + 7, if (here) 0xffc890 else 0xffffff, if (hot) 1.0 else 0.6, false, 0, false, 0.0, 0.0)
+            } else {
+                frame(w, 0, 0.0, mid, 1.0, 1.0, 0.0); behind(s, 0.0, 0.0, 1.0); measures(b.hall); val mine = small(b.hall); val level = b.lamps.x.coerceIn(0.0, 1.0); val spill = b.spill.x.coerceIn(0.0, 1.0) * Booth.MOST_SPILL; val loud = b.sound.x.coerceIn(0.0, 1.0)
+                when (s.tab) {
+                    Booth.Tab.SEAT -> { seats(b); hall(mine, 0.95, level, 0.8); screen(0.9) }
+                    Booth.Tab.LIGHTS -> { hall(mine, 0.05 + 0.30 * level, level, 0.8); screen(0.8) }
+                    Booth.Tab.SOUND -> { glUniform3f(little["ring"], (0.03 + 0.56 * loud).toFloat(), if (loud > 0.004) (2.0 + 1.6 * loud).toFloat() else 0f, 0f); hall(mine, 0.34, level, 0.8); screen(0.9) }
+                    Booth.Tab.FILM -> { glUniform1f(little["beam"], (0.3 + spill).toFloat() * .8f); hall(mine, 0.05, level * 0.5, spill * 7.0); screen(0.55 + 0.35 * spill) }
+                    Booth.Tab.OPENING -> if (b.hall === Hall.RED) { val l = b.lampsLeft; hall(mine, 0.04 + 0.4 * l, l, b.comes * 1.2); if (b.comes > 0.01) screen(b.comes * 0.8) } else { val f = b.burst; val dark = 1 - ((b.clock - 150) / 350.0).coerceIn(0.0, 1.0); glUniform3f(little["ring"], b.front.toFloat(), (b.strength * 6 * near).toFloat(), 1f); hall(mine, 0.04 + 0.3 * dark, level * dark, f * 1.6); if (f > 0) screen(f * 0.7) }
+                    else -> Unit
+                }
+                frame(w, 1, 0.0, mid, 1.0, 0.76, (1 - near) * 0.45); if (s.tab == Booth.Tab.SEAT) arc(b)
+            }
+            // below: what you do here, and the row to choose from
+            write(w, lines[n], 0.0, LINE_Y, Booth.W / 2, LINE_H, 0.4 + 0.6 * near); if (s.tab == Booth.Tab.HALLS) write(w, upper, 0.0, UPPER_Y, Booth.W / 2, LINE_H, 0.4 + 0.6 * near)
+            card(w, 0.0, Booth.ROW_Y, s.half, Booth.ROW_H, Booth.ROW_H, 0, 0.0, false, 0, false); val h = b.hot; if (h != null && h.kind == Booth.Kind.TAB && h.tab in s.tabs && h.tab != s.tab) card(w, s.x(h.tab), Booth.ROW_Y, Booth.TAB_W / 2 - 4, Booth.ROW_H - 10, Booth.ROW_H - 10, 0xffffff, 0.0, false, 0, false, 0.14, 0.5)
+            card(w, s.pill.x, Booth.ROW_Y, Booth.TAB_W / 2 - 4, Booth.ROW_H - 10, Booth.ROW_H - 10, 0xf3e6d6, 0.0, false, 0, false, 1.0, 0.35 + 0.65 * near); write(w, names[n], 0.0, Booth.ROW_Y, s.half, Booth.ROW_H, 0.4 + 0.6 * near)
+        }
+        glActiveTexture(GL_TEXTURE0)
+    }
+    private fun frame(w: WebWindow, kind: Int, x: Double, y: Double, z: Double, words: Double, dull: Double) {
+        val hw = Booth.W / 2 * z; val hh = Booth.H / 2 * z; on(rim, w, x.toFloat(), y.toFloat(), hw.toFloat() + 110, hh.toFloat() + 120, w.shown.x); glUniform4f(rim["card"], x.toFloat(), y.toFloat(), hw.toFloat(), hh.toFloat())
+        glUniform1f(rim["corner"], (90 * z).toFloat()); glUniform1i(rim["kind"], kind); glUniform1f(rim["words"], words.toFloat()); glUniform1f(rim["dull"], dull.toFloat()); sheet.draw()
+    }
+    /** What's drawn next is behind this window: in its hall's own measure. */
+    private fun behind(s: Booth.Stand, x: Double, y: Double, z: Double) {
+        val w = s.sheet; val unit = Booth.METRE * (0.86 + 0.14 * w.shown.x); glUseProgram(little.id)
+        Quat.between(now, w.turn, face); toEye(w.middle, p); Projection.space(view.tanX, view.tanY, face, p[0], p[1], p[2], tmp, matrix); glUniformMatrix4fv(little["m"], 1, false, matrix, 0)
+        for (i in 0..2) back[i] = -w.turn[i]; back[3] = w.turn[3]; Quat.rotate(back, eye[0] - w.middle[0], eye[1] - w.middle[1], eye[2] - w.middle[2], inside)
+        glUniform3f(little["from"], ((inside[0] / unit - x) / z).toFloat(), ((inside[1] / unit + Booth.DEEP - y) / z).toFloat(), (-inside[2] / unit / z).toFloat()); glUniform3f(little["put"], x.toFloat(), y.toFloat(), z.toFloat()); glUniform1f(little["unit"], unit.toFloat())
+        glUniform1f(little["corner"], .045f); glUniform1f(little["show"], w.shown.x.coerceIn(0.0, 1.0).toFloat()); glUniform1f(little["time"], (SystemClock.elapsedRealtime() % 1_000_000 / 1000.0).toFloat())
+        seats.fill(0f); glUniform4fv(little["seats[0]"], 9, seats, 0); glUniform3f(little["ring"], 0f, 0f, 0f); glUniform1f(little["beam"], 0f); glUniform1f(little["away_"], 0f)
+        glUniform1i(little["page"], 0); glUniform1i(little["base"], 1); glUniform1i(little["lamps"], 2); glUniform1i(little["spread"], 3); glUniform1i(little["marks"], 4)
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, desk.cinema.film?.let { layers[it.id]?.texture } ?: nothing)
+    }
+    private fun hall(h: Small?, top: Double, level: Double, spill: Double, rough: Boolean = false) {
+        if (h == null) return
+        for (i in 0..3) { glActiveTexture(GL_TEXTURE1 + i); glBindTexture(GL_TEXTURE_2D, h.light.getOrElse(i) { nothing }) }; glActiveTexture(GL_TEXTURE0)
+        glUniform1i(little["kind"], 0); glUniform1f(little["top"], top.toFloat()); glUniform1f(little["level"], if (level > 0.004) level.toFloat() else -1f); glUniform1f(little["lit"], (level * 1.5).toFloat()); glUniform1f(little["spill"], spill.toFloat()); (if (rough) h.rough else h.shape).draw()
+    }
+    /** The film runs in the small hall too. */
+    private fun screen(film: Double) { glUniform1i(little["kind"], 1); glUniform1f(little["film"], film.toFloat()); sheet.draw() }
+    /** The doors out, as large as life; and the light behind them. */
+    private fun drawGate() {
+        val b = desk.booth; val w = b.gate; val show = w.shown.x.coerceIn(0.0, 1.0)
+        if (show > 0.01) {
+            darken(show); val open = b.doors.x; val h = small[1] ?: return; glUseProgram(little.id); val unit = Booth.LIFE
+            // (it comes the last bit towards you as it appears)
+            Quat.rotate(w.turn, 0.0, (Booth.DEEP - Booth.EYES) * unit, -(Booth.STAND - b.walked + 0.05 * (1 - show)) * unit, inside); Quat.between(now, w.turn, face); toEye(inside, p)
+            Projection.space(view.tanX, view.tanY, face, p[0], p[1], p[2], tmp, matrix); glUniformMatrix4fv(little["m"], 1, false, matrix, 0)
+            glUniform3f(little["from"], 0f, 0f, -1f); glUniform3f(little["put"], 0f, 0f, 1f); glUniform1f(little["unit"], unit.toFloat()); glUniform1f(little["corner"], -.045f); glUniform1f(little["show"], show.toFloat())
+            seats.fill(0f); glUniform4fv(little["seats[0]"], 9, seats, 0); glUniform3f(little["ring"], 0f, 0f, 0f); glUniform1f(little["beam"], 0f); glUniform1f(little["away_"], (0.01 + 0.11 * open).toFloat())
+            glUniform1i(little["page"], 0); glUniform1i(little["base"], 1); glUniform1i(little["lamps"], 2); glUniform1i(little["spread"], 3); glUniform1i(little["marks"], 4); glBindTexture(GL_TEXTURE_2D, nothing)
+            for (i in 0..3) { glActiveTexture(GL_TEXTURE1 + i); glBindTexture(GL_TEXTURE_2D, when (i) { 0, 1 -> h.light[i]; 3 -> h.light[2]; else -> nothing }) }; glActiveTexture(GL_TEXTURE0)
+            glUniform1i(little["kind"], 0); glUniform1f(little["top"], (0.13 + 0.05 * open).toFloat()); glUniform1f(little["level"], 1.1f); glUniform1f(little["lit"], (0.02 + 0.28 * open).toFloat()); glUniform1f(little["spill"], 0f); h.shape.draw()
+            glUniform1i(little["kind"], 2); for (side in -1..1 step 2) { glUniform3f(little["door"], side.toFloat(), (0.02 + 1.3 * open).toFloat(), 0f); square.draw() }
+            drawTicket(b, show)
+        }
+        if (b.light > 0.004) { val k = b.light.toFloat(); glUseProgram(dim.id); glUniform3f(dim["c"], .20f * k, .15f * k, .10f * k); darken(b.light); glUseProgram(dim.id); glUniform3f(dim["c"], 0f, 0f, 0f) }
+    }
+    /** The doors out hide all the rest: it needn't be drawn. */
+    private val covered get() = desk.booth.gate.shown.x > 0.995 && small[1] != null
+    private val paperLook = Program(FLAT, WindowLook.PAPER); private val ticket = IntArray(3) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val lean = Quat.identity(); private val roll = Quat.identity()
+    /** 0: its shadow, 1: the ticket, 2: the end that comes off. */
+    fun setTicket(n: Int, b: android.graphics.Bitmap) = upload(ticket[n], b)
+    private fun drawTicket(b: Booth, show: Double) {
+        val gone = b.since.coerceAtLeast(0) / 1000.0; val left = show * (1 - ((gone - 0.25) / 0.4)).coerceIn(0.0, 1.0); val end = show * (1 - ((gone - 0.2) / 0.45)).coerceIn(0.0, 1.0); if (left < 0.01 && end < 0.01) return
+        // It hangs in the air, a little askew, and hardly moves
+        val t = SystemClock.elapsedRealtime() % 1_000_000 / 1000.0; val m = Booth.TICKET_H / 2; val pad = BoothDrawing.PAD; val w = Booth.TICKET_W / 2
+        Quat.axis(0.0, 1.0, 0.0, 0.10 + 0.018 * sin(t * 0.7), lean); Quat.axis(0.0, 0.0, 1.0, 0.022 + 0.006 * sin(t * 0.5 + 1), roll); Quat.mul(lean, roll, lean); val down = 160 * gone * gone; val off = b.tear.x + 420 * gone; val body = (Booth.TEAR_X + w) / 2; val stub = (w - Booth.TEAR_X) / 2
+        glUseProgram(paperLook.id); glUniform1i(paperLook["t"], 0); paper(ticket[0], 0.0, -26 - down, w + 90, m + 90, 0.0, left * (1 - gone * 3).coerceAtLeast(0.0))
+        paper(ticket[2], Booth.TEAR_X + stub + off, -b.tear.x * 0.12 - 700 * gone * gone, stub + pad, m + pad, -b.tear.x * 0.0016 - 1.5 * gone, end); paper(ticket[1], -w + body, -down, body + pad, m + pad, 0.0, left)
+    }
+    /** Middle and half size on the ticket's plane, y up; turned in it. */
+    private fun paper(texture: Int, x: Double, y: Double, halfW: Double, halfH: Double, turned: Double, show: Double) {
+        if (show < 0.01) return; val w = desk.booth.gate; val s = w.scale; glBindTexture(GL_TEXTURE_2D, texture)
+        Quat.rotate(w.turn, 0.0, -Booth.TICKET_Y * s, 0.0, inside); Quat.mul(w.turn, lean, roll); Quat.rotate(roll, x * s, y * s, 0.0, tmp); for (i in 0..2) inside[i] += w.middle[i] + tmp[i]
+        Quat.axis(0.0, 0.0, 1.0, turned, back); Quat.mul(roll, back, roll); Quat.between(now, roll, face); toEye(inside, p); Projection.flat(view.tanX, view.tanY, face, p[0], p[1], p[2], halfW * s, halfH * s, tmp, matrix)
+        glUniformMatrix4fv(paperLook["m"], 1, false, matrix, 0); glUniform1f(paperLook["show"], show.toFloat()); square.draw()
+    }
+    /** Yours glows warm; those you can go to softly, the one you point at brightly. */
+    private fun seats(b: Booth) {
+        val mine = desk.cinema.seat
+        for ((i, s) in b.hall.seats.withIndex()) { seats[4 * i] = s.x.toFloat(); seats[4 * i + 1] = s.y.toFloat(); seats[4 * i + 2] = s.z.toFloat(); seats[4 * i + 3] = (if (i == mine) -1.5 else 0.22 + (if (i == b.lit) 1.5 * b.finds.x.coerceIn(0.0, 1.0) else 0.0)).toFloat() }
+        glUniform4fv(little["seats[0]"], 9, seats, 0)
+    }
+    /** Points of light from your seat to the one you point at. */
+    private fun arc(b: Booth) {
+        val k = b.finds.x.coerceIn(0.0, 1.0); if (k < 0.02 || b.lit == desk.cinema.seat) return
+        val w = b.main.sheet; val from = b.hall.seats[desk.cinema.seat]; val to = b.hall.seats[b.lit]; glUseProgram(starLook.id)
+        for (i in 1 until ARC) {
+            val t = i.toDouble() / ARC; if (t > k * 1.05) break
+            Booth.lean(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + 0.035 + 0.22 * t * (1 - t), from.z + (to.z - from.z) * t, inside)
+            Quat.rotate(w.turn, inside[0] * Booth.METRE, (inside[1] - Booth.DEEP) * Booth.METRE, -inside[2] * Booth.METRE, tmp)
+            light(w.middle[0] + tmp[0] - middle[0], w.middle[1] + tmp[1] - middle[1], w.middle[2] + tmp[2] - middle[2], 0.011, 0.8 * k * w.shown.x, 0f, 0.3f)
+        }
+    }
+
     /** Over the room, as far as it has gone. */
     private fun drawHall() {
+        if (covered) return
         val c = desk.cinema; val k = c.dark; if (k <= 0.002) return
         val h = hall; val w = c.film
         glEnable(GL_BLEND); if (h == null || w == null) { darken(k); glDisable(GL_BLEND); return }
@@ -136,10 +274,12 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         toEye(origin, p); Projection.space(view.tanX, view.tanY, face, p[0], p[1], p[2], tmp, matrix); glUniformMatrix4fv(hallLook["m"], 1, false, matrix, 0)
         glUniform1i(hallLook["page"], 0); for (i in hallLight.indices) { glUniform1i(hallLook[LIGHTS[i]], i + 1); glActiveTexture(GL_TEXTURE1 + i); glBindTexture(GL_TEXTURE_2D, hallLight[i]) }
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0)
-        glUniform1f(hallLook["bright"], (if (w.seated) BRIGHTER * 1.7 * c.open * c.wide * c.flash * c.shown * w.shown.x else 0.0).toFloat()); glUniform1f(hallLook["lit"], (BRIGHTER * c.lamps).toFloat()); for (i in 0..4) { waves[2 * i] = c.front(i).toFloat(); waves[2 * i + 1] = (BRIGHTER * 5.5 * c.strength(i)).toFloat() }
-        glUniform2fv(hallLook["wave[0]"], 5, waves, 0); glUniform1f(hallLook["reach"], c.reach.toFloat()); glUniform1f(hallLook["time"], (SystemClock.elapsedRealtime() % 1_000_000 / 1000.0).toFloat()); glUniform1f(hallLook["show"], k.toFloat())
+        val seat = c.hall.seats[c.seat].shift; glUniform3f(hallLook["seat"], (-seat[0]).toFloat(), (-seat[1]).toFloat(), (-seat[2]).toFloat()); glUniform1f(hallLook["flip"], if (mirrored) 1f else 0f)
+        glUniform1f(hallLook["bright"], (if (w.seated) BRIGHTER * 1.7 * c.spill * (1 - c.veil) * c.cast * c.shown * w.shown.x else 0.0).toFloat()); glUniform1f(hallLook["lit"], (BRIGHTER * c.lamps).toFloat()); for (i in 0..4) { waves[2 * i] = c.front(i).toFloat(); waves[2 * i + 1] = (BRIGHTER * 5.5 * c.strength(i)).toFloat() }
+        glUniform1f(hallLook["warm"], c.warmth.toFloat()); glUniform1f(hallLook["edge"], c.edge.toFloat()); val level = c.level.coerceAtLeast(1e-3); glUniform3f(hallLook["ember"], 1f, level.pow(0.16).toFloat(), level.pow(0.32).toFloat()); glUniform1f(hallLook["exits"], if (c.hall === Hall.RED) (BRIGHTER * 0.3 * (1 - c.veil)).toFloat() else 0f)
+        glUniform2fv(hallLook["wave[0]"], 5, waves, 0); glUniform1f(hallLook["dust"], (1 - 1.3 * maxOf(desk.booth.main.sheet.shown.x, desk.booth.side.sheet.shown.x)).coerceIn(0.0, 1.0).toFloat()); glUniform1f(hallLook["reach"], c.reach.toFloat()); glUniform1f(hallLook["time"], (SystemClock.elapsedRealtime() % 1_000_000 / 1000.0).toFloat()); glUniform1f(hallLook["show"], k.toFloat())
         h.draw()
-        if (w.seated && c.shown > 0 && c.open > 0) { glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0); on(halo, w, 0f, 0f, WebWindow.W / 2f + 620, WebWindow.H / 2f + 520, c.shown * w.shown.x * c.open * c.flash.coerceAtMost(1.0) * desk.panel.light.x); glUniform2f(halo["area"], WebWindow.W / 2f * c.wide.toFloat(), WebWindow.H / 2f * c.open.toFloat()); sheet.draw() }
+        if (w.seated && c.shown > 0 && c.open > 0) { glBindTexture(GL_TEXTURE_2D, layers[w.id]?.texture ?: 0); on(halo, w, 0f, 0f, WebWindow.W / 2f + 620, WebWindow.H / 2f + 520, c.shown * w.shown.x * (c.open + 0.8 * c.warmth * (1 - c.open)) * (1 - c.veil) * c.flash.coerceAtMost(1.0) * desk.panel.light.x); glUniform1f(halo["warm"], c.warmth.toFloat()); glUniform2f(halo["area"], WebWindow.W / 2f * c.wide.toFloat(), WebWindow.H / 2f * c.open.toFloat()); sheet.draw() }
         glDisable(GL_BLEND)
     }
     /** While it's there: the lens setup in place of the room. */
@@ -240,8 +380,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             drawHall()
             glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
-            for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
-            if (!desk.searching) drawKeys(); drawMenu(); drawPanel(); drawDial(); if (desk.searching) drawKeys(); drawRest(); drawCall()
+            for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (!covered && win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
+            if (!covered) drawBooth(); drawGate(); if (!desk.searching) drawKeys(); drawMenu(); drawPanel(); drawDial(); if (desk.searching) drawKeys(); drawRest(); drawCall()
             val win = desk.at
             if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
             if (win != null && desk.finds.x > 0.01) {
@@ -421,7 +561,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     private fun drawWindow(win: WebWindow, l: Layer) {
-        val c = desk.cinema; val show = win.shown.x * desk.view.x * (if (!c.on) 1.0 else if (win === c.film) c.shown else 1 - c.dark) * (welcome?.reveal(win.id) ?: 1.0) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        val c = desk.cinema; val show = win.shown.x * desk.view.x * (if (!c.on) 1.0 else if (win === c.film) c.shown * (1 - c.veil) else 1 - c.dark) * (welcome?.reveal(win.id) ?: 1.0) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
         if (show <= 0.002) return
         glBindTexture(GL_TEXTURE_2D, l.texture)
         val high = (c.high * (if (win.seated) c.open else 1.0)).toFloat(); val broad = (c.broad * (if (win.seated) c.wide else 1.0)).toFloat()
@@ -436,7 +576,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUniform4f(glass["spot"], win.buttonX(win.lit).toFloat(), win.buttonY(win.lit).toFloat(), win.light.x.toFloat(), if (desk.at === win && desk.pressed == win.lit) 1f else 0f); sheet.draw()
         }
 
-        on(paper, win, 0f, 0f, (w2 + 4) * (if (win === c.film) broad else 1f), (h2 + 4) * (if (win === c.film) high else 1f), show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["corner"], if (win.seated) 3f else 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
+        on(paper, win, 0f, 0f, (w2 + 4) * (if (win === c.film) broad else 1f), (h2 + 4) * (if (win === c.film) high else 1f), show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["warm"], (if (win === c.film && win.seated) c.warmth else 0.0).toFloat()); glUniform1f(paper["corner"], if (win.seated) 3f else 36f); glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
         val age = ((time - win.touchAt) / 380f).coerceIn(0f, 1f)       // a ripple where you touched
         glUniform4f(paper["touched"], win.touchU.toFloat() - w2, win.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
     }
@@ -573,8 +713,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; out vec4 o;
             void main() { o = vec4(texture(t, (uv * vec4(v, 0., 1.)).xy).rgb, 1.); }"""
         private const val DIM = """#version 300 es
-            precision mediump float; in vec2 v; uniform float show; out vec4 o;
-            void main() { o = vec4(vec3(0.), show); }"""
+            precision mediump float; in vec2 v; uniform float show; uniform vec3 c; out vec4 o;
+            void main() { o = vec4(c, show); }"""
         private const val BONE_F = """#version 300 es
             precision mediump float; in vec2 v; uniform vec3 tint; out vec4 o;
             void main() { float k = (1. - smoothstep(.5, 1., abs(v.y * 2. - 1.))) * .55; o = vec4(tint * k, k); }"""
@@ -621,8 +761,10 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
               vec2 h = q - vec2(0., -.72); float r = length(h); float w2 = fwidth(h.x) + .0005; if (kind > 1 || side > 0.) c = mix(c, hand > 1.5 ? vec3(1., .6, .35) : hand > .5 ? vec3(1.) : vec3(.3), 1. - smoothstep(.014, .014 + w2, r));
               o = vec4(c, 1.); }"""
         /** The hall's net: so many fields, as in its file. */
-        private val LIGHTS = arrayOf("lamps", "upper", "lower", "tint", "dist")
-        const val HALL_W = 640; const val HALL_H = 320
+        private val LIGHTS = arrayOf("lamps", "upper", "lower", "tint", "dist", "fine")
+        const val HALL_W = 640; const val HALL_H = 320; const val SMALL_W = 192; const val SMALL_H = 112; private const val ARC = 14
+        /** Where the words in the controls' windows are, and half their height (see BoothDrawing). */
+        const val LINE_Y = 590.0; const val UPPER_Y = 58.0; const val LINE_H = 60.0
         /** Than it was worked out: through the box's lenses it looked too dark. */
         const val BRIGHTER = 1.8
         private const val WORDS = """#version 300 es

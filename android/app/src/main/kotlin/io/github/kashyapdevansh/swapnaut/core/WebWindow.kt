@@ -68,8 +68,11 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
 
     /** It's the cinema's screen now: it has its place there, and nothing moves it, until stand(). */
     var seated = false; private set
-    fun sit(far: Double, wide: Double, yaw: Double, pitch: Double) { seated = true; this.far = far; scale = wide / W; put(yaw, pitch) }
-    fun stand() { if (!seated) return; seated = false; far = toFar.x; scale = usual * size; put(yaw, pitch) }
+    /** shift: from you to the middle its curve goes round (right, up, back), if that isn't you. */
+    fun sit(far: Double, wide: Double, yaw: Double, pitch: Double, shift: DoubleArray? = null) { seated = true; this.shift = shift; this.far = far; scale = wide / W; put(yaw, pitch) }
+    fun stand() { if (!seated) return; seated = false; shift = null; axis.fill(0.0); far = toFar.x; scale = usual * size; put(yaw, pitch) }
+
+    private var shift: DoubleArray? = null
 
     /** Where it's going, or is. */
     val goalYaw get() = if (gliding) (if (hurry) hurryYaw else toYaw).to else yaw
@@ -115,6 +118,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         this.yaw = yaw; this.pitch = pitch.coerceIn(-steep, steep)
         Quat.axis(0.0, 1.0, 0.0, this.yaw, turn); Quat.axis(1.0, 0.0, 0.0, this.pitch, q); Quat.mul(turn, q, turn)
         Quat.rotate(turn, 0.0, 0.0, -far, middle)
+        shift?.let { Quat.rotate(turn, it[0], it[1], it[2], axis); for (i in 0..2) middle[i] += axis[i] }
         // (leaning back, like a board on a desk)
         if (round != null) { Quat.axis(1.0, 0.0, 0.0, -tilt, q); Quat.mul(turn, q, turn); Quat.rotate(turn, 0.0, 0.0, bend, axis); for (i in 0..2) axis[i] += middle[i] }
     }

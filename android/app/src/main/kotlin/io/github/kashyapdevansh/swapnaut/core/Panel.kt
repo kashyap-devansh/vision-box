@@ -14,7 +14,9 @@ enum class Choice(val count: Int, val usual: Int, val off: Boolean = false) {
 }
 
 /** What the user has chosen. light: how bright the room is (1: as it is); picks: only what's different from the start. */
-data class Settings(val light: Double = 1.0, val picks: Map<Choice, Int> = emptyMap()) {
+data class Settings(val light: Double = 1.0, val picks: Map<Choice, Int> = emptyMap(),
+    /** In the cinema: its lamps, the film's light on the walls (1: as usual), the seat, the hall. */
+    val lamps: Double = Cinema.GLOW, val spill: Double = 1.0, val seat: Int = Seat.USUAL, val hall: Int = 0) {
     operator fun get(c: Choice) = picks[c] ?: c.usual
     fun on(c: Choice) = get(c) > 0
     fun with(c: Choice, n: Int) = copy(picks = if (n == c.usual) picks - c else picks + (c to n.coerceIn(0, c.count - 1)))
@@ -82,6 +84,8 @@ class Panel(halfW: Double) {
     val sliding = Spring(0.0, 0.4)
     val night = Spring(0.0, 0.8); val light = Spring(1.0, 0.25)
 
+    /** From the cinema's controls. */
+    fun tune(s: Settings) { now = s }
     /** As it was kept from the last time. */
     fun set(s: Settings) { now = s; before = s; aim(); night.set(night.to); light.set(light.to) }
     private fun aim() { night.to = now[Choice.NIGHT] / 2.0; light.to = now.light }

@@ -5,11 +5,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Booth
 import io.github.kashyapdevansh.swapnaut.core.Choice
+import io.github.kashyapdevansh.swapnaut.core.Cinema
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.Panel
+import io.github.kashyapdevansh.swapnaut.core.Hall
+import io.github.kashyapdevansh.swapnaut.core.Seat
 import io.github.kashyapdevansh.swapnaut.core.Settings
 import org.json.JSONArray
 import org.json.JSONException
@@ -52,8 +56,8 @@ class Store(context: Context) {
     // (in a file of their own: a test version kept a number called "sounds" in the other one)
     private val chosen = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var settings: Settings
-        get() { var s = Settings(light = chosen.getFloat("light", 1f).toDouble().coerceIn(Panel.DARKEST, 1.0)); for (c in Choice.entries) s = s.with(c, chosen.getInt("pick " + c.name, c.usual)); return s }
-        set(s) { val e = chosen.edit().putFloat("light", s.light.toFloat()); for (c in Choice.entries) e.putInt("pick " + c.name, s[c]); e.apply() }
+        get() { var s = Settings(light = chosen.getFloat("light", 1f).toDouble().coerceIn(Panel.DARKEST, 1.0), lamps = chosen.getFloat("lamps", Cinema.GLOW.toFloat()).toDouble().coerceIn(0.0, 1.0), spill = chosen.getFloat("spill", 1f).toDouble().coerceIn(0.0, Booth.MOST_SPILL), seat = chosen.getInt("seat", Seat.USUAL).coerceIn(0, Seat.COUNT - 1), hall = chosen.getInt("hall", 0).coerceIn(Hall.ALL.indices)); for (c in Choice.entries) s = s.with(c, chosen.getInt("pick " + c.name, c.usual)); return s }
+        set(s) { val e = chosen.edit().putFloat("light", s.light.toFloat()).putFloat("lamps", s.lamps.toFloat()).putFloat("spill", s.spill.toFloat()).putInt("seat", s.seat).putInt("hall", s.hall); for (c in Choice.entries) e.putInt("pick " + c.name, s[c]); e.apply() }
 
     /** The user's VR box, once it was fitted. (A fit made with another box's numbers says nothing about this one) */
     var lens: Lens?

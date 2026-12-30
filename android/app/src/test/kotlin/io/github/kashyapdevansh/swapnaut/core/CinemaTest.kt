@@ -33,9 +33,23 @@ class CinemaTest {
         val front = c.front(0); assertTrue(c.strength(0) > 0.5); r.go(400); assertTrue("the wave runs on", c.front(0) > front + 3); assertEquals("the next isn't there yet", 0.0, c.strength(1), 1e-9)
         r.go(2250); assertTrue("a moment of nothing", (0..4).all { c.strength(it) == 0.0 } && c.shown == 0.0)
         r.go(500); assertTrue("it bursts open", c.open in 0.1..0.99 && c.flash > 1.5 && c.reach > 1)
-        r.go(5000); assertEquals(1.0, c.open, 1e-9); assertEquals(1.0, c.wide, 1e-9); assertEquals(Cinema.GLOW, c.lamps, 1e-9); assertEquals(1.0, c.flash, 0.01); assertEquals(Cinema.FAR, w.far, 1e-9); assertEquals(Cinema.WIDE, w.scale * WebWindow.W, 1e-9)
+        r.go(5000); assertEquals(1.0, c.open, 1e-9); assertEquals(1.0, c.wide, 1e-9); assertEquals(Cinema.GLOW, c.lamps, 1e-9); assertEquals(1.0, c.flash, 0.01); assertEquals(Hall.BLACK.far, w.far, 1e-9); assertEquals(Hall.BLACK.wide, w.scale * WebWindow.W, 1e-9)
         r.desk.toggleCinema(); r.go(1500); assertFalse(c.on); assertEquals("over", r.told.last()); assertFalse(w.seated)
         assertEquals("as it was", far, w.far, 1e-6); assertEquals(scale, w.scale, 1e-9); assertEquals(yaw, w.yaw, 1e-3); assertEquals(pitch, w.pitch, 1e-3)
+    }
+    @Test fun theLineOfLight() {
+        val r = Room(); r.desk.set(Settings(hall = 1)); r.desk.open(1); r.go(2000); val c = r.desk.cinema; r.desk.toggleCinema(); var t = 0
+        assertTrue("chosen before: at once in it, never through the black hall", c.hall === Hall.RED && !c.moving); assertEquals("one opening, its own", listOf("opening"), r.told)
+        fun at(ms: Long) { r.go((ms - t).toInt()); t += ((ms - t) / 16 * 16).toInt() }
+        at(2500); assertTrue("all lamps", c.level > 0.99 && c.lamps > 0.75); assertEquals(0.0, c.shown, 1e-9); assertTrue((0..4).all { c.strength(it) == 0.0 })
+        // every fall is a step: hardly anything between them, and each darker than before
+        var was = c.level; for (f in Cinema.FALLS) { at(f - 20); assertTrue("$f still", was - c.level < 0.03); val b = c.level; at(f + 500); assertTrue("$f falls", c.level < b * 0.86); was = c.level }
+        at(Cinema.LINE - 50); assertEquals("dark", 0.0, c.lamps, 0.01); assertEquals(0.0, c.shown, 1e-9)
+        at(Cinema.OPENS - 100); assertTrue("a warm line, nearly as wide as the screen", c.shown > 0.99 && c.wide > 0.7 && c.open < 0.01 && c.warmth > 0.99); val little = c.cast
+        at(Cinema.OPENS + 2000); assertTrue(c.open in 0.05..0.5 && c.warmth < 0.01 && c.cast > little); assertFalse(c.calm)
+        // nowhere a jump: no flash
+        var last = c.cast; while (t < Cinema.HIT + 300) { r.go(16); t += 16; assertTrue(c.cast - last in -1e-9..0.03); last = c.cast }
+        assertEquals(1.0, c.open, 1e-9); r.go(3000); assertTrue(c.calm); assertEquals(Cinema.GLOW, c.lamps, 1e-6); assertEquals(1.0, c.cast, 1e-9); assertEquals(Hall.RED.far, c.film!!.far, 1e-9)
     }
     @Test fun withoutTheOpening() {
         val r = Room(); r.desk.set(Settings().with(Choice.OPENING, 0)); r.desk.open(1); r.go(2000); r.desk.toggleCinema(); assertEquals(listOf("at once"), r.told); r.go(1600)

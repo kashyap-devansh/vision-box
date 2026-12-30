@@ -77,6 +77,9 @@ object Hand {
     fun two(w: DoubleArray) = stretch(w, 8) > 1.12 && stretch(w, 12) > 1.12 && stretch(w, 16) < 1.03 && stretch(w, 20) < 1.03 &&
         side(w) > 0.032 && PinchGate.gap(w, 4, 8) > 0.05
 
+    /** Index, middle and ring finger up, the little one bent, wherever the thumb is: the cinema's controls. */
+    fun three(w: DoubleArray) = stretch(w, 8) > 1.10 && stretch(w, 12) > 1.10 && stretch(w, 16) > 1.09 && stretch(w, 20) < 1.04
+
     /** Index and little finger up, the two between them bent, wherever the thumb is: the size for walking.
      *  (Not recorded from a real hand yet: the ring finger seldom bends all the way beside a stretched little one) */
     fun horns(w: DoubleArray) = stretch(w, 8) > 1.10 && stretch(w, 20) > 1.10 && stretch(w, 12) < 1.03 && stretch(w, 16) < 1.07 && PinchGate.gap(w, 8, 20) > 0.045
@@ -185,10 +188,13 @@ class HandPointer {
     var crossHeld = false; private set
     /** Index and little finger up: the room as large as for walking, or back. True once. */
     var hornsHeld = false; private set
+    /** Three fingers up: the cinema's controls. True once. */
+    var threeHeld = false; private set
+    fun threeTaken() { threeHeld = false }
     fun hornsTaken() { hornsHeld = false }
     fun twoTaken() { twoHeld = false }
     fun crossTaken() { crossHeld = false }
-    private val palmSign = Sign(PALM_HELD); private val twoSign = Sign(TWO_HELD); private val hornsSign = Sign(TWO_HELD); private val crossSign = Votes(CROSS_CLEAR, CROSS_HELD)
+    private val palmSign = Sign(PALM_HELD); private val twoSign = Sign(TWO_HELD); private val hornsSign = Sign(TWO_HELD); private val threeSign = Sign(TWO_HELD); private val crossSign = Votes(CROSS_CLEAR, CROSS_HELD)
     /** Too near the camera to tell a pinch. */
     var tooClose = false; private set
     /** Until when the cursor is held still after a pinch (ms). */
@@ -288,8 +294,9 @@ class HandPointer {
         if (crossSign.step(if (calm) cross else 0, at, now)) crossHeld = true
         if (twoSign.step(calm && Hand.two(w), at, now)) twoHeld = true
         if (hornsSign.step(calm && Hand.horns(w), at, now)) hornsHeld = true
+        if (threeSign.step(calm && Hand.three(w), at, now)) threeHeld = true
         // (a fist often comes right after a sign: the hand has to open first)
-        if (crossSign.on(now) || twoSign.on(now) || hornsSign.on(now)) { fistDone = true; fistSince = now }
+        if (threeSign.on(now) || crossSign.on(now) || twoSign.on(now) || hornsSign.on(now)) { fistDone = true; fistSince = now }
         if (gate.fist) { if (fistSince == 0L) fistSince = now; if (!fistDone && now - fistSince >= FIST) { fistDone = true; fistHeld = true } } else { fistSince = 0; fistDone = false }
         if (gate.on || turn != null) upAt = now
         val isPalm = Hand.palm(pts, w, l.left, facts); tallest = l.tall; leftHand = l.left; if (isPalm) palms++
@@ -372,7 +379,7 @@ class HandPointer {
 
     private fun forget(t: Long): Event? {
         val held = gate.on
-        gate.lost(t); visible = false; good = 0; placed = false; down = false; opening = false; tip.reset(); fistSince = 0; fistDone = false; palmSign.lost(); twoSign.lost(); hornsSign.lost(); crossSign.lost(); tooClose = false; trails = 0; shuts = false; seen = 0
+        gate.lost(t); visible = false; good = 0; placed = false; down = false; opening = false; tip.reset(); fistSince = 0; fistDone = false; palmSign.lost(); twoSign.lost(); hornsSign.lost(); threeSign.lost(); crossSign.lost(); tooClose = false; trails = 0; shuts = false; seen = 0
         return if (held) Event.CANCEL else null
     }
 

@@ -273,4 +273,28 @@
     <string name="cinema_out">बाहर</string>
     <string name="set_opening">सिनेमा की शुरुआत</string>
     <string name="set_opening_do">फ़िल्म से पहले रोशनी और आवाज़</string>
+    <!-- The cinema's controls -->
+    <string name="booth_seat">सीट</string>
+    <string name="booth_lights">रोशनी</string>
+    <string name="booth_sound">आवाज़</string>
+    <string name="booth_halls">हॉल</string>
+    <string name="booth_film">फ़िल्म की रोशनी</string>
+    <string name="booth_opening">शुरुआत</string>
+    <string name="booth_place">पंक्ति %1$d, सीट %2$d</string>
+    <string name="booth_here">आप यहाँ बैठे हैं</string>
+    <string name="booth_go">यहाँ बैठने के लिए पिंच करें</string>
+    <string name="booth_pull">पिंच करके आगे या पीछे खिसकाएँ</string>
+    <string name="booth_way">हॉल से बाहर जाना है?</string>
+    <string name="booth_row">पंक्ति</string>
+    <string name="booth_tear">पिंच करके फाड़ें</string>
+    <string name="booth_stay">रुकें</string>
+    <string name="booth_soon">जल्द आ रहा है</string>
+    <string name="booth_now">आप यहाँ हैं</string>
+    <string name="booth_black">काला हॉल</string>
+    <string name="booth_red">लाल हॉल</string>
+    <string name="booth_enter">जाने के लिए चुटकी</string>
+    <string name="booth_giant">विशाल हॉल</string>
+    <string name="booth_biggest">सबसे बड़ा हॉल</string>
+    <string name="booth_play">चलाने के लिए पिंच करें</string>
+    <string name="booth_always">हर बार</string>
 </resources>
