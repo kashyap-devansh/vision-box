@@ -27,6 +27,14 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         fun site(i: Panel.Item, id: Int) = Unit
         /** The answer to a question asked with ask(). */
         fun answer(yes: Boolean) = Unit
+        /** Somebody calls: answer, decline, or end it. */
+        fun call(b: Call.Button) = Unit
+        /** The user wants to call somebody: who is there? And: this number, please. */
+        fun people() = Unit
+        /** How loud is the phone? And: so loud, please (0 to 1). done: let go of. */
+        fun loud() = Unit
+        fun volume(v: Double, done: Boolean) = Unit
+        fun dial(number: String, name: String?, sim: Int) = Unit
         /** Forget all that websites have kept. */
         fun clear() = Unit
         /** Into the text box of this window's page: so many letters away, then these. n: how many times something was sent. */
@@ -43,18 +51,23 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         /** For the numbers: something moved the windows. */
         fun note(what: String) = Unit
     }
-    /** What's kept of a window; where it stands comes from the order. */
-    class Place(val id: Int, val far: Double, val size: Double, val follow: Boolean = false)
+    /** What's kept of a window. yaw, pitch: where it stands, seen from the one before you (of one that follows: from where you look);
+     *  null: not known, it finds a free place. back: see WebWindow. */
+    class Place(val id: Int, val far: Double, val size: Double, val follow: Boolean = false, val yaw: Double? = null, val pitch: Double = 0.0, val back: Double = 1.0)
 
     /** From back to front; the last is the one you use. */
     val windows = ArrayList<WebWindow>()
     val front get() = windows.lastOrNull { !it.closing }
-    private val ring = Ring<WebWindow>(); private var ringYaw = 0.0; private var ringPitch = 0.0; private val leash = Leash()
-    val menu = Menu(halfW); val panel = Panel(halfW); val rest = Rest(halfW); val keys = Keyboard(halfW, keys)
+    // Every window has a place of its own (the user's wish, 30 December 2026) and only leaves it by your hand, or when a new one
+    // comes just there. All places are counted from here, so that they can come before you together, as they stand
+    private var hereYaw = 0.0; private var herePitch = 0.0; private val leash = Leash()
+    /** The one you use, of those that stay. */
+    private val anchor get() = windows.lastOrNull { !it.closing && !it.follow }
+    val menu = Menu(halfW); val panel = Panel(halfW); val rest = Rest(halfW); val keys = Keyboard(halfW, keys); val call = Call(halfW) { panel.now }; val dial = Dialer(halfW)
     /** With the phone in the hand: so far down the screen reaches (radians). The keyboard stays on it. */
     var reach = 2.0
     /** What lies over the windows now, and takes every pinch: the settings or the menu. */
-    private val above get() = if (panel.open) panel.sheet else if (menu.open) menu.sheet else null
+    private val above get() = if (panel.open) panel.sheet else if (dial.open) dial.sheet else if (menu.open) menu.sheet else null
     val hand = HandPointer()
     private val input = Input(hand.pointer, this)
     /** What the cursor is on, and what is pressed (for showing it). */
@@ -76,7 +89,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     /** How far the hand went during the pinch (for the numbers). */
     val moved get() = hand.moved
     private val dir = DoubleArray(3); private val gaze = Quat.identity()
-    private var placed = false; private var started = 0L; private var time = 0L; private var asked = false; private var moving: WebWindow? = null; private var toward: WebWindow? = null; private var base = 0.0
+    private var placed = false; private var started = 0L; private var time = 0L; private var asked = false; private var moving: WebWindow? = null; private var base = 0.0
     /** What's below the page counts too: in front of you is the middle of it all. */
     private fun lift(w: WebWindow) = 80 * w.scale / w.far
     // A finger on the screen, for the phone in the hand: it points where it touches. A quick tap can begin and end in one frame
@@ -112,10 +125,27 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (!tapped || w == null || w !== front || above != null || hidden || allow != Allow.ALL) return
         val was = keys.open; if (was && keys.id != id) endTyping(); keys.show(id, f); if (!was) { under(w, true); out.note("KEYS$id") }
     }
-    fun endTyping(left: Boolean = false) { if (!keys.open) return; if (keys.listening) out.listen(false, keys.hindi); keys.hide(); out.typed(keys.id, left) }
+    fun endTyping(left: Boolean = false) { if (!keys.open) return; if (keys.listening) out.listen(false, keys.hindi); keys.hide(); if (keys.id != DIAL) out.typed(keys.id, left) else if (dial.open) dial.sheet.glide(dial.sheet.goalYaw, dial.sheet.goalPitch - raised) }
+    /** Looking for somebody: the keyboard comes below the list, which moves up a little if there's no room. */
+    private fun search() {
+        endTyping(); keys.show(DIAL, Field(dial.query, go = Field.Go.SEARCH)); val s = keys.sheet; if (s.goalFar != Keyboard.FAR) s.distance(Keyboard.FAR); val w = dial.sheet; val half = Dialer.HALF_H * w.pixel
+        raised = (searchLow() - minOf(LOWEST, reach - keysHigh - 0.045)).coerceIn(0.0, maxOf(0.0, reach - half - 0.03)); dial.search(dial.query)
+        w.glide(w.goalYaw, w.goalPitch + raised); underDial(true); out.note("SEARCH")
+    }
+    /** For tests over the cable. */
+    fun testSearch(q: String) { search(); send(keys.say(q)) }
+    private var raised = 0.0
+    private val keysHigh get() = Keyboard.HALF_H * keys.sheet.scale / keys.sheet.goalFar
+    private fun searchLow() = Dialer.HALF_H * dial.sheet.pixel + keysHigh + 0.02
+    private fun underDial(at: Boolean) {
+        val w = dial.sheet; val s = keys.sheet; val p = w.goalPitch - minOf(searchLow(), minOf(LOWEST, reach - keysHigh - 0.045) + raised)
+        if (at) s.put(w.goalYaw, p) else if (abs(Leash.turn(s.goalYaw - w.goalYaw)) > 1e-4 || abs(s.goalPitch - p.coerceIn(-WebWindow.STEEP, WebWindow.STEEP)) > 1e-4) s.glide(w.goalYaw, p)
+    }
     /** Heard: words to type. */
     fun heard(text: String?) { keys.listening = false; if (keys.open && !text.isNullOrBlank()) send(keys.say(text)) }
-    private fun send(e: Keyboard.Edit) = out.type(keys.id, e, keys.sent)
+    private fun send(e: Keyboard.Edit) = if (keys.id == DIAL) dial.search(keys.field.before) else out.type(keys.id, e, keys.sent)
+    /** Is the keyboard there to look for somebody? */
+    val searching get() = keys.open && keys.id == DIAL
     /** The board's place: below the page, over the buttons there, but never so low that you'd have to bow. */
     private fun under(w: WebWindow, at: Boolean) {
         if (carried) return
@@ -148,10 +178,12 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     }
     val carrying get() = moving != null
     fun toggleMenu() { if (menu.open) hideMenu() else showMenu() }
-    fun showMenu() { endTyping(); input.cancel(); held = null; panel.hide(); menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze)); menu.sheet.shown.to = 1.0 }
+    fun showMenu() { endTyping(); input.cancel(); held = null; panel.hide(); dial.hide(); menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze)); menu.sheet.shown.to = 1.0 }
     /** As it was kept from the last time. */
     fun set(s: Settings) { panel.set(s); hand.reach = s.pinch }
-    fun showPanel() { endTyping(); input.cancel(); held = null; hideMenu(); panel.show(); panel.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02) }
+    fun showPanel() { endTyping(); input.cancel(); held = null; hideMenu(); dial.hide(); panel.show(); out.loud(); panel.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02) }
+    /** Calling somebody. */
+    fun showDial() { endTyping(); input.cancel(); held = null; hideMenu(); panel.hide(); dial.show(); dial.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); out.people() }
     /** The page of cards about a window's website; and a question, answered with a card. */
     fun showSite(s: Panel.Site) { showPanel(); panel.about(s) }
     fun ask(title: String, text: String) { showPanel(); panel.ask(title, text) }
@@ -160,27 +192,88 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
-        hideMenu(); if (place == null) panel.hide(); view.to = 1.0; val w = WebWindow(halfW, far, id, app); w.less = less
-        if (place != null) { w.set(place.size, place.far); windows.add(0, w); ring.add(w); if (ring.middle === w) here(w) }
-        else { w.set(panel.now.size, panel.now.far * far / 2.0); windows.add(w); ring.open(w); here(w) }
-        // It appears where it belongs, the others glide
-        w.put(ringYaw, ringPitch); w.follow = place?.follow == true; home(); val y = w.goalYaw; val p = w.goalPitch; w.set(w.grow.to, w.goalFar); w.put(y, p)
+        hideMenu(); if (place == null) { panel.hide(); dial.hide() }; view.to = 1.0; val w = WebWindow(halfW, far, id, app); w.less = less
+        if (place != null) {
+            w.set(place.size, place.far); w.back = place.back; w.follow = place.follow; windows.add(0, w); w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze))
+            if (w.follow) { w.aside = (place.yaw ?: 0.0) * less; w.above = place.pitch * less }
+            else if (anchor === w) here(w)
+            else if (place.yaw != null) { w.spotYaw = place.yaw * less; w.spotPitch = place.pitch * less }
+            else anchor?.let { free(w, it.goalYaw, it.goalPitch) }
+        } else { w.set(panel.now.size, panel.now.far * far / 2.0); windows.add(w); before(w, null) }
+        // It appears where it belongs
+        w.set(w.grow.to, w.goalFar); go(w, true)
         shine(); return w
     }
     /** In the box the room is shown larger, and all that's in it: windows and menus are made smaller by that, and look as before. */
-    fun larger(zoom: Double) { less = (ROOMY + (GROWN - ROOMY) * ((zoom - 1) / 0.4).coerceIn(0.0, 1.0)) * minOf(1.0, 1 / zoom); for (w in windows) w.less = less; menu.sheet.less = less; panel.sheet.less = less; rest.sheet.less = less; keys.sheet.less = less; if (windows.isNotEmpty()) home() }
+    fun larger(zoom: Double) { less = (ROOMY + (GROWN - ROOMY) * ((zoom - 1) / 0.4).coerceIn(0.0, 1.0)) * minOf(1.0, 1 / zoom); for (w in windows) { val k = less / w.less; w.less = less; w.spotYaw *= k; w.spotPitch *= k; w.aside *= k; w.above *= k }; menu.sheet.less = less; panel.sheet.less = less; dial.sheet.less = less; rest.sheet.less = less; call.sheet.less = less; keys.sheet.less = less; anchor?.let { hereYaw = it.goalYaw - it.spotYaw; herePitch = it.goalPitch - it.spotPitch }; stand() }
     private var less = 1.0
-    /** The middle of it all is where you look. */
-    private fun here(w: WebWindow) { ringYaw = Quat.yaw(gaze); ringPitch = Quat.pitch(gaze) + lift(w) }
+    /** From now on this one's place is where you look, and all the others' with it. */
+    private fun here(w: WebWindow) { hereYaw = Quat.yaw(gaze) - w.spotYaw; herePitch = Quat.pitch(gaze) + lift(w) - w.spotPitch }
+    private fun spot(w: WebWindow, yaw: Double, pitch: Double) { w.spotYaw = Leash.turn(yaw - hereYaw); w.spotPitch = pitch - herePitch }
+    /** To its place. at: at once. */
+    private fun go(w: WebWindow, at: Boolean = false) {
+        if (w === moving || w.closing) return
+        val y = if (w.follow) w.leash.yaw + w.aside else hereYaw + w.spotYaw; val p = if (w.follow) w.leash.pitch + w.above else herePitch + w.spotPitch
+        if (at) w.put(y, p) else w.glide(y, p)
+    }
+    private fun stand(at: Boolean = false) { for (w in windows) go(w, at) }
 
     /** One that's open already, before you. */
-    private fun bring(w: WebWindow) { view.to = 1.0; use(w); ring.middle?.let { ring.swap(it, w) }; here(w); home() }
-    /** Those that follow go to their places too, and begin from there. */
-    private fun home() { for (w in windows) if (w.follow) w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze)); arrange(home = true) }
-    /** It follows you from now on, or stays: then before you. */
+    private fun bring(w: WebWindow) {
+        view.to = 1.0; use(w); if (w.follow) { w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze)); w.aside = 0.0; w.above = lift(w); go(w); return }
+        before(w, doubleArrayOf(w.goalYaw, w.goalPitch, w.back)); go(w)
+    }
+    /** Its place is before you now; just there or nearly so stands one already: then exactly there. Who's in the way steps aside,
+     *  nobody else moves. was: where it comes from: that's free now. */
+    private fun before(w: WebWindow, was: DoubleArray?) {
+        val others = windows.filter { it !== w && !it.closing }; var y = Quat.yaw(gaze); var p = Quat.pitch(gaze) + lift(w); w.back = 1.0
+        if (others.none { !it.follow } && was == null) { w.spotYaw = 0.0; w.spotPitch = 0.0; here(w) }
+        val o = others.filter { !it.follow }.minByOrNull { hypot(Leash.turn(it.goalYaw - y), it.goalPitch - p) }
+        if (o != null && abs(Leash.turn(o.goalYaw - y)) < NEARLY && abs(o.goalPitch - p) < NEARLY) { y = o.goalYaw; p = o.goalPitch; w.back = o.back }
+        spot(w, y, p); var old = was
+        for (x in others.sortedBy { hypot(Leash.turn(it.goalYaw - y), it.goalPitch - p) }) if (over(w, y, p, x)) {
+            val a = old; old = null; val back = x.back
+            if (a != null && !x.follow) { x.back = a[2]; if (abs(Leash.turn(a[0] - y)) > NEARLY && others.none { it !== x && over(x, a[0], a[1], it) } && !over(x, a[0], a[1], w, y, p)) { spot(x, a[0], a[1]); go(x); continue }; x.back = back }
+            free(x, y, p, w); go(x)
+        }
+    }
+    /** Would w, standing at y, p, lie over x (at xy, xp)? */
+    private fun over(w: WebWindow, y: Double, p: Double, x: WebWindow, xy: Double = x.goalYaw, xp: Double = x.goalPitch): Boolean {
+        val d = Leash.turn(y - xy)
+        return d - w.right(p) < x.left(xp) - 1e-6 && d + w.left(p) > -x.right(xp) + 1e-6 && p - WebWindow.BELOW * w.pixel < xp + WebWindow.H / 2 * x.pixel - 1e-6 && p + WebWindow.H / 2 * w.pixel > xp - WebWindow.BELOW * x.pixel + 1e-6
+    }
+    /** The nearest free place for w beside y, p: two to each side, then a row above (or below, when that would be too high).
+     *  first: stands at y, p (or will soon). */
+    private fun free(w: WebWindow, y: Double, p: Double, first: WebWindow? = null) {
+        val others = windows.filter { it !== w && it !== first && !it.closing && it !in waiting }; val f = first ?: anchor
+        fun row(at: Double, limit: Double): Double? {
+            val all = ArrayList<Double>(); all.add(y)
+            fun beside(x: WebWindow, xy: Double, xp: Double) { all.add(xy - x.right(xp) - GAP - w.left(at)); all.add(xy + x.left(xp) + GAP + w.right(at)) }
+            for (x in others) beside(x, x.goalYaw, x.goalPitch); if (first != null) beside(first, y, p)
+            // (of two as near: to the right)
+            return all.filter { a -> abs(Leash.turn(a - y)) <= limit && (first == null || !over(w, a, at, first, y, p)) && others.none { over(w, a, at, it) } }.minByOrNull { a -> val d = Leash.turn(a - y); abs(d) + if (d > 0) 1e-4 else 0.0 }
+        }
+        val was = w.back; w.back = if (w.follow) FRONT else 1.0
+        fun take(a: Double, at: Double) { if (w.follow) { w.aside = Leash.turn(a - w.leash.yaw); w.above = at - w.leash.pitch } else spot(w, a, at) }
+        row(p, minOf(2.1 * (w.left(p) + w.right(p) + GAP), ROUND))?.let { return take(it, p) }
+        if (!w.follow) w.back = BACK
+        val high = p + WebWindow.H / 2 * (f?.pixel ?: w.pixel) + GAP + WebWindow.BELOW * w.pixel; val low = p - WebWindow.BELOW * (f?.pixel ?: w.pixel) - GAP - WebWindow.H / 2 * w.pixel
+        for (at in if (high > TOP) doubleArrayOf(low, high) else doubleArrayOf(high, low)) if (abs(at) < WebWindow.STEEP) row(at, Math.PI)?.let { return take(it, at) }
+        w.back = was; take(w.goalYaw, w.goalPitch)      // (no room anywhere: it stays, partly covered)
+    }
+    /** All anew round the one you use: when all of them changed their size. */
+    private fun tidy() {
+        val a = anchor ?: return; val rest = windows.filter { it !== a && !it.follow && !it.closing }.asReversed(); waiting.addAll(rest)
+        for (w in rest) { waiting.remove(w); free(w, a.goalYaw, a.goalPitch); go(w) }
+    }
+    /** These have no place at the moment. */
+    private val waiting = ArrayList<WebWindow>()
+
+    /** It follows you from now on, or stays: where it is. */
     private fun followOrStay(w: WebWindow) {
-        if (w.follow) { w.follow = false; bring(w); return }
-        w.follow = true; w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze)); place(w); arrange()
+        val y = w.goalYaw; val p = w.goalPitch
+        if (w.follow) { w.follow = false; w.back = 1.0; spot(w, y, p) } else { w.follow = true; w.back = FRONT; w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze)); place(w) }
+        go(w)
     }
     private fun place(w: WebWindow) { w.aside = Leash.turn(w.goalYaw - w.leash.yaw); w.above = w.goalPitch - w.leash.pitch }
     /** What follows you comes along. */
@@ -190,20 +283,20 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (!placed || input.active || above != null) return
         for (w in windows) if (w.follow && !w.closing && w.leash.step(y, p, maxOf(w.aside, 0.0) + w.left * MOST_OF, maxOf(-w.aside, 0.0) + w.right * MOST_OF,
                 maxOf(w.above, 0.0) + WebWindow.H / 2 * w.pixel, maxOf(-w.above, 0.0) + WebWindow.BELOW * w.pixel)) w.glide(w.leash.yaw + w.aside, w.leash.pitch + w.above)
-        // All of them, if that's wished: when you look past the last one, the middle one comes before you
-        val m = ring.middle; if (m == null || !panel.now.on(Choice.FOLLOW)) return
-        if (!leash.going) leash.put(ringYaw, ringPitch)
+        // All of them, if that's wished: when you look past the last one, the one you use comes before you, the others with it
+        val m = anchor; if (m == null || !panel.now.on(Choice.FOLLOW)) return
+        if (!leash.going) leash.put(m.goalYaw, m.goalPitch)
         var left = 0.0; var right = 0.0; var up = 0.0; var down = 0.0
         for (w in windows) if (!w.follow && !w.closing) {
-            val a = Leash.turn(w.goalYaw - ringYaw); val b = w.goalPitch - ringPitch
+            val a = Leash.turn(w.spotYaw - m.spotYaw); val b = w.spotPitch - m.spotPitch
             left = maxOf(left, a + w.left * MOST_OF); right = maxOf(right, -a + w.right * MOST_OF); up = maxOf(up, b + WebWindow.H / 2 * w.pixel); down = maxOf(down, -b + WebWindow.BELOW * w.pixel)
         }
-        if (left > 0 && leash.step(y, p, left, right, up, down)) { ringYaw = leash.yaw; ringPitch = leash.pitch; arrange() }
+        if (leash.step(y, p, left, right, up, down)) { hereYaw = leash.yaw - m.spotYaw; herePitch = leash.pitch - m.spotPitch; stand() }
     }
 
     private fun choose(c: Menu.Card) {
         if (c === menu.star) { menu.own = !menu.own; menu.hot = null; return }
-        hideMenu(); if (c === menu.gear) return showPanel()
+        hideMenu(); if (c === menu.gear) return showPanel(); if (c === menu.phone) return showDial()
         c.window?.let { if (it in windows && !it.closing) bring(it); return }
         val app = c.app ?: return
         val there = if (app.id == App.BROWSER) null else windows.lastOrNull { it.app == app.id && !it.closing }
@@ -212,48 +305,13 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     fun close(w: WebWindow) {
         if (held === w) input.cancel()
-        val middle = ring.middle === w; w.shown.to = 0.0; val next = front
-        ring.remove(w, next); if (middle && next != null) use(next)
-        arrange(); shine()
+        w.shown.to = 0.0; shine()
     }
 
-    /** All that are open, the outermost first; the last is the one before you. */
-    fun places(): List<Place> = ring.all().asReversed().map { Place(it.id, it.goalFar, it.grow.to, it.follow) }
-
-    /** Everything to its place: side by side around you, as wide as they are; from the sixth on in a second row above, its
-     *  middle before you too. */
-    private fun arrange(at: Boolean = false, home: Boolean = at) {
-        val m = ring.middle ?: return
-        // (one that follows keeps its place here free, for when it comes back)
-        fun go(w: WebWindow, yaw: Double, pitch: Double) {
-            if (w === moving || w.follow && !home) return
-            if (at) w.put(yaw, pitch) else w.glide(yaw, pitch)
-            if (w.follow) place(w)
-        }
-        // How high first: how wide they are depends on it
-        var top = 0.0; var low = 0.0
-        for (w in ring.low) if (w != null) { w.back = if (w.follow) FRONT else 1.0; top = maxOf(top, WebWindow.H / 2 * w.pixel); low = maxOf(low, WebWindow.BELOW * w.pixel); go(w, w.goalYaw, ringPitch) }
-        var right = -m.right; var left = m.left; go(m, ringYaw, ringPitch)
-        for (i in 1 until Ring.SPOTS) {
-            val w = ring.low[i] ?: continue
-            if (i % 2 == 1) { val y = right - GAP - w.left; right = y - w.right; go(w, ringYaw + y, ringPitch) } else { val y = left + GAP + w.right; left = y + w.left; go(w, ringYaw + y, ringPitch) }
-        }
-        val row = ring.row(); if (row.isEmpty()) return
-        for (w in row) { w.back = if (w.follow) FRONT else BACK; go(w, w.goalYaw, ringPitch + top + GAP + WebWindow.BELOW * w.pixel) }
-        fun wide() = row.sumOf { it.left + it.right + GAP }
-        // Looking up steeply (lying down) it doesn't fit above: then it's below
-        if (wide() > 2 * Math.PI || row.any { it.goalPitch > TOP }) for (w in row) go(w, w.goalYaw, ringPitch - low - GAP - WebWindow.H / 2 * w.pixel)
-        var y = -wide() / 2
-        for (w in row) { y += w.right + GAP / 2; go(w, ringYaw + y, w.goalPitch); y += w.left + GAP / 2 }
-    }
-    /** Whose place a window in your hand is over: its own (it was at yaw, pitch), or another one's. */
-    private fun over(w: WebWindow, yaw: Double, pitch: Double): WebWindow {
-        fun away(y: Double, p: Double) = hypot(HandPointer.around(y * HandPointer.POINTS, w.goalYaw * HandPointer.POINTS) / HandPointer.POINTS - w.goalYaw, p - w.goalPitch)
-        var best = w; var far = away(yaw, pitch)
-        if (w.follow) return w
-        for (o in windows) if (o !== w && !o.closing && !o.follow) { val d = away(o.goalYaw, o.goalPitch); if (d < far) { far = d; best = o } }
-        return best
-    }
+    /** All that are open, the last is the one you use. */
+    fun places(): List<Place> { val a = anchor; return windows.filter { !it.closing }.map {
+        val y = if (it.follow) it.aside else Leash.turn(it.spotYaw - (a?.spotYaw ?: 0.0)); val p = if (it.follow) it.above else it.spotPitch - (a?.spotPitch ?: 0.0)
+        Place(it.id, it.goalFar, it.grow.to, it.follow, y / less, p / less, it.back) } }
 
     private var besideAt = Long.MIN_VALUE / 2
 
@@ -271,10 +329,11 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             base = Quat.pitch(head).coerceIn(-WebWindow.STEEP, WebWindow.STEEP)
             if (menu.open) if (placed) menu.sheet.glide(Quat.yaw(head), base) else menu.sheet.put(Quat.yaw(head), base)
             if (panel.open) if (placed) panel.sheet.glide(Quat.yaw(head), base - 0.02) else panel.sheet.put(Quat.yaw(head), base - 0.02)
+            if (dial.open) if (placed) dial.sheet.glide(Quat.yaw(head), base - 0.02) else dial.sheet.put(Quat.yaw(head), base - 0.02)
         }
-        val m = ring.middle
+        val m = anchor
         if (!placed) for (w in windows) if (w.follow) w.leash.put(Quat.yaw(head), Quat.pitch(head))
-        if (m != null && (!placed || asked)) { here(m); arrange(at = !placed) }
+        if (m != null && (!placed || asked)) { here(m); stand(!placed) }
         along(head)
         if (!placed) placed = now - started > SETTLE
         asked = false
@@ -287,12 +346,12 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         fun may(c: Choice, a: Allow) = if (allow == Allow.ALL) s.on(c) else allow == a
         if (!may(Choice.PALM, Allow.PALM)) hand.palmTaken(); if (!may(Choice.FIST, Allow.FIST)) hand.fistTaken()
         if (!may(Choice.TWO, Allow.TWO)) hand.twoTaken(); if (!may(Choice.CROSS, Allow.CROSS)) hand.crossTaken()
-        if (!hands && e == HandPointer.Event.DOWN) e = null
-        if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (panel.open) panel.hide() else if (menu.open) hideMenu() else if (keys.open) endTyping(true) else toFront() }
-        if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); if (panel.open) panel.hide() else toggleMenu() } }
+        if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (panel.open) panel.hide() else if (searching) endTyping() else if (dial.open) dial.hide() else if (menu.open) hideMenu() else if (keys.open) endTyping(true) else toFront() }
+        if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); if (panel.open) panel.hide() else if (dial.open) dial.hide() else toggleMenu() } }
         val any = front != null
         if (hand.twoHeld) { hand.twoTaken(); if (!input.active && any && above == null) { out.note(if (hidden) "SHOW" else "HIDE"); out.buzz(); hideOrShow() } }
         if (hand.crossHeld) { hand.crossTaken(); if (!input.active && any && above == null) { out.note("CLOSE ALL"); out.buzz(); closeAll() } }
+        if (hand.hornsHeld) { hand.hornsTaken(); if (!input.active && allow == Allow.ALL && s.on(Choice.WALK)) { walking = !walking; out.note(if (walking) "WALK" else "SIT"); out.buzz() } }
         view.step(dt)
         val touch = fingerEvent
         if (touch != null || finger) {
@@ -303,9 +362,11 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             hand.pointer.x = HandPointer.around(atan2(dir[0], -dir[2]) * HandPointer.POINTS, hand.pointer.x)
             hand.pointer.y = -atan2(dir[1], hypot(dir[0], dir[2])) * HandPointer.POINTS
         }
-        if (keys.open) { val w = front; if (w == null || w.id != keys.id) endTyping() else if (w !== moving) under(w, false) }
+        if (searching) { if (dial.open) underDial(false) else endTyping() } else if (keys.open) { val w = front; if (w == null || w.id != keys.id) endTyping() else if (w !== moving) under(w, false) }
         HandPointer.direction(hand.pointer.x, hand.pointer.y, dir)
         find(eye)
+        // (a call can be answered at any time, also in the first minute)
+        if (!hands && e == HandPointer.Event.DOWN && call.hot == null) e = null
         // A pinch just beside something: what you pointed at a moment ago is meant, or what the fingertip is on now
         if (!finger) {
             if (over == WebWindow.Part.NONE || over == WebWindow.Part.BOARD) { if (e == HandPointer.Event.DOWN) nearby(now, eye) }
@@ -313,7 +374,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         }
         input.hover(over != WebWindow.Part.NONE)
         when (e) {
-            HandPointer.Event.DOWN -> if (above != null && over == WebWindow.Part.NONE) { val x = u - WebWindow.W / 2; val y = v - WebWindow.H / 2; if (panel.open) { if (!cursor || panel.outside(x, y)) panel.hide() } else if (!cursor || menu.outside(x, y)) hideMenu() } else if (finger && over == WebWindow.Part.NONE) { if (now - besideAt < TWICE) { out.note("TWICE"); showMenu() } else { out.note("BESIDE"); toFront() }; besideAt = now } else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
+            HandPointer.Event.DOWN -> if (above != null && over == WebWindow.Part.NONE) { val x = u - WebWindow.W / 2; val y = v - WebWindow.H / 2; if (panel.open) { if (!cursor || panel.outside(x, y)) panel.hide() } else if (dial.open) { if (!cursor || dial.outside(x, y)) dial.hide() } else if (!cursor || menu.outside(x, y)) hideMenu() } else if (finger && over == WebWindow.Part.NONE) { if (now - besideAt < TWICE) { out.note("TWICE"); showMenu() } else { out.note("BESIDE"); toFront() }; besideAt = now } else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
             HandPointer.Event.UP -> { input.release(spot()); held = null }
             HandPointer.Event.CANCEL -> { input.cancel(); held = null }
             null -> Unit
@@ -332,7 +393,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             w.step(dt)
         }
         var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
-        menu.step(dt); panel.step(dt); keys.sheet.grip.to = if (carried || at === keys.sheet && over == WebWindow.Part.HANDLE) 1.0 else 0.0; keys.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
+        menu.step(dt); panel.step(dt); dial.step(dt); keys.sheet.grip.to = if (carried || at === keys.sheet && over == WebWindow.Part.HANDLE) 1.0 else 0.0; keys.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
+        call.frame(now, dt, Quat.yaw(head), Quat.pitch(head), front?.takeIf { !hidden })
         press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor) 1.0 else 0.0
         press.step(dt); near.step(dt); finds.step(dt)
     }
@@ -351,17 +413,16 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     /** The window under the cursor: the nearest to the front that has something there; else the sheet of the one you use. */
     private fun find(eye: DoubleArray) {
-        cursor = false; over = WebWindow.Part.NONE; menu.hot = null; panel.hot = null; if (typing == null) keys.point(null)
+        cursor = false; over = WebWindow.Part.NONE; menu.hot = null; panel.hot = null; call.hot = null; dial.hot = null; if (typing == null) keys.point(null)
         if (!finger && !hand.visible) return
-        val top = above; if (hidden && top == null) return
         val h = held
+        if (h == null && call.open && call.sheet.meet(eye, dir) && part(call.sheet) != WebWindow.Part.NONE) { on(call.sheet); over = WebWindow.Part.CARD; return }
+        val top = above; if (hidden && top == null && h !== call.sheet) return
         if (h === keys.sheet) { if (h.meet(eye, dir)) on(h); over = if (typing != null) WebWindow.Part.KEY else if (carried) WebWindow.Part.HANDLE else WebWindow.Part.BOARD; return }
         if (h != null) { if (h.meet(eye, dir)) { on(h); over = part(h) }; return }
+        if (searching && top === dial.sheet && board(eye)) return
         if (top != null) { if (top.meet(eye, dir)) { on(top); over = part(top) }; return }
-        if (keys.open && keys.sheet.meet(eye, dir)) {
-            val s = keys.sheet; val x = s.u - WebWindow.W / 2; val y = s.v - WebWindow.H / 2
-            if (keys.covers(x, y)) { on(s); val k = keys.find(x, y); keys.point(k); over = if (k != null) WebWindow.Part.KEY else if (keys.grabs(x, y)) WebWindow.Part.HANDLE else WebWindow.Part.BOARD; return }
-        }
+        if (board(eye)) return
         for (pass in 0..1) for (i in windows.indices.reversed()) {
             // (those that follow you lie over the others)
             val w = windows[i]; if (w.follow != (pass == 0) || w.closing || !w.meet(eye, dir)) continue
@@ -371,18 +432,26 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         val f = front ?: return
         if (f.meet(eye, dir)) on(f)
     }
+    /** Is it the keyboard? */
+    private fun board(eye: DoubleArray): Boolean {
+        if (keys.open && keys.sheet.meet(eye, dir)) {
+            val s = keys.sheet; val x = s.u - WebWindow.W / 2; val y = s.v - WebWindow.H / 2
+            if (keys.covers(x, y)) { on(s); val k = keys.find(x, y); keys.point(k); over = if (k != null) WebWindow.Part.KEY else if (!searching && keys.grabs(x, y)) WebWindow.Part.HANDLE else WebWindow.Part.BOARD; return true }
+        }
+        return false
+    }
     private fun part(w: WebWindow): WebWindow.Part {
         val x = w.u - WebWindow.W / 2; val y = w.v - WebWindow.H / 2
-        return if (w === panel.sheet) { val c = if (panel.open) panel.find(x, y) else null; panel.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
+        return if (w === call.sheet) { val c = call.find(x, y); call.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
+        else if (w === panel.sheet) { val c = if (panel.open) panel.find(x, y) else null; panel.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
+        else if (w === dial.sheet) { val c = dial.find(x, y); dial.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
         else if (w === menu.sheet) { val c = if (menu.open) menu.find(x, y) else null; menu.hot = c; if (c != null) WebWindow.Part.CARD else WebWindow.Part.NONE }
         else {
-            val p = w.part(w.u, w.v)
-            // Its page works once it's before you.
-            if (w === ring.middle || w === moving || w.follow) p else if (p == WebWindow.Part.PAGE) WebWindow.Part.BRING else p
+            w.part(w.u, w.v)
         }
     }
     /** What a press is on: a part, or a card. */
-    private fun spot(): Any? = if (over == WebWindow.Part.CARD) panel.hot ?: menu.hot else over
+    private fun spot(): Any? = if (over == WebWindow.Part.CARD) call.hot ?: panel.hot ?: dial.hot ?: menu.hot else over
     private fun on(w: WebWindow) { cursor = true; at = w; u = w.u; v = w.v }
 
     override fun target(): Input.Target = when (over) {
@@ -390,7 +459,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         WebWindow.Part.KEY -> Input.Target(Input.Kind.SEEK, keys.hot)
         WebWindow.Part.PAGE -> Input.Target(Input.Kind.PAGE, at)
         WebWindow.Part.BAR, WebWindow.Part.HANDLE -> Input.Target(Input.Kind.GRAB, win = at)
-        else -> if (panel.hot?.item == Panel.Item.LIGHT) Input.Target(Input.Kind.SEEK) else Input.Target(Input.Kind.BUTTON, spot())
+        else -> if (call.hot == null && dial.hot?.kind in AT_ONCE) Input.Target(Input.Kind.SEEK, dial.hot) else if (panel.hot?.item == Panel.Item.LIGHT || panel.hot?.item == Panel.Item.VOLUME) Input.Target(Input.Kind.SEEK, panel.hot) else Input.Target(Input.Kind.BUTTON, spot())
     }
 
     override fun page(el: Any?): Input.Hold {
@@ -404,21 +473,19 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         }
     }
 
-    /** It hangs on your hand. Over another window's place the two change places; the middle one takes all with it. Pulled towards you or pushed away it comes or goes. */
+    /** It hangs on your hand, and stays where you let go of it; no other one moves. Pulled towards you or pushed away it comes or goes. */
     override fun drag(win: Any?): Input.Hold {
         if (win === keys.sheet) return carry()
         val w = win as WebWindow; val p = hand.pointer; val yaw = w.goalYaw; val pitch = w.goalPitch; val x = p.x; val y = p.y; val depth = hand.depth; val far0 = w.goalFar; val byHand = !finger
-        out.note("GRAB${w.id}"); out.buzz(); moving = w; hand.carrying = true; toward = w
+        out.note("GRAB${w.id}"); out.buzz(); moving = w; hand.carrying = true
         return object : Input.Hold {
             override fun move() {
                 if (byHand) { val k = hand.depth / depth; w.distance(far0 * (if (k > PULL) k / PULL else if (k < 1 / PULL) k * PULL else 1.0).pow(1.6)) }
                 w.glide(yaw - (p.x - x) / HandPointer.POINTS, pitch - (p.y - y) / HandPointer.POINTS, quick = true)
-                val o = over(w, yaw, pitch); if (o !== toward) { toward = o; out.buzz() }
             }
             override fun end(cancelled: Boolean) {
-                out.note("DROP${w.id}"); moving = null; hand.carrying = false; val o = over(w, yaw, pitch)
-                if (w.follow) place(w) else if (o !== w) ring.swap(w, o) else if (w === ring.middle) { ringYaw = w.goalYaw; ringPitch = w.goalPitch }
-                arrange()
+                out.note("DROP${w.id}"); moving = null; hand.carrying = false
+                if (w.follow) place(w) else spot(w, w.goalYaw, w.goalPitch)
             }
         }
     }
@@ -430,13 +497,18 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         when (el) {
             is Menu.Card -> choose(el)
             is Panel.Card -> set(el)
-            WebWindow.Part.BRING -> { ring.middle?.let { ring.swap(it, w) }; if (windows.any { it.follow }) home() else arrange() }
+            is Dialer.Card -> when (el.kind) {
+                Dialer.Kind.CALL -> { val n = dial.number; if (n != null && !dial.calling) { endTyping(); dial.begin(); out.dial(n, dial.name, if (dial.sims.size > 1) el.n else -1) } }
+                Dialer.Kind.SEARCH -> search()
+                Dialer.Kind.CLEAR -> { dial.press(el); if (searching) keys.show(DIAL, Field("", go = Field.Go.SEARCH)) }
+                else -> { if (el.kind == Dialer.Kind.TAB) endTyping(); dial.press(el) }
+            }
+            is Call.Card -> { out.note("${el.button}"); call.press(el.button); out.call(el.button) }
             WebWindow.Part.FOLLOW -> { out.note(if (w.follow) "STAY${w.id}" else "FOLLOW${w.id}"); followOrStay(w) }
             WebWindow.Part.MORE -> out.more(w)
             WebWindow.Part.BACK -> out.back(w); WebWindow.Part.RELOAD -> out.reload(w); WebWindow.Part.CLOSE -> close(w)
             else -> w.grow.to = (w.grow.to * if (el == WebWindow.Part.BIGGER) WebWindow.STEP else 1 / WebWindow.STEP).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST)
         }
-        if (el == WebWindow.Part.BIGGER || el == WebWindow.Part.SMALLER) arrange()
     }
     private fun set(c: Panel.Card) {
         val i = c.item; val was = panel.now
@@ -449,10 +521,16 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             else -> if (i == Panel.Item.BACK && panel.page == Panel.Page.SITE) panel.hide() else if (panel.press(c)) { follow(was, panel.now); out.changed(panel.now) }
         }
     }
+    /** The room has the size chosen for walking, until the same sign comes again. Never kept: the next start is as chosen. */
+    var walking = false; private set
+    /** Which of the room's sizes it has now. */
+    val room get() = if (walking) panel.now[Choice.WALK] - 1 else panel.now[Choice.ZOOM]
     /** The windows that are open show at once what was chosen. */
     private fun follow(was: Settings, now: Settings) {
+        // (who chooses the room's size wants to see it)
+        if (was[Choice.ZOOM] != now[Choice.ZOOM] || !now.on(Choice.WALK)) walking = false
         hand.reach = now.pinch
-        if (was.size != now.size || was.far != now.far) { for (w in windows) if (!w.closing) { if (was.size != now.size) w.grow.to = now.size; if (was.far != now.far) w.distance(now.far * far / 2.0) }; arrange() }
+        if (was.size != now.size || was.far != now.far) { for (w in windows) if (!w.closing) { if (was.size != now.size) w.grow.to = now.size; if (was.far != now.far) w.distance(now.far * far / 2.0) }; tidy() }
         // (without its sign nobody could bring them back)
         if (!now.on(Choice.TWO)) view.to = 1.0
     }
@@ -461,14 +539,23 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     // Not here yet: lists, drawing (step 9)
     private object Nothing : Input.Hold { override fun move() = Unit }
     override fun scroll(el: Any?, y0: Double): Input.Hold = Nothing
-    /** The slider in the settings: it goes where you point, until you let go. */
+    /** A slider in the settings: it goes where you point, until you let go. */
     override fun seek(el: Any?): Input.Hold {
         if (el is Keyboard.Key) return key(el)
-        out.buzz(); panel.slide(u - WebWindow.W / 2)
+        if (el is Dialer.Card) {
+            out.buzz(); dial.grab(el, v, time)
+            return object : Input.Hold {
+                override fun move() { if (!hand.opening || finger) dial.pull(v, time) }
+                override fun end(cancelled: Boolean) { dial.let(cancelled); if (searching && dial.phone.picked != null) endTyping() }
+            }
+        }
+        val i = (el as Panel.Card).item!!; val loud = i == Panel.Item.VOLUME
+        fun slide() { val was = panel.volume.to; panel.slide(i, u - WebWindow.W / 2); if (loud && panel.volume.to != was) out.volume(panel.volume.to, false) }
+        out.buzz(); slide()
         return object : Input.Hold {
             // (the fingers opening pull the cursor a little: that's no wish)
-            override fun move() { if (!hand.opening || finger) panel.slide(u - WebWindow.W / 2) }
-            override fun end(cancelled: Boolean) = out.changed(panel.now)
+            override fun move() { if (!hand.opening || finger) slide() }
+            override fun end(cancelled: Boolean) { panel.slid(); if (loud) out.volume(panel.volume.to, true) else out.changed(panel.now) }
         }
     }
     override fun draw(): Input.Hold = Nothing
@@ -478,7 +565,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     private fun key(k: Keyboard.Key): Input.Hold {
         typing = k; out.buzz(); var again = time + 450; val e = keys.press(k); if (e != null) send(e)
         when (k.kind) {
-            Keyboard.Kind.GO -> { out.enter(keys.id); if (keys.field.go != Field.Go.ENTER && keys.field.go != Field.Go.SEND && keys.field.go != Field.Go.NEXT) endTyping() }
+            Keyboard.Kind.GO -> { if (keys.id != DIAL) out.enter(keys.id); if (keys.field.go != Field.Go.ENTER && keys.field.go != Field.Go.SEND && keys.field.go != Field.Go.NEXT) endTyping() }
             Keyboard.Kind.CLOSE -> endTyping(true)
             Keyboard.Kind.VOICE -> { keys.listening = !keys.listening; out.listen(keys.listening, keys.hindi) }
             else -> Unit
@@ -493,14 +580,19 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         moving = w; hand.carrying = true; out.buzz()
         return object : Input.Resizing {
             override fun move(d: Double) { w.grow.to = (size * d / far).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST) }
-            override fun end() { moving = null; hand.carrying = false; arrange() }
+            override fun end() { moving = null; hand.carrying = false; if (w.follow) place(w) else spot(w, w.goalYaw, w.goalPitch) }
         }
     }
     override fun box(el: Any?): Any? = null
     override fun front(win: Any) = use(win as WebWindow)
 
     private companion object {
+        /** In the dialer: these act as the fingers meet, or can be pulled. */
+        val AT_ONCE = setOf(Dialer.Kind.ROW, Dialer.Kind.KEY, Dialer.Kind.DELETE)
+        /** The keyboard's "window" while it's there to look for somebody. */
+        const val DIAL = Keyboard.NAMES
         const val SETTLE = 1200L; const val MOST = 9; const val TWICE = 400L; const val BESIDE = 32.0      // points: 4.5 degrees
+        const val NEARLY = 0.3; const val ROUND = 2.4     // (radians) so near a place that place is meant; so far to the side windows find a place by themselves
         const val TOP = 1.0; const val BACK = 1.15        // the upper row: so high may its middle be (radians), so many times as far away
         const val FRONT = 0.92                            // one that follows you: a little nearer than the others
         const val MOST_OF = 0.8                           // so much of a window may you look across before it follows

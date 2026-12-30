@@ -9,8 +9,8 @@ enum class Choice(val count: Int, val usual: Int, val off: Boolean = false) {
     COLOUR(6, 0), GLASS(3, 0), GLOW(3, 1, true), DIM(2, 1, true), SHARP(3, 0), ZOOM(6, 4),
     SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true), FOLLOW(2, 0, true),
     HAND(3, 1, true), HAND_COLOUR(6, 0), CURSOR(3, 1), PINCH(3, 1),
-    PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true),
-    SOUNDS(2, 1, true), BUZZ(4, 2, true)
+    PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true), WALK(4, 3, true),
+    SOUNDS(2, 1, true), BUZZ(4, 2, true), CALLS(2, 1, true), HUSH(2, 1, true), RING(3, 1), TALK(3, 0)
 }
 
 /** What the user has chosen. light: how bright the room is (1: as it is); picks: only what's different from the start. */
@@ -34,10 +34,10 @@ data class Settings(val light: Double = 1.0, val picks: Map<Choice, Int> = empty
    cards as wide as the menu's and where it stands; a card that's on is filled with its colour. Some open a page of cards of
    their own. A pinch on a card takes the next of its choices. Sizes in a window's pixels, from the middle, y down. */
 class Panel(halfW: Double) {
-    enum class Page { MAIN, LOOK, WINDOWS, HANDS, SIGNS, FEEL, PRIVACY,
+    enum class Page { MAIN, LOOK, WINDOWS, HANDS, SIGNS, FEEL, CALLS, PRIVACY,
         /** Not from the first page: about a window's website; and a question. */
         SITE, ASK }
-    enum class Item { LIGHT, FIT, WELCOME, UNDO, RESET, TEXT, BACK, CLEAR, KEEP, DESKTOP, HOME, YES, NO }
+    enum class Item { LIGHT, VOLUME, FIT, WELCOME, UNDO, RESET, TEXT, BACK, CLEAR, KEEP, DESKTOP, HOME, YES, NO }
     /** The website in a window. kept: it's in the menu; full: no more fit there. */
     data class Site(val id: Int, val name: String, val kept: Boolean, val full: Boolean, val desktop: Boolean)
     /** One of the three: a choice, a page to open, or something else. */
@@ -55,15 +55,19 @@ class Panel(halfW: Double) {
         card(e, 0, ROW + 2 * STEP, 4), Card(null, null, Item.BACK, 0.0, ROW + 3 * STEP - 40, Menu.W / 2, 57.0))
     private fun six(a: Choice, b: Choice, c: Choice, d: Choice, e: Choice, f: Choice) = five(a, b, c, d, e).let { it.take(4) + card(e, 0, ROW + 2 * STEP, 2) + card(f, 2, ROW + 2 * STEP, 2) + it.last() }
     private val pages = mapOf(
-        Page.MAIN to listOf(card(Choice.NIGHT, 0, ROW), card(Item.LIGHT, 1, ROW, 2), card(Choice.REST, 3, ROW),
-            card(Page.LOOK, 0, ROW + STEP), card(Page.WINDOWS, 1, ROW + STEP), card(Page.HANDS, 2, ROW + STEP), card(Page.SIGNS, 3, ROW + STEP),
-            card(Page.FEEL, 0, ROW + 2 * STEP), card(Item.FIT, 1, ROW + 2 * STEP), card(Item.WELCOME, 2, ROW + 2 * STEP), card(Page.PRIVACY, 3, ROW + 2 * STEP),
-            card(Item.UNDO, 0, ROW + 3 * STEP, 2), card(Item.RESET, 2, ROW + 3 * STEP, 2)),
+        Page.MAIN to listOf(card(Item.LIGHT, 0, ROW, 2), card(Item.VOLUME, 2, ROW, 2),
+            card(Choice.NIGHT, 0, ROW + STEP), card(Choice.REST, 1, ROW + STEP), card(Page.LOOK, 2, ROW + STEP), card(Page.WINDOWS, 3, ROW + STEP),
+            card(Page.HANDS, 0, ROW + 2 * STEP), card(Page.SIGNS, 1, ROW + 2 * STEP), card(Page.FEEL, 2, ROW + 2 * STEP), card(Page.PRIVACY, 3, ROW + 2 * STEP),
+            card(Page.CALLS, 0, ROW + 3 * STEP, 2), card(Item.FIT, 2, ROW + 3 * STEP), card(Item.WELCOME, 3, ROW + 3 * STEP),
+            card(Item.UNDO, 0, ROW + 4 * STEP - 48, 2, 57.0), card(Item.RESET, 2, ROW + 4 * STEP - 48, 2, 57.0)),
         Page.LOOK to six(Choice.COLOUR, Choice.GLASS, Choice.GLOW, Choice.DIM, Choice.SHARP, Choice.ZOOM),
         Page.WINDOWS to five(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP, Choice.FOLLOW),
         Page.HANDS to four(Choice.HAND, Choice.HAND_COLOUR, Choice.CURSOR, Choice.PINCH),
-        Page.SIGNS to four(Choice.PALM, Choice.FIST, Choice.TWO, Choice.CROSS),
-        Page.FEEL to listOf(card(Choice.SOUNDS, 0, UPPER + STEP / 2, 2), card(Choice.BUZZ, 2, UPPER + STEP / 2, 2), back),
+        Page.SIGNS to five(Choice.PALM, Choice.FIST, Choice.TWO, Choice.CROSS, Choice.WALK),
+        Page.FEEL to listOf(card(Choice.SOUNDS, 0, UPPER, 4), card(Choice.BUZZ, 0, UPPER + STEP, 4), back),
+        // (the two looks are high cards: each shows a picture of what's chosen)
+        Page.CALLS to listOf(card(Choice.RING, 0, ROW + STEP / 2, 2, (HIGH + STEP) / 2), card(Choice.TALK, 2, ROW + STEP / 2, 2, (HIGH + STEP) / 2), card(Choice.CALLS, 0, ROW + 2 * STEP, 2), card(Choice.HUSH, 2, ROW + 2 * STEP, 2),
+            Card(null, null, Item.BACK, 0.0, ROW + 3 * STEP - 40, Menu.W / 2, 57.0)),
         Page.PRIVACY to listOf(Card(null, null, Item.TEXT, 0.0, -70.0, Menu.LEFT, 271.0), back, Card(null, null, Item.CLEAR, Menu.LEFT - 260.0, 284.0, 260.0, 57.0)),
         Page.SITE to listOf(card(Item.KEEP, 0, UPPER, 2), card(Item.DESKTOP, 2, UPPER, 2), card(Item.HOME, 0, UPPER + STEP, 4), back),
         Page.ASK to listOf(Card(null, null, Item.TEXT, 0.0, -90.0, Menu.LEFT, 190.0), card(Item.YES, 0, 232.0, 2, 57.0), card(Item.NO, 2, 232.0, 2, 57.0)))
@@ -103,9 +107,19 @@ class Panel(halfW: Double) {
         else when (c.item) { Item.UNDO -> now = before; Item.RESET -> now = Settings(); Item.BACK -> turn(Page.MAIN); else -> Unit }
         aim(); return now != was
     }
+    fun go(p: Page) = turn(p)
     private fun turn(p: Page) { page = p; asking = 0; cleared = false; hot = null; for (c in cards) { c.hot.set(0.0); c.lit.set(if (on(c)) 1.0 else 0.0) } }
-    /** The slider, pulled to x. */
-    fun slide(x: Double) { now = now.copy(light = DARKEST + (1 - DARKEST) * ((x - BAR_L) / (BAR_R - BAR_L)).coerceIn(0.0, 1.0)); aim() }
+    /** A slider, pulled to x. */
+    fun slide(i: Item, x: Double) {
+        pulled = i; val part = ((x - (if (i == Item.LIGHT) LIGHT_X else VOLUME_X) + BAR_HALF) / (2 * BAR_HALF)).coerceIn(0.0, 1.0)
+        if (i == Item.LIGHT) { now = now.copy(light = DARKEST + (1 - DARKEST) * part); aim() } else volume.to = part
+    }
+    fun slid() { pulled = null }
+    private var pulled: Item? = null
+    /** How loud the phone is, 0 to 1: the phone's own, so it's none of what's kept or undone here. */
+    val volume = Spring(0.5, 0.15)
+    /** As the phone says (not while you're pulling at it). */
+    fun heard(v: Double) { if (pulled != Item.VOLUME) volume.to = v }
     /** How full the slider is. */
     val full get() = ((light.x - DARKEST) / (1 - DARKEST)).coerceIn(0.0, 1.0)
 
@@ -122,15 +136,15 @@ class Panel(halfW: Double) {
     fun step(dt: Long) {
         if (asking > 0) asking = maxOf(asking - dt, 0L)
         for (c in cards) { c.hot.to = if (c === hot) 1.0 else 0.0; c.hot.step(dt); c.lit.to = if (on(c)) 1.0 else 0.0; c.lit.step(dt) }
-        sliding.to = if (hot?.item == Item.LIGHT) 1.0 else 0.0; sliding.step(dt); sheet.step(dt); night.step(dt); light.step(dt)
+        sliding.to = if ((pulled ?: hot?.item) == Item.LIGHT) 1.0 else 0.0; sliding.step(dt); volume.step(dt); sheet.step(dt); night.step(dt); light.step(dt)
     }
 
     companion object {
-        const val HALF_W = Menu.LEFT + 20; const val HALF_H = 479.0
+        const val HALF_W = Menu.LEFT + 20; const val HALF_H = 620.0
         private const val HIGH = 210.0; private const val STEP = HIGH + Menu.GAP
         /** The middle of the first row: of four, and on the pages. */
         private const val ROW = -1.5 * STEP; private const val UPPER = -190.0
-        const val BAR_L = -343.0; const val BAR_R = 343.0; const val BAR_Y = ROW + 55; const val BAR_H = 23.0
+        const val LIGHT_X = -(Menu.W + Menu.GAP); const val VOLUME_X = Menu.W + Menu.GAP; const val BAR_HALF = 343.0; const val BAR_Y = ROW + 55; const val BAR_H = 23.0
         const val DARKEST = 0.15
         /** In the menu's four columns; wide: over so many of them. */
         private fun card(what: Any, column: Int, y: Double, wide: Int = 1, halfH: Double = HIGH / 2): Card {

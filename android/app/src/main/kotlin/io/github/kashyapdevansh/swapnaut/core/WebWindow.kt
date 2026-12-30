@@ -29,9 +29,7 @@ class Spring(var x: Double = 0.0, private val response: Double = 0.3, private va
 class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = null, private val steep: Double = STEEP, bend: Double? = null, private val tilt: Double = 0.0) {
     enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, FOLLOW, MORE, CARD, KEY,
         /** The keyboard, between its keys. */
-        BOARD,
-        /** A window that isn't before you: a pinch on it brings it there. */
-        BRING }
+        BOARD }
     /** Metres from you. */
     var far = far; private set
     val Part.button get() = this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER || this == Part.CLOSE || this == Part.FOLLOW || this == Part.MORE
@@ -76,9 +74,13 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     val goalPitch get() = if (gliding) (if (hurry) hurryPitch else toPitch).to else pitch
     /** From the middle to its left and right ends, with what's beside it, as an angle. */
     // (tilted up or down, its corners reach further round than its middle)
-    private fun round(px: Double): Double { val a = px * pixel; val p = abs(goalPitch); return atan2(sin(a), cos(a) * cos(p) - H / 2 * pixel * sin(p)) }
-    val left get() = round(W / 2 + 30.0)
-    val right get() = round(SIDE_X + 46.0)
+    private fun round(px: Double, pitch: Double): Double { val a = px * pixel; val p = abs(pitch); return atan2(sin(a), cos(a) * cos(p) - H / 2 * pixel * sin(p)) }
+    val left get() = left(goalPitch)
+    val right get() = right(goalPitch)
+    fun left(pitch: Double) = round(W / 2 + 30.0, pitch)
+    fun right(pitch: Double) = round(SIDE_X + 46.0, pitch)
+    /** Its own place, from where all places are counted (see Desk). */
+    var spotYaw = 0.0; var spotPitch = 0.0
     /** A pixel, as an angle. */
     val pixel get() = usual * grow.to / toFar.to
     val tall get() = (H + 200) * usual * grow.to / toFar.to

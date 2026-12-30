@@ -16,6 +16,7 @@ import io.github.kashyapdevansh.swapnaut.core.HandLook
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
+import io.github.kashyapdevansh.swapnaut.core.Dialer
 import io.github.kashyapdevansh.swapnaut.core.Menu
 import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Projection
@@ -99,6 +100,10 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val panelInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val restInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
     fun setPanel(b: android.graphics.Bitmap) = upload(panelInk, b)
     fun setRest(b: android.graphics.Bitmap) = upload(restInk, b)
+    private val callInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    fun setCall(b: android.graphics.Bitmap) = upload(callInk, b)
+    private val dialInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
+    fun setDial(b: android.graphics.Bitmap) = upload(dialInk, b)
     private val board = Program(WindowLook.SHEET, WindowLook.BOARD); private val keysInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val topInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val hotInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
     fun setKeys(b: android.graphics.Bitmap) = upload(keysInk, b)
     fun setTop(b: android.graphics.Bitmap) = upload(topInk, b)
@@ -203,7 +208,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
             for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
-            drawKeys(); drawMenu(); drawPanel(); drawRest()
+            if (!desk.searching) drawKeys(); drawMenu(); drawPanel(); drawDial(); if (desk.searching) drawKeys(); drawRest(); drawCall()
             val win = desk.at
             if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
             if (win != null && desk.finds.x > 0.01) {
@@ -334,7 +339,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private fun larger() {
         if (!view.vr) return
         val a = angle ?: DEFAULT; val full = view.filling(minOf(-a.left, a.right)); val t = SystemClock.elapsedRealtime(); val before = zoom.x
-        val how = if (fit != null || welcome != null) 1 else chosen[Choice.ZOOM]
+        val how = if (fit != null || welcome != null) 1 else desk.room
         zoom.to = when (how) { 0 -> USUAL; 1 -> 1.0; 4 -> full.pow(0.85); else -> full.pow((how - 1) / 4.0) }
         val first = zoomAt == 0L; if (first) zoom.set(zoom.to) else zoom.step((t - zoomAt).coerceAtMost(100)); zoomAt = t
         if (first || zoom.x != before) { view.zoom = zoom.x; desk.larger(zoom.x) }
@@ -382,7 +387,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     private fun drawWindow(win: WebWindow, l: Layer) {
-        val show = win.shown.x * desk.view.x * (welcome?.reveal(win.id) ?: 1.0); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        val show = win.shown.x * desk.view.x * (welcome?.reveal(win.id) ?: 1.0) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
         glBindTexture(GL_TEXTURE_2D, l.texture)
         on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); glUniform1f(glow["edge"], edge); sheet.draw()
 
@@ -416,6 +421,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         card(s, 0.0, Menu.PILL_Y, Menu.PILL_W, Menu.PILL_H, Menu.PILL_H, 0, 0.0, false, 0, false)
         val o = m.star; card(s, o.x, o.y, o.halfW, o.halfH, o.halfH, 0x8ab8ff, o.hot.x, m.hot === o && desk.pressed == WebWindow.Part.CARD, 0, false)
         val g = m.gear; card(s, g.x, g.y, g.halfW, g.halfH, g.halfH, 0x8ab8ff, g.hot.x, m.hot === g && desk.pressed == WebWindow.Part.CARD, 0, false)
+        val p = m.phone; card(s, p.x, p.y, p.halfW, p.halfH, p.halfH, 0x8ab8ff, p.hot.x, m.hot === p && desk.pressed == WebWindow.Part.CARD, 0, false)
         write(s, menuInk, 0.0, (Menu.HIGH + Menu.LOW) / 2, Menu.LEFT + 20, (Menu.LOW - Menu.HIGH) / 2)
     }
     /** The settings, as the menu. (While you choose how bright the room is, it's shown as it will be.) */
@@ -427,8 +433,11 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             card(s, c[i].x, c[i].y, c[i].halfW, c[i].halfH, 42.0, color, c[i].hot.x, c[i] === m.hot && desk.pressed == WebWindow.Part.CARD, 0, false, 0.94 * c[i].lit.x.coerceIn(0.0, 1.0))
         }
         if (m.page == Panel.Page.MAIN) {
-            val wide = (Panel.BAR_R - Panel.BAR_L) / 2; card(s, 0.0, Panel.BAR_Y, wide, Panel.BAR_H, Panel.BAR_H, 0xffffff, 0.0, false, 0, false, 0.2)
-            val half = Panel.BAR_H + (wide - Panel.BAR_H) * m.full; card(s, Panel.BAR_L + half, Panel.BAR_Y, half, Panel.BAR_H, Panel.BAR_H, 0xffffff, 0.0, false, 0, false, 1.0)
+            val wide = Panel.BAR_HALF
+            for (n in 0..1) {
+                val x = if (n == 0) Panel.LIGHT_X else Panel.VOLUME_X; val full = if (n == 0) m.full else m.volume.x.coerceIn(0.0, 1.0); card(s, x, Panel.BAR_Y, wide, Panel.BAR_H, Panel.BAR_H, 0xffffff, 0.0, false, 0, false, 0.2)
+                val half = Panel.BAR_H + (wide - Panel.BAR_H) * full; card(s, x - wide + half, Panel.BAR_Y, half, Panel.BAR_H, Panel.BAR_H, 0xffffff, 0.0, false, 0, false, 1.0)
+            }
         }
         write(s, panelInk, 0.0, 0.0, Panel.HALF_W, Panel.HALF_H)
     }
@@ -450,6 +459,13 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private fun drawRest() {
         val s = desk.rest.sheet; if (s.shown.x <= 0.01) return
         card(s, 0.0, Rest.Y, Rest.W, Rest.H, Rest.H, 0xffb070, 0.35, false, 0, false); write(s, restInk, 0.0, Rest.Y, Rest.W, Rest.H)
+    }
+    /** Whom to call. */
+    private fun drawDial() { val s = desk.dial.sheet; if (s.shown.x <= 0.01) return; darken(s.shown.x * 0.42); write(s, dialInk, 0.0, 0.0, Dialer.HALF_W, Dialer.HALF_H) }
+    /** Somebody calls. While it rings, all the rest steps back. */
+    private fun drawCall() {
+        val m = desk.call; val s = m.sheet; darken(m.hush.x * 0.72); if (s.shown.x <= 0.01) return
+        write(s, callInk, 0.0, 0.0, m.inkW, m.inkH)
     }
     private fun tube(): Layer? { for (i in desk.windows.indices.reversed()) { val w = desk.windows[i]; if (w.app == App.YOUTUBE) return layers[w.id] }; return null }
     private fun card(s: WebWindow, c: Menu.Card, l: Layer?, color: Int) {

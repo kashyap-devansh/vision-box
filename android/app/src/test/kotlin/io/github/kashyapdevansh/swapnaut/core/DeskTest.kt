@@ -188,8 +188,7 @@ class DeskTest {
 
     @Test fun theOneYouUseComesForwardAndClosing() {
         val r = Room(); r.desk.open(2); repeat(120) { r.frame() }; val one = r.desk.windows[0]; val yaw = one.yaw
-        Quat.axis(0.0, 1.0, 0.0, yaw, r.head); r.tap(one, 0.0, 0.0); assertTrue("first it comes", r.log.isEmpty()); assertEquals(1, r.desk.front!!.id); assertEquals(0.0, one.yaw, 1e-3)
-        Quat.identity().copyInto(r.head); r.tap(one, 0.0, 0.0); assertEquals("then its page works", listOf("DOWN", "UP"), r.log); assertTrue(yaw != 0.0)
+        Quat.axis(0.0, 1.0, 0.0, yaw, r.head); r.tap(one, 0.0, 0.0); assertEquals("its page works where it stands", listOf("DOWN", "UP"), r.log); assertEquals(1, r.desk.front!!.id); assertEquals(yaw, one.yaw, 1e-6); assertEquals(0.0, r.desk.windows[0].yaw, 1e-6); assertTrue(yaw != 0.0)
         r.log.clear(); r.tap(one, WebWindow.Part.CLOSE); assertEquals(listOf("closed 1"), r.log); assertEquals(listOf(2), r.desk.windows.map { it.id })
         Quat.identity().copyInto(r.head); r.tap(r.desk.front!!, WebWindow.Part.CLOSE); assertTrue(r.desk.windows.isEmpty()); assertEquals(null, r.desk.at)
         repeat(3) { r.frame() }; assertFalse("only when asked for", r.desk.menu.open); r.desk.showMenu(); repeat(60) { r.frame() }; r.log.clear()
@@ -217,34 +216,54 @@ class DeskTest {
         }
     }
 
+    private fun spots(r: Room, but: WebWindow? = null) = r.desk.windows.filter { it !== but }.associate { it.id to listOf(it.yaw, it.pitch, it.far, it.size) }
+    private fun same(what: String, a: Map<Int, List<Double>>, b: Map<Int, List<Double>>) { assertEquals(what, a.keys, b.keys); for ((id, p) in a) for (k in p.indices) assertEquals("$what: $id", p[k], b.getValue(id)[k], 1e-6) }
+
     /** In the headset, and in the hand (see RoomView). */
-    @Test fun theyStandAroundYouThenInASecondRow() = listOf(1.0, 0.64).forEach { size ->
-        val r = Room(size, 2.0); for (i in 2..5) { r.desk.open(i); repeat(120) { r.frame() } }
-        val w = r.desk.windows
+    @Test fun newOnesFindAPlaceAroundYouThenAbove() = listOf(1.0, 0.64).forEach { size ->
+        val r = Room(size, 2.0); val w = r.desk.windows
         fun low() = w.filter { it.pitch < 0.2 }
-        fun high() = w.filter { it.pitch > 0.3 }
-        apart(w); clear(w); assertEquals(5, low().size); assertEquals("two on each side", listOf(2, 2), listOf(w.count { it.yaw > 0.1 }, w.count { it.yaw < -0.1 }))
-        for (i in 6..9) {
-            r.desk.open(i); repeat(120) { r.frame() }; clear(w); assertEquals("above the others", i - 5, high().size); assertEquals(5, low().size)
-            val h = high(); assertEquals("around you", 0.0, h.minOf { it.yaw - it.right } + h.maxOf { it.yaw + it.left }, 1e-3)
+        for (i in 2..9) {
+            val before = spots(r); r.desk.open(i); repeat(120) { r.frame() }; clear(w)
+            assertEquals("the new one before you", 0.0, w.last().yaw, 1e-3); assertEquals(minOf(5, i), low().size)
+            assertEquals("only the one in the way moved", 1, before.count { (id, p) -> val o = w.first { it.id == id }; abs(o.yaw - p[0]) > 1e-6 || abs(o.pitch - p[1]) > 1e-6 })
+            if (i == 5) assertEquals("two on each side", listOf(2, 2), listOf(w.count { it.yaw > 0.1 }, w.count { it.yaw < -0.1 }))
         }
-        assertTrue("all as big as before", w.all { it.size == 1.0 && it.goalFar == 2.0 }); assertEquals("before you: the newest", listOf(9), low().filter { abs(it.yaw) < 0.3 }.map { it.id })
-        assertTrue("not behind your back: ${w.map { it.yaw }}", w.all { abs(it.yaw) < 2.25 })
-        // a pinch on one above: it changes places with the one before you
-        val b = high()[0]; val yaw = b.yaw; val pitch = b.pitch; val q = DoubleArray(4); Quat.axis(0.0, 1.0, 0.0, yaw, r.head); Quat.axis(1.0, 0.0, 0.0, pitch, q); Quat.mul(r.head, q, r.head); r.log.clear(); r.tap(b, 0.0, 0.0)
-        assertEquals(0.0, b.yaw, 1e-3); assertEquals(2.0, b.far, 1e-3); assertTrue(b in low()); assertEquals(b, r.desk.front); val nine = w.first { it.id == 9 }; assertEquals(yaw, nine.yaw, 1e-3); assertEquals(pitch, nine.pitch, 1e-3); assertTrue("not for the page", r.log.isEmpty())
-        // looking up steeply: the second row is below
-        Quat.axis(1.0, 0.0, 0.0, 0.5, r.head); r.desk.toFront(); repeat(150) { r.frame() }; if (size == 1.0) assertEquals(4, w.count { it.pitch < b.pitch - 0.4 }); assertEquals(0.0, b.yaw, 1e-3); val o = w.filter { abs(it.yaw) < 1.5 }; clear(o)
-        Quat.identity().copyInto(r.head); r.desk.toFront(); repeat(150) { r.frame() }
-        // closing: the ones above come down
-        while (w.size > 1) { r.desk.close(w[w.size / 2]); repeat(120) { r.frame() }; clear(w); assertEquals("${w.size}", minOf(5, w.size), low().size); assertEquals(1, low().count { abs(it.yaw) < 0.3 })
-            assertTrue("no gaps", abs(low().count { it.yaw > 0.1 } - low().count { it.yaw < -0.1 }) <= 1) }
+        assertTrue("all as big as before", w.all { it.size == 1.0 && it.goalFar == 2.0 })
+        // closing: nobody moves
+        while (w.size > 1) { val gone = w[w.size / 2]; val before = spots(r, gone); r.desk.close(gone); repeat(120) { r.frame() }; same("closed ${gone.id}", before, spots(r)) }
     }
 
-    @Test fun draggedOverAnotherTheyChangePlaces() {
-        val r = Room(); r.desk.open(2); repeat(120) { r.frame() }; r.desk.open(3); repeat(120) { r.frame() }; val c = r.desk.front!!; val o = r.desk.windows.first { it.yaw > 0.3 }; val side = o.yaw
-        r.drag(c, 0.15); assertEquals("a little: all go with it", 0.15, c.yaw, 0.02); assertEquals(side + 0.15, o.yaw, 0.02)
-        r.drag(c, side * 0.8); assertEquals("they change places", side + 0.15, c.yaw, 0.02); assertEquals(0.15, o.yaw, 0.02); apart(r.desk.windows)
+    @Test fun aDraggedWindowMovesAlone() {
+        val r = Room(); for (i in 2..4) { r.desk.open(i); repeat(120) { r.frame() } }; val c = r.desk.front!!; val before = spots(r, c)
+        for ((n, by) in listOf(0.15, 0.6, -1.3, 1.2).withIndex()) { val yaw = c.yaw; r.drag(c, by); assertEquals("there it stays", 0.0, Leash.turn(c.yaw - yaw - by), 0.02); same("drag $n", before, spots(r, c)) }
+        // one at the side as well: the one before you stays; and plus and minus move nobody
+        val o = r.desk.windows.first { it !== c }; val rest = spots(r, o); val yaw = o.yaw; r.drag(o, 0.4); assertEquals(0.0, Leash.turn(o.yaw - yaw - 0.4), 0.02); same("side", rest, spots(r, o))
+        Quat.axis(0.0, 1.0, 0.0, o.yaw, r.head); r.tap(o, WebWindow.Part.BIGGER); assertTrue(o.size > 1.05); same("bigger", rest, spots(r, o))
+    }
+
+    @Test fun aFistBringsThemAsTheyStand() {
+        val r = Room(); for (i in 2..4) { r.desk.open(i); repeat(120) { r.frame() } }; val c = r.desk.windows[1]; r.drag(c, 0.5); val a = r.desk.front!!; assertEquals(c, a)
+        val was = r.desk.windows.associate { it.id to (Leash.turn(it.yaw - a.yaw) to it.pitch - a.pitch) }; Quat.axis(0.0, 1.0, 0.0, -2.2, r.head); r.desk.toFront(); repeat(200) { r.frame() }
+        assertEquals("the one you use before you", 0.0, Leash.turn(a.yaw + 2.2), 1e-3); for (w in r.desk.windows) { assertEquals("${w.id}", was.getValue(w.id).first, Leash.turn(w.yaw - a.yaw), 1e-3); assertEquals(was.getValue(w.id).second, w.pitch - a.pitch, 1e-3) }
+    }
+
+    @Test fun whereYouPutThemTheyComeBack() {
+        val r = Room(); for (i in 2..4) { r.desk.open(i); repeat(120) { r.frame() } }; r.drag(r.desk.windows[0], 0.7); r.drag(r.desk.windows[1], -0.35); Quat.identity().copyInto(r.head); r.desk.toFront(); repeat(200) { r.frame() }
+        val n = Room(); n.desk.close(n.desk.front!!); repeat(60) { n.frame() }; r.desk.places().asReversed().forEach { n.desk.open(it.id, it) }; repeat(120) { n.frame() }
+        val a = spots(r); val b = spots(n); for ((id, p) in a) for (k in p.indices) assertEquals("$id", 0.0, Leash.turn(p[k] - b.getValue(id)[k]), 1e-3)
+    }
+
+    @Test fun allLargerFindPlacesAnew() {
+        val r = Room(); for (i in 2..5) { r.desk.open(i); repeat(120) { r.frame() } }; r.desk.showPanel(); repeat(60) { r.frame() }; val p = r.desk.panel
+        val page = p.cards.first { it.page == Panel.Page.WINDOWS }; r.tap(p.sheet, page.x, page.y); val c = p.cards.first { it.choice == Choice.SIZE }; r.tap(p.sheet, c.x, c.y); repeat(120) { r.frame() }
+        assertEquals(1.25, r.desk.windows[0].size, 1e-3); clear(r.desk.windows)
+    }
+
+    /** The room is shown larger, the windows smaller: side by side they stay. */
+    @Test fun aLargerRoomKeepsThemSideBySide() {
+        val r = Room(1.0, 2.0); for (i in 2..4) { r.desk.open(i); repeat(120) { r.frame() } }; val w = r.desk.windows; val yaw = w.maxOf { it.yaw }
+        r.desk.larger(1.8); repeat(200) { r.frame() }; clear(w); assertEquals("nearer by as much as they're smaller", yaw * w[0].less, w.maxOf { it.yaw }, 0.03)
     }
 
     private fun Room.sign(pose: String, n: Int = 40) { go(12, "point"); go(n, pose); go(12, "point"); log.remove("UP") }
@@ -258,6 +277,19 @@ class DeskTest {
         // nothing else brings them back, but a window opened or chosen
         r.sign("two"); r.sign("fist"); r.desk.finger(HandPointer.Event.DOWN, 0.0, 0.0); r.frame(); r.desk.finger(HandPointer.Event.UP, 0.0, 0.0); repeat(60) { r.frame() }; assertTrue(r.desk.hidden); assertTrue(r.log.isEmpty()); r.sign("two"); assertFalse(r.desk.hidden)
         r.sign("two"); r.desk.open(7); assertFalse(r.desk.hidden)
+    }
+
+    @Test fun aSignForWalkingAndBack() {
+        val r = Room(); r.desk.panel.set(Settings().with(Choice.ZOOM, 4)); assertEquals(4, r.desk.room)
+        r.sign("horns"); assertEquals("a bit bigger", 2, r.desk.room); assertFalse(r.desk.hidden); assertFalse(r.desk.menu.open); assertEquals("nothing closed or pressed: ${r.log}", 0, r.log.size)
+        for (other in listOf("two", "two", "fist", "crossed")) { r.sign(other); assertEquals(other, 2, r.desk.room) }
+        r.sign("horns"); assertEquals("as chosen", 4, r.desk.room); r.sign("horns", 10); assertEquals("only in passing", 4, r.desk.room)
+        r.desk.panel.set(Settings().with(Choice.WALK, 0)); r.sign("horns"); assertEquals("switched off", 4, r.desk.room)
+    }
+
+    @Test fun noSignIsTakenForAnother() {
+        for (pose in listOf("point", "pinch", "two", "crossed", "flat", "together", "fist", "open")) assertFalse(pose, Hand.horns(Fake.shape(pose)))
+        val l = Fake.look(0, "horns"); assertTrue(Hand.horns(l.shape!!)); assertFalse(Hand.two(l.shape)); assertEquals(0, Hand.crossed(l.points!!, l.shape)); assertFalse(Hand.palm(l.points, l.shape, false, DoubleArray(4)))
     }
 
     @Test fun crossedFingersCloseThemAllForGood() {

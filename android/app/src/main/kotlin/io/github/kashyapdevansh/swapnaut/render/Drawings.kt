@@ -106,6 +106,7 @@ class MenuDrawing(private val context: Context) {
         for (w in m.windows) w.window?.let { write(c, titles(it.id), w.x.toFloat(), (w.y + w.halfH).toFloat() + 42, 29f, (2 * w.halfW).toFloat(), Paint.Align.CENTER) }
         context.sign(c, if (m.own) R.drawable.set_back else R.drawable.set_star, m.star.x.toFloat(), m.star.y.toFloat(), 25f)
         status(c, 0f, Menu.PILL_Y.toFloat(), time, battery); context.sign(c, R.drawable.set_gear, m.gear.x.toFloat(), m.gear.y.toFloat(), 25f)
+        context.sign(c, R.drawable.call_full, m.phone.x.toFloat() - 82, m.phone.y.toFloat(), 22f); write(c, context.getString(R.string.dial), m.phone.x.toFloat() - 44, m.phone.y.toFloat() + 11, 31f, 150f)
         return menu
     }
     /** The website's own sign, or its first letter. */
@@ -210,20 +211,26 @@ class PanelDrawing(private val context: Context) {
         if (k.item == Panel.Item.TEXT && m.page == Panel.Page.ASK) { write(c, m.question.first, 0.0, k.y - 40, 50f, 1400.0, align = Paint.Align.CENTER); return write(c, m.question.second, 0.0, k.y + 40, 36f, 1400.0, soft = true, align = Paint.Align.CENTER) }
         val short = when (k.item) { Panel.Item.YES -> R.string.set_yes; Panel.Item.NO -> R.string.set_no; Panel.Item.CLEAR -> if (m.cleared) R.string.clear_done else if (m.asking > 0) R.string.clear_sure else R.string.clear_all; else -> 0 }
         if (short != 0) return write(c, word(short), k.x, k.y + 13, 38f, 2 * k.halfW - 60, align = Paint.Align.CENTER)
-        if (k.item == Panel.Item.TEXT) return lines(c, k, R.string.privacy_camera to word(R.string.privacy_camera_is), R.string.privacy_mic to word(R.string.privacy_mic_is), R.string.privacy_net to word(R.string.privacy_net_is), R.string.privacy_kept to word(R.string.privacy_kept_is), R.string.privacy_count to word(R.string.privacy_count_is))
+        if (k.item == Panel.Item.TEXT) return lines(c, k, R.string.privacy_camera to word(R.string.privacy_camera_is), R.string.privacy_mic to word(R.string.privacy_mic_is), R.string.privacy_calls to word(R.string.privacy_calls_is), R.string.privacy_net to word(R.string.privacy_net_is), R.string.privacy_kept to word(R.string.privacy_kept_is), R.string.privacy_count to word(R.string.privacy_count_is))
         if (k.item == Panel.Item.BACK) { context.sign(c, R.drawable.set_back, (k.x - k.halfW + 62).toFloat(), k.y.toFloat(), 25f); return write(c, word(R.string.set_back), k.x + 14, k.y + 13, 38f, 230.0, align = Paint.Align.CENTER) }
         val x = k.x - k.halfW + 36; val top = k.y - k.halfH; val room = 2 * k.halfW - 66; val seen = if (m.ready(k)) 255 else 110
         val what: Any = k.choice ?: k.page ?: k.item ?: return; val (sign, name, more) = SAYS[what] ?: return; val h = k.choice
+        if (k.item == Panel.Item.UNDO || k.item == Panel.Item.RESET) { context.sign(c, sign, (x + 26).toFloat(), k.y.toFloat(), 25f, seen); return write(c, word(name), k.x + 20, k.y + 13, 36f, room - 110, align = Paint.Align.CENTER, alpha = seen) }
         context.sign(c, sign, (x + 26).toFloat(), (top + 58).toFloat(), 31f, seen)
-        if (k.item == Panel.Item.LIGHT) return write(c, word(name), x + 74, top + 71, 38f, room - 74)
+        if (k.item == Panel.Item.LIGHT || k.item == Panel.Item.VOLUME) return write(c, word(name), x + 74, top + 71, 38f, room - 74)
         // Of a choice: how many there are and which one it is, as dots
         if (h != null) { val n = m.now[h]; for (i in 0 until h.count) { dot.alpha = if (i == n) 255 else 90; c.drawCircle((k.x + k.halfW - 40 - (h.count - 1 - i) * 24).toFloat(), (top + 58).toFloat(), if (i == n) 8f else 6f, dot) } }
         val s = m.site; val site = when (k.item) { Panel.Item.KEEP -> if (s?.kept == true) R.string.site_kept else if (s?.full == true) R.string.site_full else R.string.site_keep_do; Panel.Item.DESKTOP -> if (s?.desktop == true) R.string.site_desktop_on else R.string.site_desktop_do; else -> 0 }
         val state = when (h) { null -> if (k.item == Panel.Item.HOME) s?.name ?: "" else word(if (site != 0) site else more); Choice.REST -> if (m.now.rest == 0) word(R.string.set_off) else context.getString(R.string.set_minutes, m.now.rest)
             else -> word(OPTIONS.getValue(h)[m.now[h]]) + if (more != 0) "  ·  " + word(if (h == Choice.PALM && !m.now.on(h)) R.string.sign_palm_off else more) else "" }
+        if (h == Choice.RING || h == Choice.TALK) {
+            write(c, word(name), x + 74, top + 52, 38f, room - 190); write(c, word(OPTIONS.getValue(h)[m.now[h]]), x + 74, top + 96, 30f, room - 190, soft = true)
+            return caller.sample(c, RectF((k.x - k.halfW + 26).toFloat(), (top + 122).toFloat(), (k.x + k.halfW - 26).toFloat(), (k.y + k.halfH - 26).toFloat()), m.now, h == Choice.RING)
+        }
         write(c, word(name), x, top + 136, 38f, room, alpha = seen); write(c, state, x, top + 178, 30f, room, soft = true, alpha = seen * 225 / 255)
     }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val caller by lazy { CallDrawing(context) }
     /** A page to read: a word, and what's to say about it. Smaller letters if it's too much. */
     private fun lines(c: Canvas, k: Panel.Card, vararg all: Pair<Int, String>) {
         var size = 33f; val room = (2 * k.halfW - 96).toInt(); var made: List<StaticLayout>
@@ -251,19 +258,21 @@ class PanelDrawing(private val context: Context) {
             Choice.NIGHT to STRENGTH, Choice.COLOUR to COLOURS + R.string.col_silver, Choice.GLASS to listOf(R.string.glass_frosted, R.string.glass_clear, R.string.glass_dark), Choice.GLOW to listOf(R.string.set_off, R.string.opt_normal, R.string.opt_strong), Choice.DIM to SWITCH, Choice.SHARP to listOf(R.string.opt_normal, R.string.sharp_more, R.string.sharp_most), Choice.ZOOM to listOf(R.string.room_usual, R.string.room_desk, R.string.room_bit, R.string.room_bigger, R.string.room_much, R.string.room_full),
             Choice.SIZE to listOf(R.string.opt_small, R.string.opt_normal, R.string.opt_large, R.string.opt_huge), Choice.FAR to listOf(R.string.opt_near, R.string.opt_normal, R.string.opt_far), Choice.SCROLL to listOf(R.string.opt_slow, R.string.opt_normal, R.string.opt_fast), Choice.KEEP to SWITCH, Choice.FOLLOW to SWITCH,
             Choice.HAND to listOf(R.string.set_off, R.string.opt_thin, R.string.opt_bold), Choice.HAND_COLOUR to listOf(R.string.col_white) + COLOURS, Choice.CURSOR to listOf(R.string.opt_small, R.string.opt_normal, R.string.opt_large), Choice.PINCH to listOf(R.string.pinch_easy, R.string.opt_normal, R.string.pinch_firm),
-            Choice.PALM to SWITCH, Choice.FIST to SWITCH, Choice.TWO to SWITCH, Choice.CROSS to SWITCH, Choice.SOUNDS to SWITCH, Choice.BUZZ to STRENGTH)
+            Choice.PALM to SWITCH, Choice.FIST to SWITCH, Choice.TWO to SWITCH, Choice.CROSS to SWITCH, Choice.WALK to listOf(R.string.set_off, R.string.room_usual, R.string.room_desk, R.string.room_bit), Choice.SOUNDS to SWITCH, Choice.BUZZ to STRENGTH, Choice.CALLS to SWITCH, Choice.HUSH to SWITCH, Choice.RING to listOf(R.string.look_name, R.string.look_portrait, R.string.look_card), Choice.TALK to listOf(R.string.talk_above, R.string.talk_side, R.string.talk_bar))
         /** Of each card: its sign, its name, and a few words more (0: none). */
         val SAYS: Map<Any, Triple<Int, Int, Int>> = mapOf(
-            Choice.NIGHT to Triple(R.drawable.set_night, R.string.set_night, 0), Panel.Item.LIGHT to Triple(R.drawable.set_light, R.string.set_light, 0), Choice.REST to Triple(R.drawable.set_rest, R.string.set_rest, 0),
+            Choice.NIGHT to Triple(R.drawable.set_night, R.string.set_night, 0), Panel.Item.LIGHT to Triple(R.drawable.set_light, R.string.set_light, 0), Panel.Item.VOLUME to Triple(R.drawable.set_sounds, R.string.set_volume, 0), Choice.REST to Triple(R.drawable.set_rest, R.string.set_rest, 0),
             Panel.Page.LOOK to Triple(R.drawable.set_look, R.string.set_look, R.string.set_look_do), Panel.Page.WINDOWS to Triple(R.drawable.set_windows, R.string.set_windows, R.string.set_windows_do), Panel.Page.HANDS to Triple(R.drawable.set_hands, R.string.set_hands, R.string.set_hands_do),
-            Panel.Page.SIGNS to Triple(R.drawable.set_signs, R.string.set_signs, R.string.set_signs_do), Panel.Page.FEEL to Triple(R.drawable.set_sounds, R.string.set_feel, R.string.set_feel_do), Panel.Page.PRIVACY to Triple(R.drawable.set_lock, R.string.set_privacy, R.string.set_privacy_do),
-            Panel.Item.FIT to Triple(R.drawable.set_box, R.string.fit, R.string.set_fit_do), Panel.Item.WELCOME to Triple(R.drawable.set_star, R.string.welcome, R.string.set_welcome_do), Panel.Item.UNDO to Triple(R.drawable.set_undo, R.string.set_undo, R.string.set_undo_do), Panel.Item.RESET to Triple(R.drawable.set_star, R.string.set_reset, R.string.set_reset_do),
+            Panel.Page.SIGNS to Triple(R.drawable.set_signs, R.string.set_signs, R.string.set_signs_do), Panel.Page.FEEL to Triple(R.drawable.set_sounds, R.string.set_feel, R.string.set_feel_do), Panel.Page.CALLS to Triple(R.drawable.call_answer, R.string.set_calls, R.string.set_calls_look), Panel.Page.PRIVACY to Triple(R.drawable.set_lock, R.string.set_privacy, R.string.set_privacy_do),
+            Panel.Item.FIT to Triple(R.drawable.set_box, R.string.fit, R.string.set_fit_do), Panel.Item.WELCOME to Triple(R.drawable.set_star, R.string.welcome, R.string.set_welcome_do), Panel.Item.UNDO to Triple(R.drawable.set_undo, R.string.set_undo, 0), Panel.Item.RESET to Triple(R.drawable.set_star, R.string.set_reset, 0),
             Choice.COLOUR to Triple(R.drawable.set_look, R.string.set_colour, R.string.set_colour_do), Choice.GLASS to Triple(R.drawable.set_windows, R.string.set_glass, R.string.set_glass_do), Choice.GLOW to Triple(R.drawable.set_light, R.string.set_glow, R.string.set_glow_do), Choice.DIM to Triple(R.drawable.set_night, R.string.set_dim, R.string.set_dim_do), Choice.SHARP to Triple(R.drawable.set_size, R.string.set_sharp, R.string.set_sharp_do), Choice.ZOOM to Triple(R.drawable.set_box, R.string.set_room, R.string.set_room_do),
             Choice.SIZE to Triple(R.drawable.set_size, R.string.set_size, R.string.set_size_do), Choice.FAR to Triple(R.drawable.set_far, R.string.set_far, R.string.set_far_do), Choice.SCROLL to Triple(R.drawable.set_scroll, R.string.set_scroll, R.string.set_scroll_do), Choice.KEEP to Triple(R.drawable.set_undo, R.string.set_keep, R.string.set_keep_do), Choice.FOLLOW to Triple(R.drawable.set_pin, R.string.set_follow, R.string.set_follow_do),
             Panel.Item.KEEP to Triple(R.drawable.set_star, R.string.site_keep, 0), Panel.Item.DESKTOP to Triple(R.drawable.set_windows, R.string.site_desktop, 0), Panel.Item.HOME to Triple(R.drawable.set_undo, R.string.site_home, 0),
             Choice.HAND to Triple(R.drawable.set_hands, R.string.set_hand, R.string.set_hand_do), Choice.HAND_COLOUR to Triple(R.drawable.set_look, R.string.set_hand_colour, 0), Choice.CURSOR to Triple(R.drawable.set_cursor, R.string.set_cursor, R.string.set_cursor_do), Choice.PINCH to Triple(R.drawable.set_far, R.string.set_pinch, R.string.set_pinch_do),
-            Choice.PALM to Triple(R.drawable.set_hands, R.string.sign_palm, R.string.sign_palm_do), Choice.FIST to Triple(R.drawable.set_hands, R.string.sign_fist, R.string.sign_fist_do), Choice.TWO to Triple(R.drawable.set_signs, R.string.sign_two, R.string.sign_two_do), Choice.CROSS to Triple(R.drawable.set_signs, R.string.sign_cross, R.string.sign_cross_do),
-            Choice.SOUNDS to Triple(R.drawable.set_sounds, R.string.set_sounds, R.string.set_sounds_do), Choice.BUZZ to Triple(R.drawable.set_buzz, R.string.set_buzz, R.string.set_buzz_do))
+            Choice.PALM to Triple(R.drawable.set_hands, R.string.sign_palm, R.string.sign_palm_do), Choice.FIST to Triple(R.drawable.set_hands, R.string.sign_fist, R.string.sign_fist_do), Choice.TWO to Triple(R.drawable.set_signs, R.string.sign_two, R.string.sign_two_do), Choice.CROSS to Triple(R.drawable.set_signs, R.string.sign_cross, R.string.sign_cross_do), Choice.WALK to Triple(R.drawable.set_box, R.string.sign_walk, R.string.sign_walk_do),
+            Choice.SOUNDS to Triple(R.drawable.set_sounds, R.string.set_sounds, R.string.set_sounds_do), Choice.BUZZ to Triple(R.drawable.set_buzz, R.string.set_buzz, R.string.set_buzz_do),
+            Choice.CALLS to Triple(R.drawable.call_answer, R.string.set_calls_in, R.string.set_calls_do), Choice.HUSH to Triple(R.drawable.set_rest, R.string.set_hush, R.string.set_hush_do),
+            Choice.RING to Triple(R.drawable.set_look, R.string.set_ring, R.string.set_ring_do), Choice.TALK to Triple(R.drawable.set_windows, R.string.set_talk, R.string.set_talk_do))
     }
 }
 

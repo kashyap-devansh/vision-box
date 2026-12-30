@@ -37,6 +37,18 @@ class Store(context: Context) {
         get() = prefs.getBoolean("safe", false)
         set(v) { prefs.edit().putBoolean("safe", v).apply() }
 
+    /** The question about phone calls was asked. */
+    var askedCalls: Boolean
+        get() = prefs.getBoolean("asked calls", false)
+        set(v) { prefs.edit().putBoolean("asked calls", v).apply() }
+
+    var askedOver: Boolean
+        get() = prefs.getBoolean("asked over", false)
+        set(v) { prefs.edit().putBoolean("asked over", v).apply() }
+    var askedHush: Boolean
+        get() = prefs.getBoolean("asked hush", false)
+        set(v) { prefs.edit().putBoolean("asked hush", v).apply() }
+
     // (in a file of their own: a test version kept a number called "sounds" in the other one)
     private val chosen = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var settings: Settings
@@ -92,12 +104,12 @@ class Store(context: Context) {
 
     fun windows(all: List<Triple<String, String?, Desk.Place>>) {
         val a = JSONArray()
-        for ((url, app, p) in all) a.put(JSONObject().put("url", url).put("app", app ?: JSONObject.NULL).put("far", p.far).put("size", p.size).put("follow", p.follow))
+        for ((url, app, p) in all) a.put(JSONObject().put("url", url).put("app", app ?: JSONObject.NULL).put("far", p.far).put("size", p.size).put("follow", p.follow).put("yaw", p.yaw).put("pitch", p.pitch).put("back", p.back))
         prefs.edit().putString("windows", a.toString()).apply()
     }
     fun windows(): List<Triple<String, String?, Desk.Place>> = try {
         val a = JSONArray(prefs.getString("windows", null) ?: "[]")
-        List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("far"), o.getDouble("size"), o.optBoolean("follow"))) }
+        List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("far"), o.getDouble("size"), o.optBoolean("follow"), o.optDouble("yaw").takeIf { it.isFinite() }, o.optDouble("pitch", 0.0), o.optDouble("back", 1.0))) }
             .filter { (url, app) -> url.startsWith("https://") && (app == null || app.startsWith(App.OWN) || App.ALL.any { it.id == app }) }
     } catch (_: JSONException) { emptyList() }
 

@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Choice
 
 /** The start screen: full screen, landscape, the screen stays on. */
 class MainActivity : Activity() {
@@ -28,7 +29,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.main)
         findViewById<TextView>(R.id.version).text = version()
         findViewById<View>(R.id.about).setOnClickListener { about() }
-        findViewById<View>(R.id.box).setOnClickListener { fit = false; if (store.safe) enter(true) else safety { enter(true) } }
+        findViewById<View>(R.id.box).setOnClickListener { fit = false; if (store.safe) calls { hush { over { enter(true) } } } else safety { calls { hush { over { enter(true) } } } } }
         findViewById<View>(R.id.sites).setOnClickListener { sites() }
         findViewById<View>(R.id.welcome).setOnClickListener { welcome = true; fit = false; enter(false) }
         findViewById<View>(R.id.fit).setOnClickListener { fit = true; enter(true) }
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == CALLS) return hush { over { enter(true) } }      // (whatever the answer was)
         if (code != CAMERA || results.isEmpty()) return
         if (results[0] == PackageManager.PERMISSION_GRANTED) return open(vr, false)
         val dialog = AlertDialog.Builder(this).setMessage(R.string.camera_why).setNegativeButton(R.string.close, null)
@@ -65,7 +67,7 @@ class MainActivity : Activity() {
 
     private fun open(vr: Boolean, pattern: Boolean) =
         startActivity(Intent(this, RoomActivity::class.java).putExtra(RoomActivity.VR, vr).putExtra(RoomActivity.PATTERN, pattern).putExtra(RoomActivity.FIT, fit).putExtra(RoomActivity.UPRIGHT, intent.getBooleanExtra(RoomActivity.UPRIGHT, false)).putExtra(RoomActivity.WELCOME, welcome || !store.welcomed && !pattern && !choose).putExtra(RoomActivity.SETTINGS, choose).putExtra(RoomActivity.REST, pattern && intent.getBooleanExtra(RoomActivity.REST, false)).also { welcome = false; choose = false }
-            .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)).apply { if (intent.hasExtra(RoomActivity.SHARP)) putExtra(RoomActivity.SHARP, intent.getIntExtra(RoomActivity.SHARP, 0).coerceIn(0, 2)); intent.getStringArrayExtra(RoomActivity.OPEN)?.let { putExtra(RoomActivity.OPEN, it) } })
+            .putExtra(RoomActivity.CPU, intent.getBooleanExtra(RoomActivity.CPU, false)).apply { intent.getStringExtra(RoomActivity.CALL)?.let { putExtra(RoomActivity.CALL, it) }; if (intent.hasExtra(RoomActivity.SHARP)) putExtra(RoomActivity.SHARP, intent.getIntExtra(RoomActivity.SHARP, 0).coerceIn(0, 2)); intent.getStringArrayExtra(RoomActivity.OPEN)?.let { putExtra(RoomActivity.OPEN, it) } })
 
     /** Before the box goes on for the first time. */
     private fun safety(then: () -> Unit) {
@@ -73,6 +75,32 @@ class MainActivity : Activity() {
         d.findViewById<View>(R.id.ready).setOnClickListener { store.safe = true; d.dismiss(); then() }
         d.show()
     }
+
+    /** Once, while the screen can still be tapped: may calls be answered in the box? */
+    private fun calls(then: () -> Unit) {
+        // (who allowed calls before they could be made here: Android asks at most twice, and mostly not at all)
+        if (store.settings.on(Choice.CALLS) && Calls.allowed(this) && checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), CALLS)
+        if (store.askedCalls || !store.settings.on(Choice.CALLS) || Calls.allowed(this) || !Calls.possible(this)) return then()
+        AlertDialog.Builder(this).setTitle(R.string.call_ask).setMessage(R.string.call_ask_why).setPositiveButton(R.string.call_ask_yes) { _, _ -> store.askedCalls = true; requestPermissions(Calls.NEEDS, CALLS) }
+            .setNegativeButton(R.string.call_ask_no) { _, _ -> store.askedCalls = true; then() }.show()
+    }
+
+    /** Once too: may the phone's own banner stay away? For that a switch in the phone's settings is needed. */
+    private fun hush(then: () -> Unit) {
+        if (store.askedHush || !Hush.POSSIBLE || !store.settings.on(Choice.CALLS) || !store.settings.on(Choice.HUSH) || !Calls.allowed(this) || Hush(this).allowed) return then()
+        AlertDialog.Builder(this).setTitle(R.string.hush_ask).setMessage(R.string.hush_ask_why).setPositiveButton(R.string.hush_ask_yes) { _, _ -> store.askedHush = true
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: android.content.ActivityNotFoundException) { then() } }
+            .setNegativeButton(R.string.call_ask_no) { _, _ -> store.askedHush = true; then() }.show()
+    }
+    /** And once: may we come back before the phone's own call screen? */
+    private fun over(then: () -> Unit) {
+        if (store.askedOver || !store.settings.on(Choice.CALLS) || !Calls.allowed(this) || Settings.canDrawOverlays(this)) return then()
+        AlertDialog.Builder(this).setTitle(R.string.over_ask).setMessage(R.string.over_ask_why).setPositiveButton(R.string.hush_ask_yes) { _, _ -> store.askedOver = true
+            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null))) } catch (_: android.content.ActivityNotFoundException) { then() } }
+            .setNegativeButton(R.string.call_ask_no) { _, _ -> store.askedOver = true; then() }.show()
+    }
+    /** Here no room is on the screen: calls come as always, whatever happened before. */
+    override fun onResume() { super.onResume(); Hush(this).off() }
 
     /** The user's own websites: with the phone in the hand an address can be typed. */
     private fun sites() {
@@ -99,5 +127,5 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private companion object { const val CAMERA = 1; const val TEST = "test" }
+    private companion object { const val CAMERA = 1; const val CALLS = 2; const val TEST = "test" }
 }

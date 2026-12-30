@@ -70,8 +70,8 @@ class Keyboard(halfW: Double, size: Double = 1.0) {
     private val begun get() = if (field.secret) "" else field.before.takeLastWhile { it.isLetter() || it in '\u0900'..'\u0963' }
     private fun think() {
         val list = if (page == Page.HINDI || begun.any { it >= '\u0900' }) devanagari else latin; val b = begun; val low = b.lowercase()
-        words = if (field.secret || field.after.firstOrNull()?.isLetter() == true) emptyList() else list.begin(low).map { w -> if (b.length > 1 && b == b.uppercase() && b != low) w.uppercase() else b + w.drop(b.length) }
-        likely = if (field.secret || page == Page.SIGNS) emptyMap() else list.next(low)
+        words = if (id == NAMES || field.secret || field.after.firstOrNull()?.isLetter() == true) emptyList() else list.begin(low).map { w -> if (b.length > 1 && b == b.uppercase() && b != low) w.uppercase() else b + w.drop(b.length) }
+        likely = if (id == NAMES || field.secret || page == Page.SIGNS) emptyMap() else list.next(low)
         topState++
     }
     /** What the first word would add, in grey behind your text. */
@@ -113,6 +113,8 @@ class Keyboard(halfW: Double, size: Double = 1.0) {
     fun step(dt: Long) { hotness.to = if (hot != null) 1.0 else 0.0; hotness.step(dt); sheet.step(dt) }
 
     companion object {
+        /** In place of a window's number: it types a person's name, and the words of the language are no help. */
+        const val NAMES = Int.MIN_VALUE
         const val HALF_W = 1612.0; const val HALF_H = 530.0
         /** Metres from you; half its width, and how round it's bent, for a window of half a metre's half width 1. */
         const val FAR = 1.32; private const val WIDE = 0.845; private const val BEND = 0.95; private const val TILT = 0.15

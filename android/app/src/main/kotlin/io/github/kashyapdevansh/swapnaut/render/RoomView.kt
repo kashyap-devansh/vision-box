@@ -22,6 +22,7 @@ import androidx.annotation.RequiresApi
 import io.github.kashyapdevansh.swapnaut.R
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
+import io.github.kashyapdevansh.swapnaut.core.Call
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Field
@@ -31,7 +32,10 @@ import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
+import io.github.kashyapdevansh.swapnaut.core.Dialer
 import io.github.kashyapdevansh.swapnaut.core.Panel
+import io.github.kashyapdevansh.swapnaut.core.Person
+import io.github.kashyapdevansh.swapnaut.core.Recent
 import io.github.kashyapdevansh.swapnaut.core.Settings
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
@@ -75,6 +79,11 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun site(i: Panel.Item, id: Int) { post { pages.site(i, id); if (i != Panel.Item.HOME) pages.about(id)?.let { s -> gl.post { if (desk.panel.page == Panel.Page.SITE) desk.panel.about(s) } } } }
         override fun answer(yes: Boolean) { post { pages.answer(yes) } }
         override fun clear() { post { pages.clear() } }
+        override fun call(b: Call.Button) { post { pages.call(b) } }
+        override fun loud() { post { pages.loud() } }
+        override fun volume(v: Double, done: Boolean) { post { pages.volume(v, done) } }
+        override fun people() { post { pages.people() } }
+        override fun dial(number: String, name: String?, sim: Int) { post { pages.dial(number, name, sim) } }
         override fun type(id: Int, e: Keyboard.Edit, n: Int) { post { pages[id]?.type(e, n) } }
         override fun enter(id: Int) { post { pages[id]?.enter() } }
         override fun typed(id: Int, left: Boolean) { post { pages[id]?.typed(left) } }
@@ -98,9 +107,25 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     }
     /** The text box of a page; and what was heard. */
     fun setField(id: Int, f: Field?, n: Int, tapped: Boolean) { gl.post { desk.field(id, f, n, tapped) } }
+    /** What the phone says about calls, and who it is. */
+    fun setCall(s: Call.State, who: String?, number: String? = null, made: Boolean = false) { gl.post { desk.call.made = made; if (s == Call.State.TALKING && desk.dial.calling) desk.dial.hide(); if (desk.call.set(s, who, number)) { tick.thud(); notes += " RING" } } }
+    fun setFace(b: android.graphics.Bitmap?) { gl.post { face = b } }
+    fun setVolume(v: Double) { gl.post { desk.panel.heard(v) } }
+    /** Who can be called. */
+    fun setPeople(all: List<Person>, recents: List<Recent>, refused: Boolean, sims: List<String>) { gl.post { desk.dial.fill(all, recents, refused, sims) } }
+    /** The call didn't begin: why. */
+    fun notDialled(why: Int) { gl.post { if (desk.dial.open) desk.dial.fail(why) else post { say(why) } } }
+    /** For tests: as if the search was pinched, and this typed. */
+    fun search(q: String) { gl.post { desk.testSearch(q) } }
+    fun showDial(tab: Dialer.Tab? = null, typed: String = "") { gl.post { desk.showDial(); if (tab != null) desk.dial.turn(tab); typed.forEach(desk.dial.phone::type) } }
+    /** One more picture of somebody is there. */
+    fun photoCame() { gl.post { photos++ } }
+    private var photos = 0; private var dialState = 0; private val dialer by lazy { PhoneDrawing(context, CallDrawing(context)) }
+    fun setVoice(muted: Boolean) { gl.post { desk.call.muted = muted } }
+    private var face: android.graphics.Bitmap? = null; private val caller = CallDrawing(context)
     fun placeKeys(p: Keyboard.Place?) { gl.post { desk.keys.place = p } }
     fun heard(text: String?) { gl.post { desk.heard(text) } }
-    private val choices = PanelDrawing(context); private var panelState = 0; private var restDrawn = false
+    private val choices = PanelDrawing(context); private var panelState = 0; private var callState = 0; private var restDrawn = false
     private var view: ViewSetup? = null; private val papers = HashMap<Int, Surface>()
     private var handWait = 0.0; private var handChange = 0.0; private var handPainted = 0L; private var handResults = 0L; private var handSpent = 0.0; private var pageCount = 0L
     private val pinches = StringBuilder()     // for the numbers: the gap between the tips at each look in mm; [ closed, ] opened, and how many ms after it happened
@@ -127,6 +152,14 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         fun about(id: Int): Panel.Site?
         fun site(i: Panel.Item, id: Int)
         fun answer(yes: Boolean)
+        fun call(b: Call.Button)
+        fun people()
+        /** Say how loud the phone is, with setVolume; and make it so loud. */
+        fun loud()
+        fun volume(v: Double, done: Boolean)
+        fun dial(number: String, name: String?, sim: Int)
+        /** Somebody's picture, once it's read. (From the drawing thread) */
+        fun photo(of: String): android.graphics.Bitmap?
         fun listen(on: Boolean, hindi: Boolean)
         fun placed(p: Keyboard.Place?)
         fun clear()
@@ -143,7 +176,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     var tried: Int? = null
     /** In the box the smallest picture already has more points than the screen shows of it; a larger one only makes the hand later (4K: by 30 ms). */
     private fun sharpness(s: Settings) = if (vr) 0 else s[Choice.SHARP]
-    fun showPanel() { gl.post { desk.showPanel() } }
+    fun showPanel(page: Panel.Page? = null) { gl.post { desk.showPanel(); if (page != null) desk.panel.go(page) } }
     /** The websites the user keeps in the menu. */
     fun setSites(all: List<App>) { gl.post { desk.menu.sites = all; menuState = 0 } }
     fun ask(title: String, text: String) { gl.post { if (desk.allow == Desk.Allow.ALL) desk.ask(title, text) else post { pages.answer(false) } } }
@@ -242,7 +275,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
             desk.windows.forEach { layer(it.id) }
-            menuState = 0; panelState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; pages.still?.let(r::setStill)
+            menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; pages.still?.let(r::setStill)
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
@@ -315,6 +348,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val p = desk.panel
         if (p.sheet.shown.x > 0.01) { val s = ((p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 31 + (p.site?.hashCode() ?: 0) + p.question.hashCode()) * 2 + (if (p.asking > 0) 64 else 0) + (if (p.cleared) 128 else 0) + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }
         if (!restDrawn && desk.rest.sheet.shown.to == 1.0) { restDrawn = true; r.setRest(choices.rest(p.now.rest)) }
+        val q = desk.dial; if (q.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(q.changes, q.scroll.x.toInt(), q.hot?.kind, q.hot?.n, q.held, q.rolling, down, photos) or 1; if (s != dialState && (q.open || dialState == 0)) { dialState = s; r.setDial(dialer.draw(q, down, pages::photo)) } }
+        val c = desk.call; if (c.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(c.name, c.number, c.shape, c.look, if (c.shape == Call.State.TALKING) c.seconds else 0, c.hot?.button, c.hot != null && down, c.muted, c.made, System.identityHashCode(face)) or 1; if (s != callState && (c.open || callState == 0)) { callState = s; r.setCall(caller.draw(c, face, down)) } }
         var n = 0; var same = true; for (i in desk.windows.indices.reversed()) { if (n == AWAKE) break; if (desk.windows[i].id !in awake) same = false; n++ }
         if (!same || n != awake.size) { val ids = desk.windows.takeLast(AWAKE).map { it.id }.toSet(); awake = ids; post { pages.awake(ids) } }
     }
@@ -328,7 +363,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             val fps = frames / s; val looks = found - handResults; val each = if (looks > 0) (spent - handSpent) / looks else 0.0
             val heat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power.currentThermalStatus else 0
             Log.i(TAG, "fps %.1f late %d camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s%s page %.1f (%d of %d) heat %d state %s %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
-                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " size ${desk.panel.now[Choice.ZOOM]} " + desk.hand.report() + (if (notes.isEmpty()) "" else " did$notes") + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
+                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " size ${desk.room} " + desk.hand.report() + (if (notes.isEmpty()) "" else " did$notes") + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
         }
         pinches.setLength(0); notes = ""; since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
     }

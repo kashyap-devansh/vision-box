@@ -9,13 +9,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.graphics.Bitmap
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.text.format.Formatter
 import android.util.Log
 import android.view.KeyEvent
@@ -30,8 +28,12 @@ import android.webkit.WebView
 import android.webkit.WebViewDatabase
 import android.widget.Toast
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Call
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
+import io.github.kashyapdevansh.swapnaut.core.Dialer
+import io.github.kashyapdevansh.swapnaut.core.Person
+import io.github.kashyapdevansh.swapnaut.core.Recent
 import io.github.kashyapdevansh.swapnaut.core.Field
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
@@ -44,6 +46,7 @@ import io.github.kashyapdevansh.swapnaut.render.RoomView
 import io.github.kashyapdevansh.swapnaut.track.HeadSensor
 import io.github.kashyapdevansh.swapnaut.track.RoomCamera
 import io.github.kashyapdevansh.swapnaut.web.WebPage
+import java.io.File
 
 /** Your room, for both eyes or in the hand. Only opened once the camera is allowed. */
 class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages {
@@ -54,13 +57,17 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // If something fails, the phone must ring again as always
+        val before = Thread.getDefaultUncaughtExceptionHandler(); val held = hush; if (before !is Fails) Thread.setDefaultUncaughtExceptionHandler(Fails(held, before))
         state?.getBundle(NEXT)?.let { intent.putExtras(it); intent.removeExtra(SETTINGS); intent.removeExtra(OPEN) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         vr = intent.getBooleanExtra(VR, false)
+        // (tests over the cable may ask for one of the three looks; nothing of it is kept)
+        val looks = store.settings.let { s -> intent.getStringExtra(CALL)?.firstOrNull { it in '0'..'2' }?.digitToInt()?.let { s.with(Choice.RING, it).with(Choice.TALK, it) } ?: s }
         val head = HeadTrack()
         sensor = HeadSensor(this, head)
         view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays), this, !intent.getBooleanExtra(CPU, false),
-            store.lens ?: Lens.MONSTER, intent.getBooleanExtra(FIT, false), greeting, store.settings) {
+            store.lens ?: Lens.MONSTER, intent.getBooleanExtra(FIT, false), greeting, looks) {
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         sites = store.sites; view.setSites(sites); if (!intent.hasExtra(OPEN)) view.placeKeys(store.keys(vr))
@@ -68,8 +75,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
         view.motion = sensor::report
         setContentView(view)
-        if (intent.getBooleanExtra(SETTINGS, false)) view.showPanel()
         if (intent.getBooleanExtra(REST, false)) view.restSoon()
+        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
@@ -79,6 +86,12 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             there.forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) }
             if (there.isEmpty() && !intent.getBooleanExtra(FIT, false) && store.hint()) Toast.makeText(this, R.string.show_palm, Toast.LENGTH_LONG).show()
         }
+        // (last: a window that opens closes the settings)
+        if (intent.getBooleanExtra(SETTINGS, false)) view.showPanel(if (intent.getStringExtra(CALL)?.startsWith("page") == true) Panel.Page.CALLS else null)
+        if (test == "hear") ear.listen(false)
+        if (test?.startsWith("back") == true) calls.testBack(test.last().digitToInt())
+        if (test == "sims") calls.sims().let { all -> Log.i("Swapnaut", "call: ${all.size} SIMs to choose from, named ${all.count { !it.startsWith("SIM ") }}") }
+        if (test == "dialfind") { view.showDial(); view.postDelayed({ view.search("asha") }, 1500) } else if (testDial) view.showDial(Dialer.Tab.entries[(test?.lastOrNull()?.digitToIntOrNull() ?: 0).coerceIn(0, 2)], if (test?.endsWith("2") == true) "2742" else "")
     }
 
     /** A website in a window of its own. */
@@ -99,7 +112,45 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     private var greeted = false
     /** What was open the last time comes back now. */
     override fun welcomed() { greeted = true; store.welcomed = true; if (store.settings.on(Choice.KEEP)) store.windows().forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) } }
-    override fun changed(s: Settings) { store.settings = s }
+    override fun changed(s: Settings) {
+        val was = store.settings.on(Choice.CALLS); val hid = store.settings.on(Choice.HUSH); store.settings = s
+        if (!hid && s.on(Choice.HUSH) && Hush.POSSIBLE && !hush.allowed) { if (vr) view.say(R.string.hush_in_hand) else hushSettings() }
+        if (was == s.on(Choice.CALLS)) return hush()
+        if (!s.on(Choice.CALLS)) calls.end() else if (calls.allowed) calls.start() else if (vr) view.say(R.string.call_in_hand) else requestPermissions(Calls.NEEDS, CALLS)
+        hush()
+    }
+    private val hush by lazy { Hush(this) }
+    /** The phone's own banner stays away while the room is here. (In tests over the cable only when asked) */
+    private fun hush() { if (front && store.settings.on(Choice.HUSH) && (calls.on && !intent.getBooleanExtra(PATTERN, false) || intent.getStringExtra(CALL) == "hush")) hush.on() else hush.off() }
+    private fun hushSettings() = try { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: ActivityNotFoundException) { view.say(R.string.call_not) }
+    private val calls: Calls by lazy { Calls(this, vr, hush, object : Calls.Out {
+        override fun call(s: Call.State, name: String?, number: String?) = view.setCall(s, name, number, calls.made).also { talking = s == Call.State.TALKING; loud() }
+        override fun face(b: Bitmap?) = view.setFace(b)
+        override fun voice(muted: Boolean) = view.setVoice(muted)
+        override fun not(why: Int) = if (why == R.string.dial_not) view.notDialled(why) else view.say(why)
+    }) }
+    private fun testFace() = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888).also { b -> val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); c.drawColor(0xffd9a05b.toInt()); p.color = 0xff1f5a57.toInt(); c.drawCircle(150f, 420f, 130f, p); p.color = 0xffbd7a4c.toInt(); c.drawCircle(150f, 190f, 75f, p) }
+    private val people by lazy { People(this) }; private val testDial get() = intent.getStringExtra(CALL)?.startsWith("dial") == true
+    override fun people() {
+        if (testDial) return view.setPeople(PRETEND, PRETEND.take(5).mapIndexed { i, p -> Recent(p.number, null, Recent.Kind.entries[i % 3], System.currentTimeMillis() - i * i * 9_000_000L) } + Recent("+91 90000 12345", null, Recent.Kind.MISSED, System.currentTimeMillis() - 400_000_000L), false, listOf("Airtel", "Jio"))
+        // (with the phone in the hand it can be allowed now)
+        val missing = Calls.NEEDS.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }; if (missing && !vr && !intent.getBooleanExtra(PATTERN, false)) requestPermissions(Calls.NEEDS, PEOPLE)
+        val refused = checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED
+        people.later { val all = people.all(); val recents = people.recents(); val sims = calls.sims(); Log.i("Swapnaut", "call: ${all.size} people, ${recents.size} calls, ${sims.size} SIMs to choose from"); view.setPeople(all, recents, refused, sims) }
+    }
+    // The phone's own volume: of what's playing, or of the voice while you talk
+    private val audio by lazy { getSystemService(AudioManager::class.java) }; private var talking = false
+    private val stream get() = if (talking) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
+    override fun loud() { val s = stream; val low = audio.getStreamMinVolume(s); view.setVolume((audio.getStreamVolume(s) - low).toDouble() / (audio.getStreamMaxVolume(s) - low).coerceAtLeast(1)) }
+    override fun volume(v: Double, done: Boolean) {
+        val s = stream; val low = audio.getStreamMinVolume(s); val n = low + Math.round(v * (audio.getStreamMaxVolume(s) - low)).toInt()
+        try { if (n != audio.getStreamVolume(s)) audio.setStreamVolume(s, n, 0) } catch (e: SecurityException) { Log.w("Swapnaut", "volume (${e.javaClass.simpleName})") }
+        // (what the phone made of it: not every one lets it be as loud as you like)
+        if (done) loud()
+    }
+    override fun photo(of: String) = people.photo(of, view::photoCame)
+    override fun dial(number: String, name: String?, sim: Int) { if (testDial) return view.notDialled(R.string.dial_not); val why = calls.place(number, name, sim); if (why != 0) view.notDialled(why) }
+    override fun call(b: Call.Button) { if (!calls.press(b)) view.say(R.string.call_not) }
     private var sites = emptyList<App>(); private val icons = HashMap<String, Bitmap>()
     private fun keepSites(all: List<App>) { sites = all; store.sites = all; view.setSites(all) }
     override fun sign(app: App) = store.signOf(app.url)
@@ -152,39 +203,25 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     }
 
     // Speaking in place of typing: only with the recognizer that works on the phone itself, so no voice goes anywhere
-    private var ear: SpeechRecognizer? = null; private var wanted: Boolean? = null
+    private var wanted: Boolean? = null
+    private val ear by lazy { Ear(this, if (intent.getStringExtra(CALL) == "hear") File("/data/local/tmp/swapnaut/say.pcm") else null) { text, why -> if (text != null) view.heard(text) else deaf(why) } }
     override fun listen(on: Boolean, hindi: Boolean) {
-        if (!on) { ear?.stopListening(); return }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) return deaf(R.string.voice_none)
+        if (!on) return ear.stop()
+        if (!ear.possible) return deaf(R.string.voice_none)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             if (vr) return deaf(R.string.voice_in_hand)
             wanted = hindi; requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE); return
         }
-        val how = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (hindi) "hi-IN" else "en-IN")
-        ear?.destroy(); ear = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { e ->
-            e.setRecognitionListener(object : RecognitionListener {
-                override fun onResults(r: Bundle?) { view.heard(r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()) }
-                override fun onError(code: Int) {
-                    Log.i("Swapnaut", "voice: $code")
-                    if (code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) { e.triggerModelDownload(how); deaf(R.string.voice_load) }
-                    else deaf(if (code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) R.string.voice_none else R.string.voice_not)
-                }
-                override fun onReadyForSpeech(b: Bundle?) = Unit
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(v: Float) = Unit
-                override fun onBufferReceived(b: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
-                override fun onPartialResults(b: Bundle?) = Unit
-                override fun onEvent(t: Int, b: Bundle?) = Unit
-            })
-            e.startListening(how)
-        }
+        ear.listen(hindi)
     }
     // (tests over the cable change nothing of the user's)
     override fun placed(p: Keyboard.Place?) { if (!intent.hasExtra(OPEN)) store.keys(vr, p) }
     private fun deaf(why: Int) { view.heard(null); view.say(why) }
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
-        super.onRequestPermissionsResult(code, permissions, results); val hindi = wanted ?: return; wanted = null
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == PEOPLE) { if (calls.allowed && store.settings.on(Choice.CALLS)) { calls.start(); hush() }; if (results.any { it == PackageManager.PERMISSION_GRANTED }) people(); return }
+        if (code == CALLS) { if (calls.allowed) { calls.start(); hush() } else view.say(R.string.call_refused); return }
+        val hindi = wanted ?: return; wanted = null
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) listen(true, hindi) else deaf(R.string.voice_refused)
     }
 
@@ -228,9 +265,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         sensor.stop()
     }
 
-    override fun onResume() { super.onResume(); front = true; view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
-    override fun onPause() { super.onPause(); front = false; if (ear != null) { ear?.destroy(); ear = null; view.heard(null) }; view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
-    override fun onDestroy() { super.onDestroy(); pages.values.forEach { it.close() }; view.end() }
+    override fun onResume() { super.onResume(); front = true; calls.front = true; hush(); view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
+    override fun onPause() { super.onPause(); front = false; calls.front = false; hush(); if (ear.busy) { ear.end(); view.heard(null) }; view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
+    override fun onDestroy() { super.onDestroy(); calls.end(); people.end(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
     private fun turned() {
@@ -262,6 +299,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         return true
     }
 
-    companion object { const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val SHARP = "sharp"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7; private const val MICROPHONE = 8
+    private class Fails(private val hush: Hush, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler { override fun uncaughtException(t: Thread, e: Throwable) { hush.off(); next?.uncaughtException(t, e) } }
+
+    companion object { const val CALL = "call"; private const val CALLS = 7; private const val PEOPLE = 8; const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val SHARP = "sharp"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7; private const val MICROPHONE = 8
+        private val PRETEND = listOf("Asha Verma", "Ravi Kumar", "Meera Joshi", "Papa", "Kabir Singh", "Neha Gupta", "Arjun Rao", "Dadi", "Kiran Asha").mapIndexed { i, n -> Person(n, "+91 98765 4321$i", i == 0) }
         private const val PRESS = 600 }      // longer is a hand holding the phone
 }

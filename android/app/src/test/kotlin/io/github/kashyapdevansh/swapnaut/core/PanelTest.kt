@@ -11,7 +11,7 @@ import kotlin.math.cos
 
 class PanelTest {
     private class Room {
-        val told = ArrayList<Settings>(); val again = ArrayList<Panel.Item>(); var rests = 0; var opened = 0
+        val told = ArrayList<Settings>(); val again = ArrayList<Panel.Item>(); var rests = 0; var opened = 0; val volumes = ArrayList<Double>(); var dones = 0
         val desk = Desk(object : Desk.Out {
             override fun page(w: WebWindow, a: PageTouch.Action, u: Double, v: Double, t: Long) { throw AssertionError("a page behind it was touched") }
             override fun back(w: WebWindow) = Unit
@@ -24,6 +24,7 @@ class PanelTest {
             override fun changed(s: Settings) { told.add(s) }
             override fun again(i: Panel.Item) { again.add(i) }
             override fun rest() { rests++ }
+            override fun volume(v: Double, done: Boolean) { volumes.add(v); if (done) dones++ }
         }, 0.64, 2.0).also { it.open(1) }
         val head = Quat.identity(); private val eye = DoubleArray(3); var t = 1000L
         fun go(ms: Int) = repeat(ms / 16) { desk.frame(t, head, eye, null, head, t); t += 16 }
@@ -41,7 +42,7 @@ class PanelTest {
     @Test fun theGearOpensThem() {
         val r = Room(); r.desk.showMenu(); r.go(600); val g = r.desk.menu.gear; r.tap(r.desk.menu.sheet, g.x, g.y)
         assertTrue(r.desk.panel.open); assertFalse(r.desk.menu.open); assertEquals("as large as the menu", r.desk.menu.sheet.scale, r.desk.panel.sheet.scale, 0.0); assertEquals(0, r.opened)
-        r.go(600); r.tap(r.desk.panel.sheet, 0.0, 700.0); assertFalse("beside it: away", r.desk.panel.open)
+        r.go(600); r.tap(r.desk.panel.sheet, 0.0, 740.0); assertFalse("beside it: away", r.desk.panel.open)
     }
 
     @Test fun cardsSwitchAndEverythingGoesBack() {
@@ -70,10 +71,17 @@ class PanelTest {
 
     @Test fun theLightFollowsTheFinger() {
         val r = Room(); r.desk.showPanel(); r.go(600); val p = r.desk.panel; val y = Panel.BAR_Y
-        r.touch(p.sheet, HandPointer.Event.DOWN, 0.0, y); assertEquals((1 + Panel.DARKEST) / 2, p.now.light, 0.02)
-        r.touch(p.sheet, null, -600.0, y); assertEquals("never quite dark", Panel.DARKEST, p.now.light, 0.001); assertTrue(r.told.isEmpty())
-        r.touch(p.sheet, HandPointer.Event.UP, -600.0, y); assertEquals(1, r.told.size); assertTrue("still open", p.open)
-        r.go(2000); assertEquals(0.0, p.full, 0.01)
+        r.touch(p.sheet, HandPointer.Event.DOWN, Panel.LIGHT_X, y); assertEquals((1 + Panel.DARKEST) / 2, p.now.light, 0.02)
+        r.touch(p.sheet, null, Panel.LIGHT_X - 500, y); assertEquals("never quite dark", Panel.DARKEST, p.now.light, 0.001); assertTrue(r.told.isEmpty())
+        r.touch(p.sheet, HandPointer.Event.UP, Panel.LIGHT_X - 500, y); assertEquals(1, r.told.size); assertTrue("still open", p.open)
+        r.go(2000); assertEquals(0.0, p.full, 0.01); assertTrue(r.volumes.isEmpty())
+    }
+
+    @Test fun theVolumeFollowsTheFinger() {
+        val r = Room(); r.desk.showPanel(); r.go(600); val p = r.desk.panel; val y = Panel.BAR_Y; p.heard(0.3); r.go(1000); assertEquals("as the phone says", 0.3, p.volume.x, 0.01)
+        r.touch(p.sheet, HandPointer.Event.DOWN, Panel.VOLUME_X, y); assertEquals(0.5, r.volumes.last(), 0.02); p.heard(0.9); assertEquals("not torn from your hand", 0.5, p.volume.to, 0.02)
+        r.touch(p.sheet, null, Panel.LIGHT_X, y); assertEquals("quite silent, and the brightness stays", 0.0, r.volumes.last(), 0.0); assertEquals(1.0, p.now.light, 0.0)
+        r.touch(p.sheet, HandPointer.Event.UP, Panel.LIGHT_X, y); assertEquals(1, r.dones); assertFalse("not a thing to undo", p.changed); assertTrue(r.told.isEmpty()); p.heard(0.1); assertEquals(0.1, p.volume.to, 0.0)
     }
 
     @Test fun theBoxAndTheFirstMinuteAgain() {

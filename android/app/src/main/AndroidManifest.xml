@@ -7,6 +7,18 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Only for the keyboard's microphone key, and only asked when it's pressed -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Phone calls in the box: answer and end them, know that it rings, and show who it is. Asked once, with the reason; it works without the last two -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- The phone's own banner for calls stays away while the room is on the screen; the user allows it in the phone's settings -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Only to come back to the room when the phone's own call screen has covered it; for those seconds one see-through dot lies on the screen, nothing else -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- The hand model's library asks for these; nothing here needs them. After updating it, look at the list again:
          aapt2 dump permissions app-release.apk -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
@@ -16,6 +28,13 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+
+    <!-- To find the speech service that works without the net -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -44,7 +63,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.app.action.AUTOMATIC_ZEN_RULE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
+
+        <receiver android:name=".Hush$Look" android:exported="false" />
 
         <activity
             android:name=".RoomActivity"
