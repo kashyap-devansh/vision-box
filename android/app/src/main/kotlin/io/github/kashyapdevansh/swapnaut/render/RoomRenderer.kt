@@ -21,6 +21,7 @@ import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Projection
 import io.github.kashyapdevansh.swapnaut.core.Rest
 import io.github.kashyapdevansh.swapnaut.core.Quat
+import io.github.kashyapdevansh.swapnaut.core.Spring
 import io.github.kashyapdevansh.swapnaut.core.ViewSetup
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
 import io.github.kashyapdevansh.swapnaut.core.Welcome
@@ -32,6 +33,7 @@ import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -144,7 +146,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         camera = SurfaceTexture(cameraTexture)
         android.opengl.Matrix.setIdentityM(uv, 0)
         val most = IntArray(1); glGetIntegerv(GL_MAX_TEXTURE_SIZE, most, 0)
-        val k = view.pixelsPerTan(w)
+        val k = view.pixelsPerTan(w) * (if (view.vr) FINE else 1.0)
         pw = (2 * view.tanX * k).roundToInt().coerceIn(64, most[0]); ph = (2 * view.tanY * k).roundToInt().coerceIn(64, most[0])
         eyeTextures = IntArray(view.eyes) { newTexture(GL_TEXTURE_2D).also { glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, pw, ph) } }
         glGenFramebuffers(view.eyes, frames, 0)
@@ -173,7 +175,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         val shown = pattern || (pictures > 0 && angle != null)
         if (shown) { if (pattern) head.at(seen, taken) else { head.at(pictureTime, taken); pictureAge = seen - pictureTime } }
         if (look != null) { head.at(look.taken, from); Quat.axis(0.0, 0.0, 1.0, -look.rotation * PI / 180, rel); Quat.mul(from, rel, from) }
-        fit?.let { if (it.frame(SystemClock.elapsedRealtime(), look, from, pictureTime / 1_000_000)) reshape(it.lens) }
+        larger(); fit?.let { if (it.frame(SystemClock.elapsedRealtime(), look, from, pictureTime / 1_000_000)) reshape(it.lens) }
         fit?.let { drawFit(it); return }
         // The eyes sit in front of and above the neck, so turning moves them a little too
         Quat.rotate(now, 0.0, NECK_UP, -NECK_FORWARD, middle); middle[1] -= NECK_UP
@@ -190,14 +192,14 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         // (the same blur for both eyes: it has no depth)
         glActiveTexture(GL_TEXTURE0)
         if (shown) {
-            glViewport(0, 0, BACK, bh); glBindFramebuffer(GL_FRAMEBUFFER, backFrame[0]); glClear(GL_COLOR_BUFFER_BIT); drawRoom()
+            glViewport(0, 0, BACK, bh); glBindFramebuffer(GL_FRAMEBUFFER, backFrame[0]); glClear(GL_COLOR_BUFFER_BIT); drawRoom(0.0)
             glBindTexture(GL_TEXTURE_2D, backTexture); glGenerateMipmap(GL_TEXTURE_2D)
         }
         glViewport(0, 0, pw, ph)
         for (e in 0 until view.eyes) {
             glBindFramebuffer(GL_FRAMEBUFFER, frames[e]); glClear(GL_COLOR_BUFFER_BIT)
-            if (shown) drawRoom()
-            Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
+            if (shown) drawRoom(if (view.eyes == 1) 0.0 else (0.5 - e) * EYES / view.zoom / ROOM_FAR)
+            Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES / view.zoom, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
             glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
             for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it) } }
@@ -219,7 +221,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private fun toScreen() {
         glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h); glClear(GL_COLOR_BUFFER_BIT)
         glUseProgram(lens.id); glUniform1i(lens["t"], 0)
-        glUniformMatrix3fv(lens["turn"], 1, false, turn, 0); glUniform2f(lens["reach"], view.tanX.toFloat(), view.tanY.toFloat())
+        glUniformMatrix3fv(lens["turn"], 1, false, turn, 0); glUniform2f(lens["reach"], view.tanX.toFloat(), view.tanY.toFloat()); glUniform1f(lens["zoom"], view.zoom.toFloat())
         glUniform1f(lens["colour"], if (view.vr) view.lens.colour.toFloat() else 0f); glUniform1f(lens["edge"], if (view.vr) 0.03f else 0.0001f)
         val n = desk.panel.night.x.coerceIn(0.0, 1.6).toFloat(); glUniform3f(lens["night"], 1 - .07f * n, 1 - .24f * n, 1 - .45f * n)
         for (e in 0 until view.eyes) {
@@ -327,6 +329,16 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glBindTexture(GL_TEXTURE_2D, sayInk); on(ink, w.sheet, 0f, 0f, SAY_W, SAY_H, w.sheet.shown.x); glUniform4f(ink["card"], 0f, 0f, SAY_W, SAY_H); sheet.draw()
     }
 
+    // The room as large as chosen; all grows or shrinks together, softly. (Lens setup and first minute: as it is)
+    private val zoom = Spring(1.0, 0.7); private var zoomAt = 0L
+    private fun larger() {
+        if (!view.vr) return
+        val a = angle ?: DEFAULT; val full = view.filling(minOf(-a.left, a.right)); val t = SystemClock.elapsedRealtime(); val before = zoom.x
+        val how = if (fit != null || welcome != null) 1 else chosen[Choice.ZOOM]
+        zoom.to = when (how) { 0 -> USUAL; 1 -> 1.0; 4 -> full.pow(0.85); else -> full.pow((how - 1) / 4.0) }
+        val first = zoomAt == 0L; if (first) zoom.set(zoom.to) else zoom.step((t - zoomAt).coerceAtMost(100)); zoomAt = t
+        if (first || zoom.x != before) { view.zoom = zoom.x; desk.larger(zoom.x) }
+    }
     private fun reshape(l: Lens) { view.lens = l; screens.forEach { it.close() }; screens = List(view.eyes) { view.mesh(it).let { m -> Mesh(m.vertices, m.indices, 2, 2) } } }
     /** Stays before your eyes however you turn: it's about the box, not the room. */
     private fun drawFit(f: Fit) {
@@ -349,12 +361,13 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     /** The camera's picture, in the direction the phone pointed when it was taken. */
-    private fun drawRoom() {
-        val a = angle ?: DEFAULT
+    // aside: for each eye a little, so the room, your hand in it and the windows are looked at in the same way, not one of them double
+    private fun drawRoom(aside: Double) {
+        val a = angle ?: DEFAULT; val dull = ((welcome?.dark?.x ?: 0.0) / Welcome.DULL).coerceIn(0.0, 1.0).toFloat()
         Quat.between(now, taken, rel)
         Quat.rotate(rel, (a.left + a.right) / 2, (a.bottom + a.top) / 2, -1.0, p)
-        Projection.flat(view.tanX, view.tanY, rel, p[0], p[1], p[2], (a.right - a.left) / 2, (a.top - a.bottom) / 2, tmp, matrix)
-        glUseProgram(room.id); glUniformMatrix4fv(room["m"], 1, false, matrix, 0); glUniform1f(room["dull"], ((welcome?.dark?.x ?: 0.0) / Welcome.DULL).coerceIn(0.0, 1.0).toFloat())
+        Projection.flat(view.tanX, view.tanY, rel, p[0] + aside, p[1], p[2], (a.right - a.left) / 2, (a.top - a.bottom) / 2, tmp, matrix)
+        glUseProgram(room.id); glUniformMatrix4fv(room["m"], 1, false, matrix, 0); glUniform1f(room["dull"], dull)
         if (!pattern) { glBindTexture(GL_TEXTURE_EXTERNAL_OES, cameraTexture); glUniform1i(room["t"], 0); glUniformMatrix4fv(room["uv"], 1, false, uv, 0) }
         square.draw()
     }
@@ -467,7 +480,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
 
     /** Your hand's bones, thin and see-through, over the window that hides it; as far away as the window, so both are sharp. */
     private fun drawHand(far: Double, r: DoubleArray) {
-        val line = when (chosen[Choice.HAND]) { 0 -> return; 1 -> BONE; else -> 2.2 * BONE }
+        val line = when (chosen[Choice.HAND]) { 0 -> return; 1 -> BONE; else -> 2.2 * BONE } / view.zoom
         glUseProgram(bone.id); three(bone["tint"], LINES[chosen[Choice.HAND_COLOUR]]); val n = Hand.BONES
         for (i in n.indices step 2) {
             place(r, n[i], far, a); place(r, n[i + 1], far, b)
@@ -490,6 +503,10 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         /** The hand: white, then blue, violet, pink, orange, green; and which of FULL shows that. */
         private val LINES = intArrayOf(0xbfebff, 0x409eff, 0xa57bff, 0xff6fa8, 0xff9145, 0x4fd994); val HAND_AS = intArrayOf(5, 0, 1, 2, 3, 4)
         private const val WAVE = 240; const val DOTS = 340; const val MOTES = 44; const val SPARKS = 54; const val SAY_W = 900f; const val SAY_H = 210f
+        /** In the box so many times more points than the screen has: through the lenses every one is seen, and letters stay crisp. */
+        private const val FINE = 1.2
+        /** The room is looked at as if so far away (m): as the windows. And the usual size: as in 0.12.4, where the lens was a wrong one, and 6 % more (the user's wish, 30 December 2026). */
+        private const val ROOM_FAR = 2.0; private const val USUAL = 0.94
         private const val EYES = 0.063; const val NECK_UP = 0.075; const val NECK_FORWARD = 0.08; const val BONE = 0.0035; const val BACK = 192
         private val DEFAULT = CameraAngle(-0.46, 0.46, -0.62, 0.62)
 
@@ -551,9 +568,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         private const val WORDS = """#version 300 es
             precision mediump float; in vec2 v; uniform sampler2D t; out vec4 o; void main() { o = texture(t, vec2(v.x, 1. - v.y)); }"""
         private const val LENS_V = """#version 300 es
-            layout(location = 0) in vec2 a; layout(location = 1) in vec2 d; uniform mat3 turn; uniform vec2 reach; uniform float colour;
+            layout(location = 0) in vec2 a; layout(location = 1) in vec2 d; uniform mat3 turn; uniform vec2 reach; uniform float colour; uniform float zoom;
             out vec2 r; out vec2 g; out vec2 b;
-            vec2 at(float s) { vec3 p = turn * vec3(d * s, -1.); return p.xy / max(-p.z, .01) / reach * .5 + .5; }
+            vec2 at(float s) { vec3 p = turn * vec3(d * s / zoom, -1.); return p.xy / max(-p.z, .01) / reach * .5 + .5; }
             void main() { r = at(1. - colour); g = at(1.); b = at(1. + colour); gl_Position = vec4(a, 0., 1.); }"""
         private const val LENS_F = """#version 300 es
             precision highp float; in vec2 r; in vec2 g; in vec2 b; uniform sampler2D t; uniform float edge; uniform vec3 night; out vec4 o;

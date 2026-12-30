@@ -6,7 +6,7 @@ import kotlin.math.max
 /** Something to choose: how many there are, and which one it is at the start. Those that can be switched off have that as 0. */
 enum class Choice(val count: Int, val usual: Int, val off: Boolean = false) {
     NIGHT(4, 0, true), REST(5, 2, true),
-    COLOUR(6, 0), GLASS(3, 0), GLOW(3, 1, true), DIM(2, 1, true), SHARP(3, 0),
+    COLOUR(6, 0), GLASS(3, 0), GLOW(3, 1, true), DIM(2, 1, true), SHARP(3, 0), ZOOM(6, 4),
     SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true), FOLLOW(2, 0, true),
     HAND(3, 1, true), HAND_COLOUR(6, 0), CURSOR(3, 1), PINCH(3, 1),
     PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true),
@@ -53,12 +53,13 @@ class Panel(halfW: Double) {
     private fun four(a: Choice, b: Choice, c: Choice, d: Choice) = listOf(card(a, 0, UPPER, 2), card(b, 2, UPPER, 2), card(c, 0, UPPER + STEP, 2), card(d, 2, UPPER + STEP, 2), back)
     private fun five(a: Choice, b: Choice, c: Choice, d: Choice, e: Choice) = listOf(card(a, 0, ROW, 2), card(b, 2, ROW, 2), card(c, 0, ROW + STEP, 2), card(d, 2, ROW + STEP, 2),
         card(e, 0, ROW + 2 * STEP, 4), Card(null, null, Item.BACK, 0.0, ROW + 3 * STEP - 40, Menu.W / 2, 57.0))
+    private fun six(a: Choice, b: Choice, c: Choice, d: Choice, e: Choice, f: Choice) = five(a, b, c, d, e).let { it.take(4) + card(e, 0, ROW + 2 * STEP, 2) + card(f, 2, ROW + 2 * STEP, 2) + it.last() }
     private val pages = mapOf(
         Page.MAIN to listOf(card(Choice.NIGHT, 0, ROW), card(Item.LIGHT, 1, ROW, 2), card(Choice.REST, 3, ROW),
             card(Page.LOOK, 0, ROW + STEP), card(Page.WINDOWS, 1, ROW + STEP), card(Page.HANDS, 2, ROW + STEP), card(Page.SIGNS, 3, ROW + STEP),
             card(Page.FEEL, 0, ROW + 2 * STEP), card(Item.FIT, 1, ROW + 2 * STEP), card(Item.WELCOME, 2, ROW + 2 * STEP), card(Page.PRIVACY, 3, ROW + 2 * STEP),
             card(Item.UNDO, 0, ROW + 3 * STEP, 2), card(Item.RESET, 2, ROW + 3 * STEP, 2)),
-        Page.LOOK to five(Choice.COLOUR, Choice.GLASS, Choice.GLOW, Choice.DIM, Choice.SHARP),
+        Page.LOOK to six(Choice.COLOUR, Choice.GLASS, Choice.GLOW, Choice.DIM, Choice.SHARP, Choice.ZOOM),
         Page.WINDOWS to five(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP, Choice.FOLLOW),
         Page.HANDS to four(Choice.HAND, Choice.HAND_COLOUR, Choice.CURSOR, Choice.PINCH),
         Page.SIGNS to four(Choice.PALM, Choice.FIST, Choice.TWO, Choice.CROSS),

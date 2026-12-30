@@ -57,4 +57,30 @@ class ViewTest {
         val (x, y) = at(1f, 1f)
         assertTrue(abs(x - 0.8 / 2 / 1.2) < 1e-6 && abs(y - 0.45 / 2 / 0.8) < 1e-6)
     }
+
+    /** The user's box and camera: the room fills the height, and keeps its shape. */
+    @Test fun theRoomFillsTheBox() {
+        val v = ViewSetup(true, w, h, Lens.MONSTER, 0.57); val half = 0.4603; val up = DoubleArray(2); val mid = Lens.MONSTER.apart / w * 2 - 1
+        v.tangents(1, mid, 1.0, up); assertEquals(0.0, up[0], 1e-9); val full = v.filling(half); assertTrue("$full", full in 1.6..2.0 && half * full >= up[1])
+        assertTrue("the picture reaches the edge", v.tanY > up[1] && v.tanY < up[1] * 1.1); val x = v.tanX; val y = v.tanY; val px = v.pixelsPerTan(2800) * x
+        v.zoom = full; assertEquals(x / y, v.tanX / v.tanY, 1e-9); assertEquals("as sharp as before", px, v.pixelsPerTan(2800) * v.tanX, 1e-6)
+        assertEquals("small enough already", 1.0, v.filling(1.5), 0.0)
+    }
+
+    /** All is shown larger: a window made smaller by that looks as before, and is pointed at in the same place. */
+    @Test fun windowsKeepTheirSize() {
+        for (round in listOf(null, 0.9)) {
+            val a = WebWindow(1.0, 2.0, bend = round, tilt = if (round == null) 0.0 else 0.15); val b = WebWindow(1.0, 2.0, bend = round, tilt = if (round == null) 0.0 else 0.15); a.put(0.2, 0.1); b.put(0.2, 0.1); b.less = 0.64
+            assertEquals(a.scale * 0.64, b.scale, 1e-12); assertEquals(a.pixel * 0.64, b.pixel, 1e-12)
+            val eye = DoubleArray(3); val d = doubleArrayOf(b.middle[0], b.middle[1], b.middle[2]); assertTrue(b.meet(eye, d)); assertEquals(WebWindow.W / 2.0, b.u, 1e-6); assertEquals(WebWindow.H / 2.0, b.v, 1e-6)
+            b.less = 1.0; assertEquals(a.scale, b.scale, 1e-12)
+        }
+    }
+
+    /** A laptop 50 cm before the camera is as wide as your eyes, 8.5 cm further back, would see it. */
+    @Test fun theCameraSeesFromYourEyes() {
+        val c = CameraAngle(-0.46, 0.46, -0.61, 0.62); val e = c.fromEyes(); val half = 0.16
+        val inPicture = half / 0.5 / c.top                 // so far from the middle of the picture, as part of its half
+        assertEquals(half / 0.585, inPicture * e.top, 1e-9); assertEquals(c.left / c.top, e.left / e.top, 1e-9)
+    }
 }

@@ -146,6 +146,14 @@
     <string name="col_white">White</string>
     <string name="set_sharp">Room picture</string>
     <string name="set_sharp_do">Sharper needs more battery and warms the phone</string>
+    <string name="set_room">Room size</string>
+    <string name="set_room_do">Larger: less black, but all looks nearer. Only in the VR box</string>
+    <string name="room_usual">Original</string>
+    <string name="room_desk">Laptop</string>
+    <string name="room_bit">A bit bigger</string>
+    <string name="room_much">Much bigger</string>
+    <string name="room_bigger">Bigger</string>
+    <string name="room_full">Full</string>
     <string name="sharp_more">Sharp</string>
     <string name="sharp_most" translatable="false">4K</string>
     <string name="own">My websites</string>

@@ -145,6 +145,14 @@
     <string name="col_white">सफ़ेद</string>
     <string name="set_sharp">कमरे की तस्वीर</string>
     <string name="set_sharp_do">ज़्यादा साफ़ में बैटरी ज़्यादा लगती है और फ़ोन गरम होता है</string>
+    <string name="set_room">कमरे का आकार</string>
+    <string name="set_room_do">बड़ा: कम काला, पर सब पास लगता है। सिर्फ़ VR बॉक्स में</string>
+    <string name="room_usual">मूल</string>
+    <string name="room_desk">लैपटॉप</string>
+    <string name="room_bit">थोड़ा बड़ा</string>
+    <string name="room_much">काफ़ी बड़ा</string>
+    <string name="room_bigger">बड़ा</string>
+    <string name="room_full">पूरा</string>
     <string name="sharp_more">साफ़</string>
     <string name="own">मेरी वेबसाइटें</string>
     <string name="own_hint">पता, जैसे bbc.com</string>

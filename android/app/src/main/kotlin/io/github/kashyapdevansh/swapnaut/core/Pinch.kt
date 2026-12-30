@@ -53,8 +53,9 @@ class PinchGate(private val fists: Boolean = true) {
         val clear0 = if (carrying) d > OFF + 0.008 || was > OFF - 0.005 else if (sliding) open > 0.02 && d > 0.03 else if (loose) open > 0.024 else apart || open > 0.018 && d > 0.022
         // Seen from the side one finger hides the other, and the model guesses how far one is behind: in the picture nothing opened,
         // so that has to last
-        one = if (on && !carrying && flat < 0.2 && parted0) one + 1 else 0
-        val hidden = !carrying && flat < 0.2 && one < 4
+        // (carrying, one wrong look dropped the user's window: 18 mm, then 59, then 21, hardly open in the picture)
+        val shut = if (carrying) 0.3 else 0.2; one = if (on && flat < shut && parted0) one + 1 else 0
+        val hidden = flat < shut && one < if (carrying) 3 else 4
         // Carrying: three looks in a row a little apart are an end too, not only fingers wide open. (One such look is a mistake)
         wide3 = if (on && carrying && open > 0.012 && d > 0.034 && flat > 0.39) wide3 + 1 else 0
         // Fingers that only rest near each other never meet in the picture: that wasn't a pinch

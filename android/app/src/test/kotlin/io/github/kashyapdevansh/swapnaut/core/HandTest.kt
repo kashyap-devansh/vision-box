@@ -279,4 +279,26 @@ class HandTest {
         fun run(share: Int, other: String, of: Int = 10): Boolean { val r = Run(); r.pose("point", 25); for (i in 0 until 60) r.pose(if (i * 7 % of < share) "crossed sideways" else other, 1); return r.h.crossHeld }
         assertTrue("half of them", run(5, "flat sideways")); assertFalse("one in five", run(2, "flat sideways")); assertFalse("a flat hand", run(0, "flat sideways")); assertFalse("others speak against it", run(5, "point sideways"))
     }
+
+    /** The user's window fell though the fingers stayed together: one look said 59 mm, the next 21 (30 December 2026, in the box). */
+    @Test fun oneWrongLookDropsNothing() {
+        // tips so far apart (m), and in the picture so far against the palm
+        fun run(looks: List<Pair<Double, Double>>): Int? {
+            val g = PinchGate(); for (i in 0..5) Fake.shape("point").let { w -> g.step(DoubleArray(42).also { p -> p[19] = 1.0; p[16] = .7 }, w, i * 33L) }
+            for ((i, l) in looks.withIndex()) {
+                val w = Fake.shape("pinch"); val p = DoubleArray(42); p[19] = 1.0; p[16] = l.second
+                w[24] = w[12] + l.first; w[25] = w[13]; w[26] = w[14]
+                val e = g.step(p, w, 200 + i * 33L); if (e == PinchGate.Turn.DOWN) g.carrying = true; if (e == PinchGate.Turn.UP) return i
+            }
+            return null
+        }
+        val held = List(6) { .018 to .15 }
+        assertEquals(null, run(held + (.059 to .24) + (.039 to .20) + (.021 to .15) + held))
+        assertEquals("opened as usual: at once", 6, run(held + (.062 to .7) + (.07 to .8)))
+        assertTrue("opened, but it hardly shows", run(held + List(5) { .062 to .25 })!! <= 8)
+    }
+
+    @Test fun theUpperEdgeCanBeHeldToo() {
+        val w = WebWindow(0.8, 2.0); assertEquals(WebWindow.Part.BAR, w.part(300.0, -40.0)); assertEquals(WebWindow.Part.PAGE, w.part(300.0, 2.0)); assertEquals(WebWindow.Part.NONE, w.part(300.0, -120.0))
+    }
 }

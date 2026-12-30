@@ -49,7 +49,7 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     private fun resize() { val s = choice?.sizes?.get(level) ?: return; texture?.setDefaultBufferSize(s.width, s.height); Log.i(TAG, "Room picture ${s.width} x ${s.height}") }
 
     /** The camera to use, its picture's size and its angle. Null: this phone has no back camera. */
-    class Choice(val id: String, val sizes: List<Size>, val small: Size, val angle: CameraAngle, val orientation: Int)
+    class Choice(val id: String, val sizes: List<Size>, val small: Size, val angle: CameraAngle, val orientation: Int) { fun fromEyes() = Choice(id, sizes, small, angle.fromEyes(), orientation) }
     val choice: Choice? by lazy { try { choose() } catch (e: CameraAccessException) { Log.w(TAG, "No camera list", e); null } }
 
     /** From the time stamped on a picture to when its middle was taken: rows are taken one after the other. */

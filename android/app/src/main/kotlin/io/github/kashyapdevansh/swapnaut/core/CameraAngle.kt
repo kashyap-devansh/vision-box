@@ -22,7 +22,13 @@ class CameraAngle(val left: Double, val right: Double, val bottom: Double, val t
         }
     }
 
+    /** The same picture as your eyes would see it, from behind the camera. It sits in front of them, so it sees all a little too large:
+     *  exactly right for things as far away as a desk. (Headsets measure how far each thing is; with one camera it's one distance for all) */
+    fun fromEyes(behind: Double = BEHIND, desk: Double = DESK): CameraAngle { val k = desk / (desk + behind); return CameraAngle(left * k, right * k, bottom * k, top * k) }
+
     companion object {
+        /** From the camera to your eyes in the box, and from the camera to what your hands do (m). */
+        const val BEHIND = 0.085; const val DESK = 0.5
         /** From the camera's own numbers: focal length and middle in pixels of its sensor (w x h px), how the sensor sits in
          *  the phone (0, 90, 180, 270), and the shape of the picture asked for (long side / short side, cut from the middle). */
         fun of(fx: Double, fy: Double, cx: Double, cy: Double, w: Double, h: Double, orientation: Int, shape: Double): CameraAngle {

@@ -39,12 +39,14 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     var pitch = 0.0; private set
     /** Metres a pixel. */
     var scale = halfW / (W / 2); private set
-    private val usual = scale
+    private val own = scale; private var usual = scale
+    /** All there is is shown larger: so many times smaller it is itself, and looks as before. */
+    var less = 1.0; set(v) { if (field == v) return; field = v; usual = own * v; scale = usual * size; put(yaw, pitch, true) }
     /** 1: as wide as it began. */
     var size = 1.0; private set(v) { field = v; scale = usual * v }
     val turn = Quat.identity(); val middle = DoubleArray(3)
     /** How round it is: usually it bends around you. Bent more, it's a slice of a smaller cylinder, whose middle is here. */
-    private val round = bend; val bend get() = round ?: far; val axis = DoubleArray(3)
+    private val round = bend; val bend get() = if (round != null) round * less else far; val axis = DoubleArray(3)
     var u = 0.0; private set; var v = 0.0; private set
     private val q = Quat.identity(); private val d = DoubleArray(3); private val o = DoubleArray(3); private val undo = Quat.identity()
 
@@ -106,7 +108,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         Quat.axis(0.0, 1.0, 0.0, this.yaw, turn); Quat.axis(1.0, 0.0, 0.0, this.pitch, q); Quat.mul(turn, q, turn)
         Quat.rotate(turn, 0.0, 0.0, -far, middle)
         // (leaning back, like a board on a desk)
-        if (round != null) { Quat.axis(1.0, 0.0, 0.0, -tilt, q); Quat.mul(turn, q, turn); Quat.rotate(turn, 0.0, 0.0, round, axis); for (i in 0..2) axis[i] += middle[i] }
+        if (round != null) { Quat.axis(1.0, 0.0, 0.0, -tilt, q); Quat.mul(turn, q, turn); Quat.rotate(turn, 0.0, 0.0, bend, axis); for (i in 0..2) axis[i] += middle[i] }
     }
 
     /** Where the line from the eye (a place) in the direction dir meets the window's sheet: u, v, also outside the window.
@@ -129,7 +131,9 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
             abs(x + END_X) < 48 && abs(v - BAR_Y) < 50 -> Part.FOLLOW
             abs(x - END_X) < 48 && abs(v - BAR_Y) < 50 -> Part.MORE
             x > -416 && x < 316 && abs(v - BAR_Y) < BAR_H / 2 + 8 -> if (x > BACK_X + 2 * BUTTON - 20) Part.BAR else if (x < BACK_X + BUTTON / 2) Part.BACK else Part.RELOAD
-            abs(x) < 180 && abs(v - GRAB_Y) < 26 -> Part.HANDLE
+            abs(x) < 260 && v > BAR_Y + 50 && v < GRAB_Y + 120 -> Part.HANDLE
+            // Along its upper edge too: a hand down at the handle hangs out of the camera's picture
+            abs(x) < W / 2 && v < 0 && v > -RIM -> Part.BAR
             abs(x - SIDE_X) < 52 && abs(y) < 102 -> if (y < 0) Part.BIGGER else Part.SMALLER
             else -> Part.NONE
         }
@@ -147,7 +151,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         const val W = 1920; const val H = 1080; const val STEEP = PI / 3
         // The same places as in WindowLook.GLASS
         const val BAR_W = 1020; const val END_X = 464; const val BAR_H = 84; const val BAR_Y = H + 84; const val BACK_X = -358; const val BUTTON = 80
-        const val GRAB_Y = H + 152; const val SIDE_X = W / 2 + 92
+        const val GRAB_Y = H + 152; const val RIM = 90.0; const val SIDE_X = W / 2 + 92
         const val SMALLEST = 0.6; const val BIGGEST = 1.5; const val STEP = 1.12
         /** From its middle down to below its handle. */
         const val BELOW = GRAB_Y + 30 - H / 2

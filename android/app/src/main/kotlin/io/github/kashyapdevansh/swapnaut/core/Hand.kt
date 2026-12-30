@@ -87,7 +87,9 @@ object Hand {
      *  enough that they're close; and the bent ones are hidden too: there the model guesses, and says "yes" only now and then. */
     fun crossed(p: DoubleArray, w: DoubleArray): Int {
         if (stretch(w, 8) < 1.08 || stretch(w, 12) < 1.08 || PinchGate.gap(w, 8, 12) > 0.035) return 0
-        val flat = broad(p) > 0.5; val bent = stretch(w, 16) < 1.05 && stretch(w, 20) < 1.05
+        val flat = broad(p) > 0.5; val least = maxOf(stretch(w, 16), stretch(w, 20)); val bent = least < 1.05
+        // (in the box the user's took two seconds: crossed, but measured 1.05 to 1.10, or a few mm to the wrong side)
+        if (flat && least < 1.10 && side(w) < 0.012 && !(bent && side(w) < 0.006)) return 2
         return if (bent && side(w) < if (flat) 0.006 else 0.028) (if (flat) 3 else 2) else if (flat) 0 else 1
     }
     /** How broad the palm is seen, against its length: under 0.4 from its edge. */
@@ -249,7 +251,7 @@ class HandPointer {
             at.copyInto(before); placed = true
         }
         takenAt = t; seenAt = now
-        tooClose = l.tall > CLOSE
+        tooClose = l.tall > CLOSE; if (tooClose) nears++; if (l.cut) cuts++
         if (!visible) { if (++good < SURE) return null; visible = true; tip.reset(); trails = 0; offX = 0.0; offY = 0.0 }
         q.copyInto(pose)
         for (i in 0..20) {
@@ -311,10 +313,10 @@ class HandPointer {
     }
 
     // For the numbers: since the last report, how many looks, with a hand, with one that can't be, and with a palm; and the last hand's facts
-    private var looks = 0; private var found = 0; private var odd = 0; private var palms = 0; private var crosses = 0; private val raws = StringBuilder(); private var tallest = 0.0; private var leftHand = false; private val facts = DoubleArray(4); private val shape = DoubleArray(63)
+    private var looks = 0; private var found = 0; private var odd = 0; private var palms = 0; private var crosses = 0; private var nears = 0; private var cuts = 0; private val raws = StringBuilder(); private var tallest = 0.0; private var leftHand = false; private val facts = DoubleArray(4); private val shape = DoubleArray(63)
     fun report(): String {
-        val s = "hand $found/$looks odd $odd palm $palms cross $crosses".let { if (found == odd) it else it + " (%s faces %.2f broad %.2f stretched %.2f thumb %.3f tall %.2f)".format(java.util.Locale.ROOT, if (leftHand) "left" else "right", facts[0], facts[1], facts[2], facts[3], tallest) + Hand.fingers(shape) + " raw$raws" }
-        looks = 0; found = 0; odd = 0; palms = 0; crosses = 0; raws.setLength(0); return s
+        val s = "hand $found/$looks odd $odd near $nears cut $cuts palm $palms cross $crosses".let { if (found == odd) it else it + " (%s faces %.2f broad %.2f stretched %.2f thumb %.3f tall %.2f)".format(java.util.Locale.ROOT, if (leftHand) "left" else "right", facts[0], facts[1], facts[2], facts[3], tallest) + Hand.fingers(shape) + " raw$raws" }
+        looks = 0; found = 0; odd = 0; palms = 0; crosses = 0; nears = 0; cuts = 0; raws.setLength(0); return s
     }
 
     fun fistTaken() { fistHeld = false }
@@ -323,7 +325,7 @@ class HandPointer {
      *  holding: something is being held, so a lost hand gets more patience. */
     fun frame(now: Long, picture: Long, holding: Boolean, event: Event?): Event? {
         if (other && now - otherSeen > OTHER) { other = false; otherGate.lost(now) }
-        if (visible && now - seenAt > (if (holding) HOLD else KEEP)) {
+        if (visible && now - seenAt > (if (holding && carrying) CARRY else if (holding) HOLD else KEEP)) {
             val opened = opening      // the hand went out of sight letting go: that's an end, not a mistake
             return if (forget(now) == null && !holding) null else if (opened) Event.UP else Event.CANCEL
         }
@@ -372,7 +374,7 @@ class HandPointer {
         const val MEANT = 14.0
         private val PALM = intArrayOf(0, 5, 9, 13, 17)
         const val SURE = 3; const val JUMP = 0.25; const val CLOSE = 0.6
-        const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val FIST = 1000L; const val PALM_HELD = 500L; const val TWO_HELD = 500L; const val CROSS_CLEAR = 230L; const val CROSS_HELD = 450L; const val OPENING = 200L
+        const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val CARRY = 1400L; const val FIST = 1000L; const val PALM_HELD = 500L; const val TWO_HELD = 500L; const val CROSS_CLEAR = 230L; const val CROSS_HELD = 450L; const val OPENING = 200L
         const val BACK = 120L; const val LOCK = 120L;
         private const val TRAIL = 40; private const val LOOKS = 16; private const val SHAKE = 8.0
         private const val ROUND = 2 * PI * POINTS

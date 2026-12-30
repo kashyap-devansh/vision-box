@@ -28,7 +28,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.main)
         findViewById<TextView>(R.id.version).text = version()
         findViewById<View>(R.id.about).setOnClickListener { about() }
-        findViewById<View>(R.id.box).setOnClickListener { fit = store.lens == null; if (store.safe) enter(true) else safety { enter(true) } }
+        findViewById<View>(R.id.box).setOnClickListener { fit = false; if (store.safe) enter(true) else safety { enter(true) } }
         findViewById<View>(R.id.sites).setOnClickListener { sites() }
         findViewById<View>(R.id.welcome).setOnClickListener { welcome = true; fit = false; enter(false) }
         findViewById<View>(R.id.fit).setOnClickListener { fit = true; enter(true) }

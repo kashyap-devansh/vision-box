@@ -62,7 +62,9 @@ object WindowLook {
     const val PAGE = """#version 300 es
         precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform vec4 touched; out vec4 o;
         $ROUND
-        void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec3 c = mix(vec3(.05, .052, .07), texture(t, vec2(at.x, 1. - at.y)).rgb, ready) * lamp;
+        void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec2 k = vec2(at.x, 1. - at.y);
+          // Shown much smaller than it was drawn it would be soft: a finer copy, and its edges a little stronger
+          vec3 fine = texture(t, k, -.7).rgb; vec3 soft = texture(t, k, .9).rgb; vec3 c = mix(vec3(.05, .052, .07), clamp(fine + (fine - soft) * .3, 0., 1.), ready) * lamp;
           float r = length(q - touched.xy); c = mix(c, vec3(1.), smoothstep(16., 0., abs(r - touched.z)) * touched.w * .6);
           o = vec4(c, 1.) * cover(d) * show; }"""
 
@@ -93,7 +95,7 @@ object WindowLook {
     /** What's written on the menu. card: the middle and half size of the drawing. */
     const val INK = """#version 300 es
         precision highp float; in vec2 q; uniform sampler2D t; uniform vec4 card; uniform float show; out vec4 o;
-        void main() { o = texture(t, (q - card.xy) / card.zw * .5 + .5) * show; }"""
+        void main() { o = texture(t, (q - card.xy) / card.zw * .5 + .5, -.5) * show; }"""
 
     /** The name, written by light: from left to right each part comes out of a blur, rising a little; later a shine runs over it.
      *  time: seconds since the first letter; gone: how far it has dissolved again. */

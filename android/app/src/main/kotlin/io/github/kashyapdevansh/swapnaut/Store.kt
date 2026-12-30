@@ -43,10 +43,10 @@ class Store(context: Context) {
         get() { var s = Settings(light = chosen.getFloat("light", 1f).toDouble().coerceIn(Panel.DARKEST, 1.0)); for (c in Choice.entries) s = s.with(c, chosen.getInt("pick " + c.name, c.usual)); return s }
         set(s) { val e = chosen.edit().putFloat("light", s.light.toFloat()); for (c in Choice.entries) e.putInt("pick " + c.name, s[c]); e.apply() }
 
-    /** The user's VR box, once it was fitted. */
+    /** The user's VR box, once it was fitted. (A fit made with another box's numbers says nothing about this one) */
     var lens: Lens?
-        get() = if (prefs.contains("apart")) Lens().with(prefs.getFloat("apart", 0f).toDouble(), prefs.getFloat("tilt", 0f).toDouble(), prefs.getFloat("bend", 1f).toDouble()) else null
-        set(l) { if (l != null) prefs.edit().putFloat("apart", l.apart.toFloat()).putFloat("tilt", l.tilt.toFloat()).putFloat("bend", l.bend.toFloat()).apply() }
+        get() = if (prefs.getString("box", null) == BOX) Lens.MONSTER.with(prefs.getFloat("apart", 0f).toDouble(), prefs.getFloat("tilt", 0f).toDouble(), prefs.getFloat("bend", 1f).toDouble()) else null
+        set(l) { if (l != null) prefs.edit().putString("box", BOX).putFloat("apart", l.apart.toFloat()).putFloat("tilt", l.tilt.toFloat()).putFloat("bend", l.bend.toFloat()).apply() }
 
     /** Where the user put the keyboard: in the box one place, in the hand another. */
     fun keys(vr: Boolean): Keyboard.Place? { val k = if (vr) "keys box" else "keys hand"; return if (prefs.contains(k)) prefs.getString(k, "")!!.split(' ').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 3 }?.let { Keyboard.Place(it[0], it[1], it[2]) } else null }
@@ -101,7 +101,7 @@ class Store(context: Context) {
             .filter { (url, app) -> url.startsWith("https://") && (app == null || app.startsWith(App.OWN) || App.ALL.any { it.id == app }) }
     } catch (_: JSONException) { emptyList() }
 
-    private companion object { val DESKTOP = setOf("web.whatsapp.com", "photopea.com")      // these want a big screen
+    private companion object { const val BOX = "MonsterVR"; val DESKTOP = setOf("web.whatsapp.com", "photopea.com")      // these want a big screen
         /** Their pages for phones look lost in a wide window, and only want you to open their app. */
         val LATER = setOf("instagram.com", "amazon.in", "flipkart.com") }
 }

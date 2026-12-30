@@ -60,7 +60,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         val head = HeadTrack()
         sensor = HeadSensor(this, head)
         view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays), this, !intent.getBooleanExtra(CPU, false),
-            store.lens ?: Lens(), intent.getBooleanExtra(FIT, false), greeting, store.settings) {
+            store.lens ?: Lens.MONSTER, intent.getBooleanExtra(FIT, false), greeting, store.settings) {
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         sites = store.sites; view.setSites(sites); if (!intent.hasExtra(OPEN)) view.placeKeys(store.keys(vr))

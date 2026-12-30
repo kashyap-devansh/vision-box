@@ -67,7 +67,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val l = renderer?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { l?.close() } } }
         override fun buzz() = tick.buzz()
         override fun open(app: App) { post { pages.open(app) } }
-        override fun changed(s: Settings) { roomCamera.sharp(s[Choice.SHARP]); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
+        override fun changed(s: Settings) { roomCamera.sharp(sharpness(s)); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
         override fun again(i: Panel.Item) { post { pages.again(i == Panel.Item.FIT) } }
         override fun rest() { tick.thud(); restDrawn = false; if (desk.panel.now.on(Choice.SOUNDS)) post { MediaPlayer.create(context, R.raw.first_land)?.apply { setOnCompletionListener { it.release() }; start() } } }
         override fun full() = say(R.string.full)
@@ -141,6 +141,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
     /** For tests: how sharp the room is, without changing the setting. */
     var tried: Int? = null
+    /** In the box the smallest picture already has more points than the screen shows of it; a larger one only makes the hand later (4K: by 30 ms). */
+    private fun sharpness(s: Settings) = if (vr) 0 else s[Choice.SHARP]
     fun showPanel() { gl.post { desk.showPanel() } }
     /** The websites the user keeps in the menu. */
     fun setSites(all: List<App>) { gl.post { desk.menu.sites = all; menuState = 0 } }
@@ -233,7 +235,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             egl = Egl(surface)
             val m = resources.displayMetrics
             fun metres(px: Int, dpi: Float) = px / (if (dpi in 200f..800f) dpi else m.densityDpi.toFloat()) * 0.0254
-            val angle = roomCamera.choice?.angle
+            val camera = roomCamera.choice?.let { if (vr) it.fromEyes() else it }; val angle = camera?.angle
             val setup = ViewSetup(vr, metres(w, m.xdpi), metres(h, m.ydpi), lens, if (angle != null) minOf(angle.top, -angle.bottom) * HAND else 0.57)
             desk.reach = if (vr) 2.0 else kotlin.math.atan(setup.handY)
             val r = RoomRenderer(setup, angle, head, desk, w, h, pattern).also { renderer = it; it.fit = fit; if (fit == null && !greetedOnce) greet(); it.welcome = welcome; if (welcome != null) globe(it) }; greetedOnce = true; view = setup; fitState = null; sayState = null
@@ -241,11 +243,10 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
             desk.windows.forEach { layer(it.id) }
             menuState = 0; panelState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; pages.still?.let(r::setStill)
-            val camera = roomCamera.choice
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
-                roomCamera.sharp(tried ?: desk.panel.now[Choice.SHARP]); roomCamera.start(r.camera, hands?.surface)
+                roomCamera.sharp(tried ?: sharpness(desk.panel.now)); roomCamera.start(r.camera, hands?.surface)
             }
             if (!ticking) { ticking = true; next() }
         } catch (e: IllegalStateException) { Log.e(TAG, "Drawing can't start", e); close(); post(onFail) }
@@ -327,7 +328,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             val fps = frames / s; val looks = found - handResults; val each = if (looks > 0) (spent - handSpent) / looks else 0.0
             val heat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power.currentThermalStatus else 0
             Log.i(TAG, "fps %.1f late %d camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s%s page %.1f (%d of %d) heat %d state %s %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
-                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " " + desk.hand.report() + (if (notes.isEmpty()) "" else " did$notes") + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
+                looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " size ${desk.panel.now[Choice.ZOOM]} " + desk.hand.report() + (if (notes.isEmpty()) "" else " did$notes") + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
         }
         pinches.setLength(0); notes = ""; since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
     }

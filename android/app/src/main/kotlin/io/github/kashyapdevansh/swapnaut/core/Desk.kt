@@ -160,13 +160,16 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
-        hideMenu(); if (place == null) panel.hide(); view.to = 1.0; val w = WebWindow(halfW, far, id, app)
+        hideMenu(); if (place == null) panel.hide(); view.to = 1.0; val w = WebWindow(halfW, far, id, app); w.less = less
         if (place != null) { w.set(place.size, place.far); windows.add(0, w); ring.add(w); if (ring.middle === w) here(w) }
         else { w.set(panel.now.size, panel.now.far * far / 2.0); windows.add(w); ring.open(w); here(w) }
         // It appears where it belongs, the others glide
         w.put(ringYaw, ringPitch); w.follow = place?.follow == true; home(); val y = w.goalYaw; val p = w.goalPitch; w.set(w.grow.to, w.goalFar); w.put(y, p)
         shine(); return w
     }
+    /** In the box the room is shown larger, and all that's in it: windows and menus are made smaller by that, and look as before. */
+    fun larger(zoom: Double) { less = ROOMY * minOf(1.0, 1 / zoom); for (w in windows) w.less = less; menu.sheet.less = less; panel.sheet.less = less; rest.sheet.less = less; keys.sheet.less = less; if (windows.isNotEmpty()) home() }
+    private var less = 1.0
     /** The middle of it all is where you look. */
     private fun here(w: WebWindow) { ringYaw = Quat.yaw(gaze); ringPitch = Quat.pitch(gaze) + lift(w) }
 
@@ -383,7 +386,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     private fun on(w: WebWindow) { cursor = true; at = w; u = w.u; v = w.v }
 
     override fun target(): Input.Target = when (over) {
-        WebWindow.Part.NONE, WebWindow.Part.BOARD -> { out.note("NOTHING"); Input.Target(Input.Kind.NOTHING) }
+        WebWindow.Part.NONE, WebWindow.Part.BOARD -> { out.note("NOTHING@${(u - WebWindow.W / 2).toInt()},${(v - WebWindow.H / 2).toInt()}"); Input.Target(Input.Kind.NOTHING) }
         WebWindow.Part.KEY -> Input.Target(Input.Kind.SEEK, keys.hot)
         WebWindow.Part.PAGE -> Input.Target(Input.Kind.PAGE, at)
         WebWindow.Part.BAR, WebWindow.Part.HANDLE -> Input.Target(Input.Kind.GRAB, win = at)
@@ -502,7 +505,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         const val FRONT = 0.92                            // one that follows you: a little nearer than the others
         const val MOST_OF = 0.8                           // so much of a window may you look across before it follows
         const val GAP = 0.02                              // between two windows (radians)
-        const val HOME = 0.06; const val KEYS_FAR = 2.0    // so near its own place the keyboard goes back to it; so far away it may be
+        /** Windows in the box: so the room is seen around them, and a hand at their edges by the camera. */
+        const val ROOMY = 0.87; const val HOME = 0.06; const val KEYS_FAR = 2.0    // so near its own place the keyboard goes back to it; so far away it may be
         const val LOWEST = 0.5                            // the keyboard's middle, below the window's (radians)
         const val PULL = 1.2                              // so much nearer or further may the hand be before the window comes or goes
     }
