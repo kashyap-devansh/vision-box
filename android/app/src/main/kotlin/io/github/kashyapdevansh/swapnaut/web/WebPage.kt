@@ -123,8 +123,12 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         eyes.removeCallbacksAndMessages(null); val s = show ?: return; val v = s.web ?: return
         // (full screen from a part of the page that's another website: it can't be asked, but it can be heard)
         v.evaluateJavascript(PLAYS) { r -> if (show?.web === v && !still) plays(r == "1" || s.isFull && activity.getSystemService(AudioManager::class.java).isMusicActive) }
-        eyes.postDelayed(::look, 1000)
+        clear(v); eyes.postDelayed(::look, 1000)
     }
+    private var see = 0.0; private var was = 0.0
+    override fun glass(see: Double) { this.see = see; clear(show?.web) }
+    /** The page's own script looks after it from then on; asked again now and then, for a new page. */
+    private fun clear(v: WebView?) { if (v == null || see == 0.0 && was == 0.0) return; was = see; v.evaluateJavascript("$GLASS($see)", null) }
     private var still = false
     private fun rest() { still = true; eyes.removeCallbacksAndMessages(null); plays(false) }
 
@@ -206,6 +210,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                 return true
             }
             override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) { fitLetters(v, url ?: start); val s = site(url); if (s != site) title = ""; site = s; tell() }
+            override fun onPageCommitVisible(v: WebView, url: String?) = clear(v)
             override fun onPageFinished(v: WebView, url: String?) { if (forgetting) { forgetting = false; v.clearHistory() } }
             /** The page crashed. Without this the whole app would go with it. */
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
@@ -246,6 +251,24 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
               return{b:v.slice(Math.max(0,s-200),s),a:v.slice(s,s+60),g:g}}
             var b='',a='';try{var q=(e.getRootNode().getSelection?e.getRootNode():d).getSelection(),r=q.getRangeAt(0),x=r.cloneRange(),y=r.cloneRange();x.selectNodeContents(e);x.setEnd(r.startContainer,r.startOffset);y.selectNodeContents(e);y.setStart(r.endContainer,r.endOffset);b=x.toString().slice(-200);a=y.toString().slice(0,60)}catch(z){}
             return{b:b,a:a,g:g||'enter'}})"""
+        /** Plain backgrounds (grey, white, black: one colour, no picture) get a share of magenta, which the drawing takes out again: there you see through. Found by asking what lies at
+         *  points all over the page, again after it has changed. Small things of another colour stay solid: buttons; and what's round a video. see 0: as it was. */
+        private const val GLASS = """(function(see){var w=window,g=w.__glass;if(g){if(g.see!=see){g.see=see;g.all()}return}if(!see)return;
+            g=w.__glass={see:see,done:new Map(),busy:0,at:0};var root=null;
+            function read(e){var m=getComputedStyle(e),c=(m.backgroundColor.match(/[\d.]+/g)||[]).map(Number);if(c.length<3||m.backgroundColor.indexOf('rgb')!=0||c.length>3&&c[3]<.8||m.backgroundImage!='none')return -1;
+              return Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2])>36?-1:Math.round(c[0]*.3+c[1]*.59+c[2]*.11)}
+            function paint(e,n){var a=Math.round(g.see*255+(1-g.see)*n),b=Math.round((1-g.see)*n);e.style.setProperty('transition','none','important');e.style.setProperty('background-color','rgb('+a+','+b+','+a+')','important')}
+            function take(e){if(g.done.has(e)||!e.style)return;var n=read(e);if(n<0)return;var r=e.getBoundingClientRect(),W=innerWidth,H=innerHeight,big=r.width*r.height>W*H*.03;if(root===null&&r.width>W*.9&&r.height>H*.5)root=n;
+              if(!big&&!(root!==null&&Math.abs(n-root)<10))return;if(r.width<W*.95&&e.querySelector&&e.querySelector('video'))return;
+              g.done.set(e,[n,e.style.getPropertyValue('background-color'),e.style.getPropertyPriority('background-color'),e.style.getPropertyValue('transition')]);paint(e,n)}
+            function base(){var h=document.documentElement,b=document.body;if(!h||!b||g.done.has(h)||g.done.has(b))return;function none(e){var m=getComputedStyle(e);return m.backgroundImage=='none'&&/^rgba\(.*, 0\)$/.test(m.backgroundColor)}
+              if(none(h)&&none(b)){var n=/dark/.test(getComputedStyle(h).colorScheme)&&matchMedia('(prefers-color-scheme: dark)').matches?18:255;root=n;g.done.set(h,[n,'','','']);paint(h,n)}else{take(h);take(b)}}
+            function look(){g.busy=0;g.at=Date.now();if(!g.see)return;base();var bars=document.querySelectorAll('header,nav,ytm-mobile-topbar-renderer,[class*=header],[class*=topbar],[class*=navbar]');for(var j=0;j<bars.length&&j<60;j++){var q=bars[j].getBoundingClientRect();if(q.width>innerWidth*.6&&q.top<innerHeight*.3&&q.bottom>0)take(bars[j])}
+              for(var y=0;y<11;y++)for(var x=0;x<9;x++){var X=innerWidth*(x+.5)/9,Y=y<5?6+y*22:innerHeight*(y-3.88)/6.4,s=[document];while(s.length){var d=s.pop(),l=d.elementsFromPoint(X,Y);for(var i=l.length-1;i>=0;i--){take(l[i]);if(l[i].shadowRoot&&l[i].shadowRoot!=d)s.push(l[i].shadowRoot)}}}
+              g.done.forEach(function(v,e){if(!e.isConnected)g.done.delete(e)})}
+            function soon(){if(!g.busy)g.busy=setTimeout(look,Math.max(60,g.at+350-Date.now()))}
+            g.all=function(){g.done.forEach(function(v,e){if(g.see)paint(e,v[0]);else{if(v[1])e.style.setProperty('background-color',v[1],v[2]);else e.style.removeProperty('background-color');if(v[3])e.style.setProperty('transition',v[3]);else e.style.removeProperty('transition')}});if(!g.see){g.done.clear();root=null}else soon()};
+            new MutationObserver(soon).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open']});addEventListener('scroll',soon,{passive:true,capture:true});look()})"""
         private const val HOLD = "document.querySelectorAll('video,audio').forEach(function(v){if(!v.paused){v.__held=1;v.pause()}})"
         private const val GO_ON = "document.querySelectorAll('video,audio').forEach(function(v){if(v.__held){v.__held=0;v.play()}})"
         private const val PLAYS = """(function(){var a=innerWidth*innerHeight*.2,v=document.querySelectorAll('video');for(var i=0;i<v.length;i++){var e=v[i],r=e.getBoundingClientRect();

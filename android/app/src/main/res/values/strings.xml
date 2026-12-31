@@ -74,7 +74,7 @@
     <string name="set_privacy_do">What leaves your phone</string>
     <string name="set_back">Back</string>
     <string name="set_look">Look</string>
-    <string name="set_look_do">Colour, glass, light</string>
+    <string name="set_look_do">Style, colour, glass</string>
     <string name="set_windows">Windows</string>
     <string name="set_windows_do">Size, distance, scrolling</string>
     <string name="set_hands">Hands</string>
@@ -84,6 +84,9 @@
     <string name="set_feel">Sound and buzz</string>
     <string name="set_feel_do">What you hear and feel</string>
     <string name="set_reset">Everything as at the start</string>
+    <string name="set_style">Window style</string>
+    <string name="set_style_do">Menus and keyboard too</string>
+    <string name="style_thin">Minimal</string>
     <string name="set_colour">Colour</string>
     <string name="set_colour_do">Cards and cursor</string>
     <string name="set_glass">Glass</string>
@@ -270,6 +273,7 @@
     <string name="dial_which">Which SIM?</string>
     <string name="over_ask">Stay in the room during calls?</string>
     <string name="over_ask_why">When you call or answer, the phone opens its own call screen and covers the room. To bring you straight back, Swapnaut needs \"Display over other apps\". The phone\'s settings open now: choose Swapnaut, switch it on, come back and tap VR box again.\n\nIt\'s used for nothing else: for a few seconds one invisible dot lies on the screen, so that Android lets us back.</string>
+    <string name="dial">Phone</string>
     <string name="cinema">Cinema</string>
     <string name="cinema_out">Leave</string>
     <string name="set_opening">Cinema opening</string>

@@ -69,7 +69,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         vr = intent.getBooleanExtra(VR, false)
         // (tests over the cable may ask for one of the three looks; nothing of it is kept)
-        val looks = store.settings.let { s -> intent.getStringExtra(CALL)?.firstOrNull { it in '0'..'2' }?.digitToInt()?.let { s.with(Choice.RING, it).with(Choice.TALK, it) } ?: s }
+        val looks = store.settings.let { s -> intent.getStringExtra(CALL)?.firstOrNull { it in '0'..'2' }?.digitToInt()?.let { s.with(Choice.RING, it).with(Choice.TALK, it) } ?: s }.let { if (intent.getBooleanExtra(THIN, false)) it.with(Choice.STYLE, 1) else it }
         val head = HeadTrack()
         sensor = HeadSensor(this, head)
         view = RoomView(this, vr, intent.getBooleanExtra(PATTERN, false), head, RoomCamera(this, ::cameraSays), this, !intent.getBooleanExtra(CPU, false),
@@ -93,7 +93,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             if (there.isEmpty() && !intent.getBooleanExtra(FIT, false) && store.hint()) Toast.makeText(this, R.string.show_palm, Toast.LENGTH_LONG).show()
         }
         // (last: a window that opens closes the settings)
-        if (intent.getBooleanExtra(SETTINGS, false)) view.showPanel(if (intent.getStringExtra(CALL)?.startsWith("page") == true) Panel.Page.CALLS else null)
+        if (intent.getBooleanExtra(SETTINGS, false)) view.showPanel(if (intent.getStringExtra(CALL)?.startsWith("page") == true) Panel.Page.entries.find { it.name.lowercase() == intent.getStringExtra(CALL)!!.substringAfter('-', "") } ?: Panel.Page.CALLS else null)
         if (test?.startsWith("cinema") == true) {
             // cinema, a page of its controls or seat and its number: cinema-lights, cinema-seat2; cinema-to1: into that hall; cinema-hall1-4-lights: at once in that hall, on that seat, and the page
             val more = test.substringAfter('-', ""); val parts = more.split('-'); val n = more.removePrefix("seat").toIntOrNull(); val to = more.removePrefix("to").toIntOrNull(); val h = parts[0].removePrefix("hall").toIntOrNull()
@@ -102,6 +102,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             if (to != null) view.postDelayed({ view.takeHall(to) }, 16_000) else if (n != null) view.postDelayed({ view.takeSeat(n) }, 16_000) else if (page.isNotEmpty()) view.postDelayed({ view.toggleBooth(page) }, if (h != null) 23_000 else 16_000)
         }
         if (test == "hear") ear.listen(false)
+        if (test == "page-tools") view.postDelayed({ view.testTools() }, 4000)
         // gallery, gallery-video, gallery-album, gallery-photo, gallery-cinema; menu, menu-1 (its second page), menu-own
         if (pretends) { open(App.ALL.first { it.id == App.GALLERY }); val more = test!!.substringAfter('-', ""); if (more.isNotEmpty()) view.postDelayed({ (pages[numbers] as? GalleryPage)?.test(more.substringBefore(':'), more.substringAfter(':', "")) }, 5000); if (more.startsWith("hall") || more.startsWith("file:peek")) view.postDelayed({ view.twoFingers() }, 22_000) }
         // dino, dino-come (it comes at once), dino-close (it is before you), dino-debug (it comes, with its ways and feet drawn over it)
@@ -115,7 +116,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     /** A website in a window of its own. */
     private fun open(home: String, url: String, app: String?, place: Desk.Place? = null) {
         val id = ++numbers
-        if (app == App.GALLERY) { pages[id] = gallery(id); apps[id] = app; view.open(id, app, place); return }
+        if (app == App.GALLERY) { pages[id] = gallery(id).also { it.glass(see) }; apps[id] = app; view.open(id, app, place); return }
         pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url, store.desktop(WebPage.site(url)), if (vr) WebPage.BOX_LETTERS else 100, object : WebPage.Out {
             override fun info(title: String, site: String, loading: Boolean) = view.setPage(id, title, site, loading)
             override fun sign(url: String, icon: Bitmap) { for (s in sites) if (WebPage.site(s.url) == WebPage.site(url)) store.setSign(s.url, icon); icons[WebPage.site(url)] = icon }
@@ -124,7 +125,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             override fun field(f: Field?, n: Int, tapped: Boolean) = view.setField(id, f, n, tapped)
             override fun playing(on: Boolean) = view.setPlaying(id, on)
         })
-        apps[id] = app; view.open(id, app, place)
+        pages[id]?.glass(see); apps[id] = app; view.open(id, app, place)
     }
     override fun open(app: App) { if (!intent.hasExtra(OPEN)) store.used(app.id); open(app.url, if (app.id == App.YOUTUBE) store.video ?: app.url else app.url, app.id) }
 
@@ -155,8 +156,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     private var greeted = false
     /** What was open the last time comes back now. */
     override fun welcomed() { greeted = true; store.welcomed = true; if (store.settings.on(Choice.KEEP)) store.windows().forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) } }
+    private val see get() = (if (intent.getBooleanExtra(THIN, false)) store.settings.with(Choice.STYLE, 1) else store.settings).see
     override fun changed(s: Settings) {
-        val was = store.settings.on(Choice.CALLS); val hid = store.settings.on(Choice.HUSH); store.settings = s
+        val was = store.settings.on(Choice.CALLS); val hid = store.settings.on(Choice.HUSH); store.settings = s; for (p in pages.values) p.glass(s.see)
         if (!hid && s.on(Choice.HUSH) && Hush.POSSIBLE && !hush.allowed) { if (vr) view.say(R.string.hush_in_hand) else hushSettings() }
         if (was == s.on(Choice.CALLS)) return hush()
         if (!s.on(Choice.CALLS)) calls.end() else if (calls.allowed) calls.start() else if (vr) view.say(R.string.call_in_hand) else requestPermissions(Calls.NEEDS, CALLS)
@@ -346,7 +348,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
 
     private class Fails(private val hush: Hush, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler { override fun uncaughtException(t: Thread, e: Throwable) { hush.off(); next?.uncaughtException(t, e) } }
 
-    companion object { const val CALL = "call"; private const val CALLS = 7; private const val PEOPLE = 8; private const val GALLERY = 9; private const val WORDS = 10; private val PHOTOS = if (Build.VERSION.SDK_INT >= 34) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE); const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val SHARP = "sharp"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7; private const val MICROPHONE = 8
+    companion object { const val CALL = "call"; const val THIN = "thin"; private const val CALLS = 7; private const val PEOPLE = 8; private const val GALLERY = 9; private const val WORDS = 10; private val PHOTOS = if (Build.VERSION.SDK_INT >= 34) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE); const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val SHARP = "sharp"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7; private const val MICROPHONE = 8
         private val PRETEND = listOf("Asha Verma", "Ravi Kumar", "Meera Joshi", "Papa", "Kabir Singh", "Neha Gupta", "Arjun Rao", "Dadi", "Kiran Asha").mapIndexed { i, n -> Person(n, "+91 98765 4321$i", i == 0) }
         private const val PRESS = 600 }      // longer is a hand holding the phone
 }

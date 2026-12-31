@@ -128,6 +128,8 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
     }
     private var wideNow = 0.0
     private fun choose(c: Cut) { chosen = true; video?.let { if (!photos.pretend) out.cut(it.id, c) }; see(c) }
+    private var see = 0.0
+    override fun glass(see: Double) { this.see = see; draw() }
     override fun hold(on: Boolean) { val f = film ?: return; if (on) { held = f.playing; f.pause() } else if (held) { held = false; f.play() } }
     private var held = false
     override fun stir(on: Boolean) { val wall = show?.wall ?: return; if (on) wall.stirred() else wall.settle() }
@@ -186,18 +188,20 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
             hits.clear(); val s = shelf
             when {
                 place == Place.VIDEO -> controls(c)
-                s == null -> { c.drawColor(BLACK); if (!out.allowed && !photos.pretend) { say(c, context.getString(R.string.gallery_ask), 960f, 470f, 50f, strong = true, align = Paint.Align.CENTER); say(c, context.getString(R.string.gallery_ask_do), 960f, 536f, 31f, color = SOFT, align = Paint.Align.CENTER); pill(c, 790f, 596f, 340f, 100f, true) { out.ask() }; say(c, context.getString(R.string.gallery_allow), 960f, 658f, 34f, color = BLACK, align = Paint.Align.CENTER) } }
-                s.rows.isEmpty() -> { c.drawColor(BLACK); say(c, context.getString(R.string.gallery_none), 960f, 550f, 46f, strong = true, align = Paint.Align.CENTER) }
+                s == null -> { c.drawColor(ground); if (!out.allowed && !photos.pretend) { say(c, context.getString(R.string.gallery_ask), 960f, 470f, 50f, strong = true, align = Paint.Align.CENTER); say(c, context.getString(R.string.gallery_ask_do), 960f, 536f, 31f, color = SOFT, align = Paint.Align.CENTER); pill(c, 790f, 596f, 340f, 100f, true) { out.ask() }; say(c, context.getString(R.string.gallery_allow), 960f, 658f, 34f, color = BLACK, align = Paint.Align.CENTER) } }
+                s.rows.isEmpty() -> { c.drawColor(ground); say(c, context.getString(R.string.gallery_none), 960f, 550f, 46f, strong = true, align = Paint.Align.CENTER) }
                 place == Place.PHOTO -> photo(c)
                 place == Place.ALBUM -> grid(c)
                 else -> home(c, s)
             }
         }
+        /** See-through, as a website's plain background (see WebPage.GLASS). */
+        private val ground get() = if (see > 0) { val b = ((1 - see) * 12).toInt(); val a = (see * 255 + (1 - see) * 12).toInt(); android.graphics.Color.rgb(a, b, a) } else BLACK
         private fun home(c: Canvas, s: Shelf) {
-            c.drawColor(BLACK); var y = -top; val f = s.first
+            c.drawColor(ground); var y = -top; val f = s.first
             if (f != null) {
                 if (y > -600) {
-                    val stopped = s.stopped(f); c.save(); c.clipRect(0f, y, 1920f, y + 580); (photos.large(f, stopped) { invalidate() } ?: photos.small(f) { invalidate() })?.let { fill(c, it, 0f, y, 1920f, 580f) }
+                    val stopped = s.stopped(f); c.save(); if (see > 0) { edge.rewind(); edge.addRoundRect(36f, y + 36, 1884f, y + 470, 36f, 36f, android.graphics.Path.Direction.CW); c.clipPath(edge) } else c.clipRect(0f, y, 1920f, y + 580); (photos.large(f, stopped) { invalidate() } ?: photos.small(f) { invalidate() })?.let { fill(c, it, 0f, y, 1920f, 580f) }
                     shade(c, 60f, 0f, 1180f, 0f, BLACK, CLEAR, 0f, y, 1920f, y + 580); shade(c, 0f, y + 580, 0f, y + 300, BLACK, CLEAR, 0f, y, 1920f, y + 580); c.restore()
                     say(c, context.getString(if (stopped > 0) R.string.gallery_go_on else R.string.gallery_newest), 72f, y + 138, 28f, color = SOFT); say(c, f.name, 72f, y + 216, 64f, 1250f, true)
                     say(c, if (stopped > 0) context.getString(R.string.gallery_left, Shelf.time(f.long - stopped)) else Shelf.time(f.long), 72f, y + 272, 31f, color = SOFT); if (stopped > 0) { p.color = 0x44ffffff; c.drawRoundRect(72f, y + 300, 492f, y + 308, 4f, 4f, p); p.color = -1; c.drawRoundRect(72f, y + 300, 72f + 420f * stopped / f.long, y + 308, 4f, 4f, p) }
@@ -218,11 +222,13 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
             tall = y + top + 30
         }
         private fun grid(c: Canvas) {
-            val a = album ?: return; c.drawColor(BLACK); val first = ((top - 150) / 262).toInt().coerceAtLeast(0) * 5
+            val a = album ?: return; c.drawColor(ground); val first = ((top - 150) / 262).toInt().coerceAtLeast(0) * 5
+            c.save(); if (see > 0) c.clipRect(0f, 132f, 1920f, 1080f)
             for (i in first until minOf(a.shots.size, first + 35)) { val l = 72f + i % 5 * 358.4f; val t = 150f + i / 5 * 262f - top; if (t < 1080 && t > -262) tile(c, a.shots[i], l, t, 342.4f, 246f) { pick(a, i) } }
-            tall = 150f + (a.shots.size + 4) / 5 * 262f + 40
-            hits.removeAll { it.first.top < 120 && it.first.bottom < 130 }; shade(c, 0f, 100f, 0f, 150f, BLACK, CLEAR, 0f, 0f, 1920f, 150f); back(c); val x = say(c, a.name, 190f, 86f, 44f, 1300f, true); say(c, "${a.shots.size}", 190f + x + 22, 86f, 28f, color = SOFT)
+            c.restore(); tall = 150f + (a.shots.size + 4) / 5 * 262f + 40
+            hits.removeAll { it.first.top < 120 && it.first.bottom < 130 }; if (see == 0.0) shade(c, 0f, 100f, 0f, 150f, BLACK, CLEAR, 0f, 0f, 1920f, 150f); back(c); val x = say(c, a.name, 190f, 86f, 44f, 1300f, true); say(c, "${a.shots.size}", 190f + x + 22, 86f, 28f, color = SOFT)
         }
+        private val edge = android.graphics.Path()
         private fun back(c: Canvas) { pill(c, 72f, 26f, 90f, 90f, false) { this@GalleryPage.back() }; sign(c, R.drawable.set_back, 117f, 71f, 24f) }
         private fun photo(c: Canvas) {
             val a = album ?: return; c.drawColor(0xff000000.toInt())

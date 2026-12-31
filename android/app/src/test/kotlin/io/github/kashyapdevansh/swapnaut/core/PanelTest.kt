@@ -63,6 +63,21 @@ class PanelTest {
         assertEquals("each is somewhere", Choice.entries.toSet(), seen); assertEquals(Settings(), p.now); assertTrue(p.open)
     }
 
+    @Test fun theStyleIsForAllWindowsAtOnce() {
+        val r = Room(); for (i in 2..4) { r.desk.open(i); r.go(1500) }; r.desk.showPanel(); r.go(600); val p = r.desk.panel; r.tap(p.cards.first { it.page == Panel.Page.LOOK }); val w = r.desk.windows; val wide = w[0].right
+        for ((a, b) in p.cards.flatMap { a -> p.cards.filter { it !== a }.map { a to it } }) assertTrue("${a.choice} ${b.choice}", a.away(b.x, b.y) >= minOf(b.halfW, b.halfH)); assertTrue(p.cards.all { kotlin.math.abs(it.y) + it.halfH <= Panel.HALF_H })
+        r.tap(r.card(Choice.STYLE)); assertTrue(w.all { it.thin }); assertTrue("narrower: no plus and minus beside it", w[0].right < wide); assertTrue("a new one too", r.desk.open(5).thin); r.go(1500)
+        r.desk.showPanel(); r.go(600); r.tap(p.cards.first { it.page == Panel.Page.LOOK }); val glow = r.card(Choice.GLOW); assertNull("it has no light", p.find(glow.x, glow.y)); assertFalse(p.on(glow))
+        r.tap(r.card(Choice.STYLE)); r.go(2000); assertTrue(w.none { it.thin }); val o = w.sortedBy { it.yaw }; for ((a, b) in o.zipWithNext()) assertTrue("${a.id} and ${b.id} overlap", a.yaw + a.left <= b.yaw - b.right + 1e-6)
+        val back = Room(); back.desk.set(Settings().with(Choice.STYLE, 1)); assertTrue("as kept", back.desk.windows.all { it.thin })
+    }
+
+    @Test fun theDotBringsTheControls() {
+        val r = Room(); r.desk.set(Settings().with(Choice.STYLE, 1)); r.go(1500); val w = r.desk.front!!; fun tap(p: WebWindow.Part) { r.tap(w, w.buttonX(p).toDouble(), w.buttonY(p).toDouble()); r.go(900) }
+        tap(WebWindow.Part.DOT); assertEquals(1.0, w.tools.x, 1e-3); val size = w.grow.to; tap(WebWindow.Part.BIGGER); assertTrue("they work", w.grow.to > size); assertEquals("and stay", 1.0, w.tools.x, 1e-3)
+        tap(WebWindow.Part.DOT); assertEquals("and away again", 0.0, w.tools.x, 1e-3); val now = w.grow.to; tap(WebWindow.Part.BIGGER); assertEquals("nothing there to press", now, w.grow.to, 0.0); assertFalse(w.closing)
+    }
+
     @Test fun windowsFollowAtOnce() {
         val r = Room(); r.desk.open(2); r.desk.showPanel(); r.go(600); val p = r.desk.panel; r.tap(p.cards.first { it.page == Panel.Page.WINDOWS })
         r.tap(r.card(Choice.SIZE)); r.tap(r.card(Choice.FAR)); r.go(2000); for (w in r.desk.windows) { assertEquals(1.25, w.grow.x, 0.01); assertEquals(2.8, w.far, 0.02) }

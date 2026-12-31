@@ -269,7 +269,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     fun toggleMenu() { if (menu.open) hideMenu() else showMenu() }
     fun showMenu() { endTyping(); input.cancel(); held = null; panel.hide(); dial.hide(); booth.hide(); menu.show(windows); menu.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze)); menu.sheet.shown.to = 1.0 }
     /** As it was kept from the last time. */
-    fun set(s: Settings) { panel.set(s); hand.reach = s.pinch }
+    fun set(s: Settings) { panel.set(s); hand.reach = s.pinch; for (w in windows) w.thin = s.thin }
     fun showPanel() { endTyping(); input.cancel(); held = null; hideMenu(); dial.hide(); booth.hide(); panel.show(); out.loud(); panel.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02) }
     /** Calling somebody. */
     fun showDial() { endTyping(); input.cancel(); held = null; hideMenu(); panel.hide(); booth.hide(); dial.show(); dial.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); out.people() }
@@ -281,7 +281,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
-        cinema.leave(); hideMenu(); if (place == null) { panel.hide(); dial.hide() }; view.to = 1.0; val w = WebWindow(halfW, far, id, app); w.less = less
+        cinema.leave(); hideMenu(); if (place == null) { panel.hide(); dial.hide() }; view.to = 1.0; val w = WebWindow(halfW, far, id, app); w.less = less; w.thin = panel.now.thin
         if (place != null) {
             w.set(place.size, place.far); w.back = place.back; w.follow = place.follow; windows.add(0, w); w.leash.put(Quat.yaw(gaze), Quat.pitch(gaze))
             if (w.follow) { w.aside = (place.yaw ?: 0.0) * less; w.above = place.pitch * less }
@@ -386,8 +386,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     private fun choose(c: Menu.Card) {
         if (c === menu.star) { menu.own = !menu.own; menu.hot = null; return }
-        if (c.page < 0 && c in menu.dots) return menu.turn(menu.dots.indexOf(c)); if (menu.looksIn(c)) return menu.turn(c.page)
-        hideMenu(); if (c === menu.gear) return showPanel(); if (c === menu.phone) return showDial(); if (c.app?.id == App.CINEMA) return toggleCinema(); if (c.app?.id == App.DINOSAURS) return togglePlace()
+        if (c in menu.dots) return menu.turn(menu.dots.indexOf(c))
+        hideMenu(); if (c === menu.gear) return showPanel(); if (c === menu.phone) return showDial(); if (c === menu.film) return toggleCinema(); if (c.app?.id == App.DINOSAURS) return togglePlace()
         c.window?.let { if (it in windows && !it.closing) bring(it); return }
         val app = c.app ?: return
         val there = if (app.id == App.BROWSER) null else windows.lastOrNull { it.app == app.id && !it.closing }
@@ -632,6 +632,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             is Call.Card -> { out.note("${el.button}"); call.press(el.button); out.call(el.button) }
             WebWindow.Part.FOLLOW -> { out.note(if (w.follow) "STAY${w.id}" else "FOLLOW${w.id}"); followOrStay(w) }
             WebWindow.Part.MORE -> out.more(w)
+            WebWindow.Part.DOT -> w.tools.to = 1 - w.tools.to
             WebWindow.Part.BACK -> out.back(w); WebWindow.Part.RELOAD -> out.reload(w); WebWindow.Part.CLOSE -> close(w)
             else -> w.grow.to = (w.grow.to * if (el == WebWindow.Part.BIGGER) WebWindow.STEP else 1 / WebWindow.STEP).coerceIn(WebWindow.SMALLEST, WebWindow.BIGGEST)
         }
@@ -657,6 +658,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (was[Choice.ZOOM] != now[Choice.ZOOM] || !now.on(Choice.WALK)) walking = false
         hand.reach = now.pinch; if (was.seat != now.seat || was.hall != now.hall) cinema.move(now.seat, Hall.ALL[now.hall])
         if (was.size != now.size || was.far != now.far) { for (w in windows) if (!w.closing) { if (was.size != now.size) w.grow.to = now.size; if (was.far != now.far) w.distance(now.far * far / 2.0) }; tidy() }
+        if (was.thin != now.thin) { for (w in windows) w.thin = now.thin; val all = windows.filter { !it.follow && !it.closing }; if (all.any { a -> all.any { it !== a && over(a, a.goalYaw, a.goalPitch, it) } }) tidy() }
         // (without its sign nobody could bring them back)
         if (!now.on(Choice.TWO)) view.to = 1.0
     }

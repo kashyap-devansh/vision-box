@@ -94,9 +94,9 @@ class FollowTest {
     }
 
     @Test fun yourOwnWebsites() {
-        val r = Room(); val m = r.desk.menu; m.sites = (1..12).map { App.own("site $it", "https://a$it.com") }; r.desk.showMenu(); r.go(700); assertEquals(App.ALL.size, m.cards.size)
+        val r = Room(); val m = r.desk.menu; m.sites = (1..12).map { App.own("site $it", "https://a$it.com") }; r.desk.showMenu(); r.go(700); assertEquals(App.ALL.size - 1, m.cards.size)
         r.tap(m.sheet, m.star.x, m.star.y); assertTrue(m.open && m.own); assertEquals(12, m.cards.size)
-        assertEquals(2, m.pages); assertEquals(0, m.page)
+        assertEquals(1, m.pages); assertEquals(0, m.page)
         for (a in m.cards.filter { it.page == 0 }) { assertTrue(abs(a.x) + a.halfW <= Menu.LEFT + 1e-6 && a.y + a.halfH < Menu.PILL_Y - Menu.PILL_H); for (b in m.cards.filter { it.page == 0 }) if (a !== b) assertTrue(maxOf(abs(a.x - b.x) - a.halfW - b.halfW, abs(a.y - b.y) - a.halfH - b.halfH) >= 20) }
         r.tap(m.sheet, m.cards[4].x, m.cards[4].y); assertEquals(listOf("open own:https://a5.com"), r.log); assertFalse(m.open); r.desk.showMenu(); assertFalse("the apps first", m.own)
     }

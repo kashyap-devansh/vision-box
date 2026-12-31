@@ -245,6 +245,14 @@ class HandTest {
         f.onScreen(1.0, 0.0, 270, 270, o, 0); assertEquals(0.5, o[0], 1e-9); assertEquals(-0.375, o[1], 1e-9)
     }
 
+    @Test fun theThinStylesStrip() {
+        val w = WebWindow(0.65, 1.4); w.thin = true; val all = WebWindow.ON_STRIP; fun at(p: WebWindow.Part) = w.part(WebWindow.W / 2.0 + w.buttonX(p), WebWindow.H / 2.0 + w.buttonY(p))
+        for (p in all) assertFalse("$p: not there yet", at(p) == p); assertEquals(WebWindow.Part.DOT, at(WebWindow.Part.DOT)); assertEquals(WebWindow.Part.HANDLE, w.part(1020.0, w.grabY))
+        w.tools.to = 1.0; for (p in all + WebWindow.Part.DOT) assertEquals(p, at(p)); assertEquals("the bar made room", WebWindow.Part.HANDLE, w.part(1020.0, w.grabY)); assertTrue(w.grabY < WebWindow.BELOW + WebWindow.H / 2)
+        for ((a, b) in all.zipWithNext()) assertTrue("$a, $b: air between them", w.buttonX(b) - w.buttonX(a) >= 2 * WebWindow.THIN_R + 20)
+        assertEquals("no border", WebWindow.Part.NONE, w.part(-30.0, 500.0)); assertEquals("its upper edge", WebWindow.Part.BAR, w.part(960.0, -40.0)); assertEquals(WebWindow.Part.PAGE, w.part(10.0, 300.0)); assertEquals(WebWindow.Part.NONE, w.part(WebWindow.W + 92.0, 490.0))
+    }
+
     @Test fun windowAndPageTouch() {
         val w = WebWindow(0.65, 1.4); w.put(0.5, 0.2); val eye = doubleArrayOf(0.0, 0.0, 0.0)
         assertTrue(w.meet(eye, w.middle)); assertEquals(WebWindow.W / 2.0, w.u, 1e-6); assertEquals(WebWindow.H / 2.0, w.v, 1e-6)

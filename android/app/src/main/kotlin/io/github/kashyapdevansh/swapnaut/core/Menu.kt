@@ -46,9 +46,10 @@ class App(val id: String, val name: String, val url: String, val color: Int) {
     }
 }
 
-/* The menu (chosen by the user from drawings, 31 December 2026: "1 with calm and touch of 2"): the big card for YouTube stays, six
-   apps beside it on glass that's hardly there until you point at it; pinch and pull sideways for the next six, which look in from
-   the right. Above them the open windows in small. Sizes in a window's pixels, from the middle, y down. */
+/* The menu (chosen by the user from drawings, 29 December 2026; asked for again on the 31st, "as it was before but keep the
+   sliding"): a big card for YouTube, a slim one for every other app, and below them the time with round buttons beside it. What
+   doesn't fit lies on the next page: pinch and pull sideways. Above them the open windows in small. Sizes in a window's pixels,
+   from the middle, y down. */
 class Menu(halfW: Double) {
     /** A card: middle and half size; an app, or an open window. page: on which of the pages that slide it lies; -1: it stands still. */
     class Card(private val home: Double, val y: Double, val halfW: Double, val halfH: Double, val app: App?, val window: WebWindow?, val page: Int = -1) {
@@ -57,40 +58,42 @@ class Menu(halfW: Double) {
         var show = 1.0; private set
         val hot = Spring(0.0, 0.18)
         fun away(px: Double, py: Double) = max(abs(px - x) - halfW, abs(py - y) - halfH)
-        internal fun slide(at: Double) {
-            x = home + (page - at) * PAGE; val left = GRID - (x - halfW); val right = x + halfW - LEFT
-            show = if (left > 0) 1 - left / (CARD_W * .8) else if (right > 0) if (right < STEP) 1 - (1 - PEEK) * right / STEP else PEEK * (1 - (right - STEP) / (CARD_W * .6)) else 1.0
-            show = show.coerceIn(0.0, 1.0)
-        }
+        internal fun slide(at: Double) { x = home + (page - at) * PAGE; show = (1 - (abs(x) + halfW - LEFT) / (W * .8)).coerceIn(0.0, 1.0) }
     }
 
     /** The sheet it's on. */
     val sheet = WebWindow(halfW, 2.0, 0).apply { shown.set(0.0); shown.to = 0.0 }
     val open get() = sheet.shown.to == 1.0
-    private val big = Card(-LEFT + BIG_W / 2, TOP + HIGH_ALL / 2, BIG_W / 2, HIGH_ALL / 2, App.ALL[0], null)
-    private fun lay(all: List<App>) = all.mapIndexed { i, a -> val n = i % SIX; Card(GRID + CARD_W / 2 + n % 3 * STEP, TOP + CARD_H / 2 + n / 3 * (CARD_H + GAP), CARD_W / 2, CARD_H / 2, a, null, i / SIX).also { it.slide(0.0) } }
-    /** The big card first, then page after page. */
-    var apps: List<Card> = listOf(big) + lay(App.ALL.drop(1)); private set
-    /** How often each app was opened: after the gallery and the cinema those used most come first. (Only told at the start: while you use it nothing changes its place) */
-    fun arrange(uses: Map<String, Int>) { val (first, rest) = App.ALL.drop(1).partition { it.id == App.GALLERY || it.id == App.CINEMA || it.id == App.DINOSAURS }; apps = listOf(big) + lay(first + rest.sortedByDescending { uses[it.id] ?: 0 }); turn(0, true) }
+    private val big = Card(at(0) + (W + GAP) / 2, TOP + H + GAP / 2, W + GAP / 2, H + GAP / 2, App.ALL[0], null, 0)
+    /** In four columns, page after page; first: how many places the big card takes from the first page. */
+    private fun lay(all: List<App>, first: Int) = all.mapIndexed { i, a ->
+        val n = if (first == 0) i else if (i < 4) i / 2 * 4 + 2 + i % 2 else i + first; val k = n % PLACES
+        Card(at(k % 4), TOP + H / 2 + k / 4 * (H + GAP), W / 2, H / 2, a, null, n / PLACES).also { it.slide(0.0) }
+    }
+    /** The big card first, then page after page. (The cinema has its own button beside the time) */
+    var apps: List<Card> = listOf(big) + lay(App.ALL.drop(1).filter { it.id != App.CINEMA }, 4); private set
+    /** How often each app was opened: after the gallery and the dinosaurs those used most come first. (Only told at the start: while you use it nothing changes its place) */
+    fun arrange(uses: Map<String, Int>) { val (first, rest) = App.ALL.drop(1).filter { it.id != App.CINEMA }.partition { it.id == App.GALLERY || it.id == App.DINOSAURS }; apps = listOf(big) + lay(first + rest.sortedByDescending { uses[it.id] ?: 0 }, 4); turn(0, true) }
     var windows: List<Card> = emptyList(); private set
     /** The user's own websites, on pages of their own: the star beside the time goes there and back. */
-    var sites: List<App> = emptyList(); set(v) { field = v; mine = lay(v.take(App.MOST)); if (own) turn(0, true) }
+    var sites: List<App> = emptyList(); set(v) { field = v; mine = lay(v.take(App.MOST), 0); if (own) turn(0, true) }
     private var mine: List<Card> = emptyList()
     var own = false; set(v) { if (field != v) { field = v; turn(0, true) } }
     val cards get() = if (own) mine else apps
-    val star = Card(-262.0, PILL_Y, PILL_H, PILL_H, null, null)
-    val phone = Card(-162.0, PILL_Y, PILL_H, PILL_H, null, null)
-    val gear = Card(-62.0, PILL_Y, PILL_H, PILL_H, null, null)
-    /** The cinema, and out of it. */
-    val film get() = apps.first { it.app?.id == App.CINEMA }
+    val star = Card(-(PILL_W + GAP + PILL_H), PILL_Y, PILL_H, PILL_H, null, null)
+    /** Beside the time: to the settings. */
+    val gear = Card(PILL_W + GAP + PILL_H, PILL_Y, PILL_H, PILL_H, null, null)
+    /** Beside that: to call somebody. */
+    val phone = Card(PILL_W + 2 * GAP + 2 * PILL_H + 130, PILL_Y, 130.0, PILL_H, null, null)
+    /** Left of the star: the cinema, and out of it. */
+    val film = Card(-(PILL_W + 2 * GAP + 2 * PILL_H + 130), PILL_Y, 130.0, PILL_H, null, null)
     var hot: Card? = null
 
     // The pages
-    val pages get() = ((if (own) mine.size else apps.size - 1) + SIX - 1) / SIX
+    val pages get() = (cards.lastOrNull()?.page ?: 0) + 1
     val slid = Spring(0.0, 0.34, 0.9); val page get() = slid.to.toInt()
     /** One for each page, below the cards. */
-    val dots: List<Card> get() { if (pages != row.size) row = List(if (pages > 1) pages else 0) { Card(GRID + (LEFT - GRID) / 2 + (it - (pages - 1) / 2.0) * DOT, DOTS_Y, DOT / 2, 30.0, null, null) }; return row }
+    val dots: List<Card> get() { if (pages != row.size) row = List(if (pages > 1) pages else 0) { Card((it - (pages - 1) / 2.0) * DOT, DOTS_Y, DOT / 2, 30.0, null, null) }; return row }
     private var row: List<Card> = emptyList()
     private var grabbed = 0.0; private var pulled = false; private var was = 0.0; private var wasAt = 0L; private var speed = 0.0
     fun turn(to: Int, atOnce: Boolean = false) { slid.to = to.coerceIn(0, max(pages - 1, 0)).toDouble(); if (atOnce) slid.set(slid.to); place() }
@@ -118,28 +121,26 @@ class Menu(halfW: Double) {
     fun find(x: Double, y: Double): Card? {
         var best: Card? = null; var far = GAP / 2 + 1
         fun look(c: Card) { val d = c.away(x, y); if (c.show > 0.3 && d < far) { far = d; best = c } }
-        for (c in cards) look(c); if (own) look(big)
+        for (c in cards) look(c)
         for (c in windows) look(c); for (c in dots) look(c)
-        look(star); look(phone); look(gear); return best
+        look(star); look(phone); look(film); look(gear); return best
     }
-    /** It only looks in from the side: a pinch there turns the page. */
-    fun looksIn(c: Card) = c.page >= 0 && c.page != page
     /** Far enough beside it all to mean "away with it". */
-    fun outside(x: Double, y: Double) = x < -LEFT - 60 || x > LEFT + 60 + (if (page < pages - 1) STEP else 0.0) || y < HIGH - 60 || y > LOW + 60
+    fun outside(x: Double, y: Double) = x < -LEFT - 60 || x > LEFT + 60 || y < HIGH - 60 || y > LOW + 60
 
     private fun light(c: Card, dt: Long) { c.hot.to = if (c === hot && !(pulled && speed != 0.0 && abs(slid.x - grabbed) > .03)) 1.0 else 0.0; c.hot.step(dt) }
     fun step(dt: Long) {
         if (!pulled && slid.x != slid.to) { slid.step(dt); place() } else if (pulled) place()
-        for (c in cards) light(c, dt); if (own) light(big, dt); for (c in windows) light(c, dt); for (c in dots) light(c, dt)
-        light(star, dt); light(phone, dt); light(gear, dt); sheet.step(dt)
+        for (c in cards) light(c, dt); for (c in windows) light(c, dt); for (c in dots) light(c, dt)
+        light(star, dt); light(phone, dt); light(film, dt); light(gear, dt); sheet.step(dt)
     }
 
     companion object {
-        const val W = 378.0; const val GAP = 26.0; const val MINI = 304.0; const val LEFT = 2 * W + 1.5 * GAP      // (the settings stand on the same lines)
-        const val SIX = 6; const val CARD_W = 314.0; const val CARD_H = 279.0; const val STEP = CARD_W + GAP; const val PAGE = 3 * STEP
-        const val BIG_W = 2 * LEFT - PAGE; const val GRID = LEFT - PAGE + GAP; const val HIGH_ALL = 2 * CARD_H + GAP; const val TOP = -230.0
-        private const val PEEK = 0.5; const val DOT = 58.0; const val DOTS_Y = TOP + HIGH_ALL + 40
+        const val W = 378.0; const val H = 150.0; const val GAP = 26.0; const val TOP = -290.0; const val MINI = 304.0; const val LEFT = 2 * W + 1.5 * GAP
+        /** So many slim cards fill a page; so far is it to the next. */
+        const val PLACES = 20; const val PAGE = 4 * (W + GAP); const val DOT = 58.0; const val DOTS_Y = 724.0
         /** Where all of it begins and ends; and the time, below the cards. */
-        const val HIGH = -480.0; const val PILL_Y = 486.0; const val PILL_W = 372.0; const val PILL_H = 48.0; const val LOW = 540.0
+        const val HIGH = -540.0; const val LOW = 760.0; const val PILL_Y = 638.0; const val PILL_W = 240.0; const val PILL_H = 46.0
+        private fun at(column: Int) = -LEFT + W / 2 + column * (W + GAP)
     }
 }

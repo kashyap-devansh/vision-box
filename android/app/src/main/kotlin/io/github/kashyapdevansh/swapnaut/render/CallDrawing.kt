@@ -24,9 +24,12 @@ class CallDrawing(private val context: Context) {
     private val full = Paint(Paint.ANTI_ALIAS_FLAG); private val photo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); val plain: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    /** The thin style: all stands on glass (drawn by the renderer, see plate), and is see-through where it isn't green or red. */
+    var thin = false
+    val soft get() = if (thin) Color.rgb(226, 225, 224) else SOFT
 
     /** face: the picture from the contacts, if there is one. down: the button pointed at is being pinched. */
-    fun draw(m: Call, face: Bitmap?, down: Boolean): Bitmap {
+    fun draw(m: Call, face: Bitmap?, down: Boolean, boards: Boolean = !thin): Bitmap {
         val w = (2 * m.inkW).toInt(); val h = (2 * m.inkH).toInt()
         val b = bitmap?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bitmap = it }
         b.eraseColor(Color.TRANSPARENT); val c = Canvas(b); c.translate(m.inkW.toFloat(), m.inkH.toFloat())
@@ -34,12 +37,12 @@ class CallDrawing(private val context: Context) {
         val time = if (m.made) context.getString(R.string.call_made) else DateUtils.formatElapsedTime(m.seconds.toLong())
         fun face(l: Float, t: Float, r: Float, bottom: Float, corner: Float) = picture(c, RectF(l, t, r, bottom), corner, face, m.name)
         if (m.shape == Call.State.RINGING) when (m.look) {
-            0 -> { face(-172f, -500f, 172f, -156f, 172f); write(c, name, 0f, 12f, 132f, 1380f, plain, Paint.Align.CENTER); write(c, more, 0f, 108f, 45f, 1300f, plain, Paint.Align.CENTER, SOFT) }
-            1 -> { face(-300f, -560f, 300f, 280f, 66f); write(c, name, 0f, 408f, 96f, 1380f, medium, Paint.Align.CENTER); write(c, more, 0f, 484f, 42f, 1300f, plain, Paint.Align.CENTER, SOFT) }
+            0 -> { face(-172f, -500f, 172f, -156f, 172f); write(c, name, 0f, 12f, 132f, 1380f, plain, Paint.Align.CENTER); write(c, more, 0f, 108f, 45f, 1300f, plain, Paint.Align.CENTER, soft) }
+            1 -> { face(-300f, -560f, 300f, 280f, 66f); write(c, name, 0f, 408f, 96f, 1380f, medium, Paint.Align.CENTER); write(c, more, 0f, 484f, 42f, 1300f, plain, Paint.Align.CENTER, soft) }
             else -> {
-                full.color = DARK; c.drawRoundRect(RectF(-660f, -315f, 660f, 315f), 66f, 66f, full)
+                full.color = if (boards) DARK else Color.TRANSPARENT; c.drawRoundRect(RectF(-660f, -315f, 660f, 315f), 66f, 66f, full)
                 c.save(); c.clipRect(-660f, -315f, -135f, 315f); face(-660f, -315f, 0f, 315f, 66f, m, face, c); c.restore()
-                write(c, more, -66f, -205f, 38f, 660f, plain, Paint.Align.LEFT, SOFT)
+                write(c, more, -66f, -205f, 38f, 660f, plain, Paint.Align.LEFT, soft)
                 // Over two lines if it has two words: larger that way
                 val cut = if (m.name == null) -1 else name.indexOf(' ', maxOf(0, name.length / 2 - 4)).let { if (it < 0) name.lastIndexOf(' ') else it }
                 if (cut > 0) { write(c, name.take(cut), -66f, -92f, 92f, 660f, medium); write(c, name.drop(cut + 1), -66f, 12f, 92f, 660f, medium) } else write(c, name, -66f, -60f, 92f, 660f, medium)
@@ -48,9 +51,9 @@ class CallDrawing(private val context: Context) {
             0 -> { text.setShadowLayer(12f, 0f, 2f, SHADE); write(c, name, -900f, -18f, 64f, 1120f, medium); write(c, time, -900f, 36f, 44f, 600f, plain); text.clearShadowLayer() }
             1 -> { face(-157f, -375f, 157f, 25f, 42f); text.setShadowLayer(12f, 0f, 2f, SHADE); write(c, time, 157f, 84f, 42f, 150f, plain, Paint.Align.RIGHT); val room = 314f - text.measureText(time) - 20; write(c, name.substringBefore(' '), -157f, 84f, 44f, room, medium); text.clearShadowLayer() }
             else -> {
-                full.color = DARK; c.drawRoundRect(RectF(-528f, -67f, 528f, 67f), 67f, 67f, full); face(-512f, -51f, -410f, 51f, 51f)
+                full.color = if (boards) DARK else Color.TRANSPARENT; c.drawRoundRect(RectF(-528f, -67f, 528f, 67f), 67f, 67f, full); face(-512f, -51f, -410f, 51f, 51f)
                 text.typeface = plain; text.textSize = 42f; val wide = text.measureText(time)
-                val end = write(c, name, -386f, 16f, 46f, 540f - wide, medium); write(c, time, end + 26, 16f, 42f, 200f, plain, color = SOFT)
+                val end = write(c, name, -386f, 16f, 46f, 540f - wide, medium); write(c, time, end + 26, 16f, 42f, 200f, plain, color = soft)
             }
         }
         for (k in m.cards) button(c, m, k, k === m.hot, k === m.hot && down)
@@ -59,7 +62,7 @@ class CallDrawing(private val context: Context) {
     /** For the settings: how the chosen look will be, small, with a made-up caller; while you talk with the window it stands at. */
     fun sample(c: Canvas, at: RectF, chosen: Settings, rings: Boolean) {
         val m = Call(1.0) { chosen }; m.frame(1, 0, 0.0, 0.0, null); m.set(if (rings) Call.State.RINGING else Call.State.TALKING, context.getString(R.string.call_sample), "+91 98765 43210"); m.frame(134_001, 0, 0.0, 0.0, null)
-        val b = draw(m, null, false); photo.shader = null; full.color = GROUND
+        val b = draw(m, null, false, true); photo.shader = null; full.color = GROUND
         c.save(); round.reset(); round.addRoundRect(at, 26f, 26f, Path.Direction.CW); c.clipPath(round); c.drawRect(at, full)
         val k: Float; val x: Float; val y: Float
         if (rings) { k = (at.height() - 20) / (2 * m.inkH.toFloat()).coerceAtLeast(900f); x = at.centerX(); y = at.centerY() }
@@ -92,9 +95,9 @@ class CallDrawing(private val context: Context) {
 
     private fun button(c: Canvas, m: Call, k: Call.Card, hot: Boolean, down: Boolean) {
         val x = k.x.toFloat(); val y = k.y.toFloat(); val on = k.button == Call.Button.MUTE && m.muted
-        val color = when (k.button) { Call.Button.ANSWER -> GREEN; Call.Button.DECLINE, Call.Button.END -> RED; else -> if (on) Color.WHITE else GREY }
+        val color = when (k.button) { Call.Button.ANSWER -> GREEN; Call.Button.DECLINE, Call.Button.END -> RED; else -> if (on) Color.WHITE else if (thin) Color.argb(if (hot) 92 else 48, 255, 255, 255) else GREY }
         c.save(); if (down) c.scale(0.95f, 0.95f, x, y)
-        full.color = if (hot) lighter(color, on) else color; c.drawRoundRect(RectF(x - k.halfW.toFloat(), y - k.halfH.toFloat(), x + k.halfW.toFloat(), y + k.halfH.toFloat()), k.halfH.toFloat(), k.halfH.toFloat(), full)
+        full.color = if (hot && Color.alpha(color) == 255) lighter(color, on) else color; c.drawRoundRect(RectF(x - k.halfW.toFloat(), y - k.halfH.toFloat(), x + k.halfW.toFloat(), y + k.halfH.toFloat()), k.halfH.toFloat(), k.halfH.toFloat(), full)
         val said = when (k.button) { Call.Button.ANSWER -> R.string.call_answer; Call.Button.DECLINE -> R.string.call_decline; else -> 0 }
         if (said != 0 && m.look == 2) write(c, context.getString(said), x, y + 15, 42f, 2 * k.halfW.toFloat() - 40, medium, Paint.Align.CENTER)
         else {
@@ -114,7 +117,12 @@ class CallDrawing(private val context: Context) {
         val t = TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString(); c.drawText(t, x, y, text); return (x + text.measureText(t)).also { text.letterSpacing = 0f }
     }
 
+    /** The glass a call stands on: its middle, half its size, its corners. */
+    class Plate(private val y: Double, private val w: Double, private val h: Double, private val round: Double) { operator fun component1() = y; operator fun component2() = w; operator fun component3() = h; operator fun component4() = round }
+
     companion object {
+        fun plate(m: Call) = if (m.shape == Call.State.RINGING) when (m.look) { 0 -> Plate(2.0, 770.0, 570.0, 100.0); 1 -> Plate(-25.0, 770.0, 590.0, 100.0); else -> Plate(0.0, 660.0, 315.0, 66.0) }
+            else when (m.look) { 0 -> Plate(0.0, 950.0, 86.0, 86.0); 1 -> Plate(-5.0, 192.0, 408.0, 72.0); else -> Plate(0.0, 528.0, 67.0, 67.0) }
         val GROUND = Color.rgb(44, 41, 38); val PAPER = Color.rgb(240, 240, 237); val LINE = Color.rgb(196, 197, 196); val LONG = floatArrayOf(0.3f, 0.92f, 0.96f, 0.88f, 0.94f, 0.6f)
         val DARK = Color.rgb(29, 31, 37); val GREY = Color.rgb(58, 61, 70); val GREEN = Color.rgb(47, 158, 91); val RED = Color.rgb(229, 72, 77)
         val SOFT = Color.rgb(195, 198, 206); val INK = Color.rgb(255, 236, 220); val SHADE = Color.argb(190, 0, 0, 0)

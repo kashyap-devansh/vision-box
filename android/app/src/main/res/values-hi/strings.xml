@@ -73,7 +73,7 @@
     <string name="set_privacy_do">फ़ोन से क्या बाहर जाता है</string>
     <string name="set_back">वापस</string>
     <string name="set_look">रूप</string>
-    <string name="set_look_do">रंग, काँच, रोशनी</string>
+    <string name="set_look_do">रूप, रंग, काँच</string>
     <string name="set_windows">विंडो</string>
     <string name="set_windows_do">आकार, दूरी, स्क्रॉल</string>
     <string name="set_hands">हाथ</string>
@@ -83,6 +83,9 @@
     <string name="set_feel">आवाज़ और कंपन</string>
     <string name="set_feel_do">जो सुनाई दे और महसूस हो</string>
     <string name="set_reset">सब कुछ शुरुआत जैसा</string>
+    <string name="set_style">विंडो का रूप</string>
+    <string name="set_style_do">मेन्यू और कीबोर्ड भी</string>
+    <string name="style_thin">सादा</string>
     <string name="set_colour">रंग</string>
     <string name="set_colour_do">कार्ड और निशान</string>
     <string name="set_glass">काँच</string>
@@ -268,6 +271,7 @@
     <string name="dial_which">किस सिम से?</string>
     <string name="over_ask">कॉल के दौरान कमरे में रहें?</string>
     <string name="over_ask_why">कॉल करने या उठाने पर फ़ोन अपनी कॉल स्क्रीन खोलता है और कमरा ढक जाता है। आपको तुरंत वापस लाने के लिए Swapnaut को \"दूसरे ऐप्लिकेशन के ऊपर दिखाना\" की अनुमति चाहिए। अब फ़ोन की सेटिंग खुलेगी: Swapnaut चुनें, चालू करें, वापस आएँ और फिर से VR बॉक्स दबाएँ।\n\nइसका और कोई उपयोग नहीं है: कुछ सेकंड के लिए स्क्रीन पर एक अदृश्य बिंदु रहता है, ताकि Android हमें वापस आने दे।</string>
+    <string name="dial">फ़ोन</string>
     <string name="cinema">सिनेमा</string>
     <string name="cinema_out">बाहर</string>
     <string name="set_opening">सिनेमा की शुरुआत</string>

@@ -27,12 +27,14 @@ class Spring(var x: Double = 0.0, private val response: Double = 0.3, private va
 /* A window with a website in it: a slice of a cylinder around you, so every part of it is as far away. Measured in the page's
    pixels from the page's top left; the bar floats above the page, the handle below. */
 class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = null, private val steep: Double = STEEP, bend: Double? = null, private val tilt: Double = 0.0) {
-    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, BIGGER, SMALLER, CLOSE, FOLLOW, MORE, CARD, KEY,
+    enum class Part { NONE, BACK, RELOAD, BAR, HANDLE, PAGE, DOT, BIGGER, SMALLER, CLOSE, FOLLOW, MORE, CARD, KEY,
         /** The keyboard, between its keys. */
         BOARD }
     /** Metres from you. */
     var far = far; private set
-    val Part.button get() = this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER || this == Part.CLOSE || this == Part.FOLLOW || this == Part.MORE
+    val Part.button get() = this == Part.DOT || this == Part.BACK || this == Part.RELOAD || this == Part.BIGGER || this == Part.SMALLER || this == Part.CLOSE || this == Part.FOLLOW || this == Part.MORE
+    /** Only the page, see-through; round buttons come below it when asked for (see Settings.thin). */
+    var thin = false
     var yaw = 0.0; private set         // to the left
     var pitch = 0.0; private set
     /** Metres a pixel. */
@@ -51,6 +53,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     // Movements for the eye: it appears, its light wakes, a button lights up, the handle grows, the one you use is brighter
     val shown = Spring(0.0, 0.5, 0.8).apply { to = 1.0 }
     val awake = Spring(0.0, 0.35); val light = Spring(0.0, 0.18); val grip = Spring(0.0, 0.25); val front = Spring(1.0, 0.3); val grow = Spring(1.0, 0.3, 0.85)
+    /** The thin style: 1 while its buttons are out. The dot beside the bar brings it and sends it away. */
+    val tools = Spring(0.0, 0.32, 0.9)
     /** The button the light is on: it stays there while it goes out. */
     var lit = Part.BACK
     /** A video is playing on it. After a while without your hand only the picture is left: bare goes from 1 (frame, buttons, cursor) to 0. */
@@ -89,7 +93,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     val left get() = left(goalPitch)
     val right get() = right(goalPitch)
     fun left(pitch: Double) = round(W / 2 + 30.0, pitch)
-    fun right(pitch: Double) = round(SIDE_X + 46.0, pitch)
+    fun right(pitch: Double) = round(if (thin) W / 2 + 30.0 else SIDE_X + 46.0, pitch)
     /** Its own place, from where all places are counted (see Desk). */
     var spotYaw = 0.0; var spotPitch = 0.0
     /** A pixel, as an angle. */
@@ -110,7 +114,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         if (grow.x != grow.to) size = grow.step(dt)
         if (toFar.x != toFar.to) { val f = toFar.step(dt); if (!seated) { far = f; put(yaw, pitch, true) } }
         if (gliding && !seated) { val y = if (hurry) hurryYaw else toYaw; val p = if (hurry) hurryPitch else toPitch; put(y.step(dt), p.step(dt), true); gliding = y.x != y.to || p.x != p.to }
-        shown.step(dt); awake.step(dt); light.step(dt); grip.step(dt); front.step(dt); bare.step(dt)
+        shown.step(dt); awake.step(dt); light.step(dt); grip.step(dt); front.step(dt); tools.step(dt); bare.step(dt)
     }
 
     /** At once, as saved. */
@@ -140,6 +144,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
 
     fun part(u: Double, v: Double): Part {
         val x = u - W / 2; val y = v - H / 2
+        if (thin) return thinPart(u, v, x)
         return when {
             u >= 0 && u < W && v >= 0 && v < H -> Part.PAGE
             abs(x - 366) < 50 && abs(v - BAR_Y) < 50 -> Part.CLOSE
@@ -154,22 +159,38 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         }
     }
 
+    private fun thinPart(u: Double, v: Double, x: Double): Part = when {
+        u >= 0 && u < W && v >= 0 && v < H -> Part.PAGE
+        tools.to == 1.0 && abs(v - THIN_Y) < THIN_R + 10 && abs(x) < 3 * THIN_STEP + THIN_R + 10 -> ON_STRIP.minByOrNull { abs(x - stripX(it)) }!!
+        hypot(x - DOT_X, v - grabY) < 48 -> Part.DOT
+        x > DOT_X + 48 && x < 320 && v > H + 8 && v < grabY + 120 -> Part.HANDLE
+        // Along its upper edge too, as in the usual style
+        abs(x) < W / 2 && v < 0 && v > -RIM -> Part.BAR
+        else -> Part.NONE
+    }
+    /** The bar to grab makes room for the buttons. */
+    val grabY get() = H + 50 + 130 * tools.to
+
     /** On the window or its rim: nothing behind it can be reached there. */
     fun covers(u: Double, v: Double) = u > -24 && u < W + 24 && v > -24 && v < H + 24
 
     /** The middle of a button, from the page's middle. */
-    fun buttonX(p: Part) = when (p) { Part.BACK -> BACK_X; Part.RELOAD -> BACK_X + BUTTON; Part.CLOSE -> 366; Part.FOLLOW -> -END_X; Part.MORE -> END_X; else -> SIDE_X }
-    fun buttonY(p: Part) = when (p) { Part.BIGGER -> -50; Part.SMALLER -> 50; else -> BAR_Y - H / 2 }
+    fun buttonX(p: Part) = if (p == Part.DOT) DOT_X else if (thin) stripX(p) else when (p) { Part.BACK -> BACK_X; Part.RELOAD -> BACK_X + BUTTON; Part.CLOSE -> 366; Part.FOLLOW -> -END_X; Part.MORE -> END_X; else -> SIDE_X }
+    fun buttonY(p: Part) = if (p == Part.DOT) grabY.toInt() - H / 2 else if (thin) THIN_Y - H / 2 else when (p) { Part.BIGGER -> -50; Part.SMALLER -> 50; else -> BAR_Y - H / 2 }
 
     companion object {
         /** YouTube shows three videos in a row from 994 of its units on: this is 1024 (see WebPage.DENSITY). */
         const val W = 1920; const val H = 1080; const val STEEP = PI / 3
         // The same places as in WindowLook.GLASS
         const val BAR_W = 1020; const val END_X = 464; const val BAR_H = 84; const val BAR_Y = H + 84; const val BACK_X = -358; const val BUTTON = 80
+        // And of the thin style, as in WindowLook.SLIM
+        const val THIN_STEP = 123; const val THIN_R = 50; const val THIN_Y = H + 96; const val DOT_X = -160; const val NOTE_H = 76
+        val ON_STRIP = listOf(Part.BACK, Part.RELOAD, Part.SMALLER, Part.BIGGER, Part.FOLLOW, Part.MORE, Part.CLOSE)
+        fun stripX(p: Part) = (ON_STRIP.indexOf(p) - 3) * THIN_STEP
         const val GRAB_Y = H + 152; const val RIM = 90.0; const val SIDE_X = W / 2 + 92
         const val SMALLEST = 0.6; const val BIGGEST = 1.5; const val STEP = 1.12
         /** From its middle down to below its handle. */
-        const val BELOW = GRAB_Y + 30 - H / 2
+        const val BELOW = GRAB_Y + 38 - H / 2
         const val NEAREST = 1.0; const val FARTHEST = 4.0
     }
 }

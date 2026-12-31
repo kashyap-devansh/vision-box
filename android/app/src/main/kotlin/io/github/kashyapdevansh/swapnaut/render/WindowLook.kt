@@ -57,6 +57,67 @@ object WindowLook {
           if (side < 1.) k = mix(k, vec3(1.), sign_); else if (max(abs(q.x) - 510., abs(q.y - y) - 42.) < 0.) k = k * (1. - w.a) + w.rgb;
           o = vec4(c, thick.x) * a; o += vec4(s * exp(-max(d, 0.) / 17.) * .40 * lit * lit * edge, 0.) * (1. - a) * smoothstep(80., 50., d); o = o * (1. - b) + vec4(k, max(thick.x, w.a)) * b; o = o * (1. - g) + vec4(vec3(.95), 1.) * g; o *= show; }"""
 
+    /* The thin style (31 December 2026): as the user's terminal under Hyprland: no border; what's behind shows through, really blurred, letters and pictures solid. */
+    /** The room's tiny picture, blurred: once along x, once along y (way: a step). */
+    const val SOFTEN = """#version 300 es
+        precision highp float; in vec2 v; uniform sampler2D t; uniform vec2 way; out vec4 o;
+        void main() { vec3 c = texture(t, v).rgb * .1974; c += (texture(t, v + way * 1.4584).rgb + texture(t, v - way * 1.4584).rgb) * .2969; c += (texture(t, v + way * 3.4039).rgb + texture(t, v - way * 3.4039).rgb) * .0884; c += (texture(t, v + way * 5.3518).rgb + texture(t, v - way * 5.3518).rgb) * .0160; o = vec4(c, 1.); }"""
+    /** A website into its texture. Its plain backgrounds were painted by WebPage.GLASS in their own colour with a share of magenta: that share, exactly as much red as blue,
+     *  is taken out and is where one can see through; letters on it keep their smooth edges. Only next to other such points: a pink photo stays as it is. */
+    const val KEYED = """#version 300 es
+        #extension GL_OES_EGL_image_external_essl3 : require
+        precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; uniform vec2 dot_; out vec4 o;
+        vec3 at(vec2 d) { return texture(t, (uv * vec4(v + d * dot_, 0., 1.)).xy).rgb; }
+        float marked(vec2 d) { vec3 c = at(d); return step(abs(c.r - c.b), .0165) * step(.055, min(c.r, c.b) - c.g); }
+        void main() { vec3 c = at(vec2(0.)); float k = min(c.r, c.b) - c.g; if (k < .012) { o = vec4(c, 1.); return; }
+          float n = marked(vec2(1., 0.)) + marked(vec2(-1., 0.)) + marked(vec2(0., 1.)) + marked(vec2(0., -1.)) + marked(vec2(2., 2.)) + marked(vec2(-2., 2.)) + marked(vec2(2., -2.)) + marked(vec2(-2., -2.)) + marked(vec2(3., 0.)) + marked(vec2(-3., 0.));
+          if (n < 2.5) { o = vec4(c, 1.); return; } k = min(k, .66); o = vec4(max(c - vec3(k, 0., k), 0.), 1. - k); }"""
+    /** behind: what's there, blurred, as Hyprland does it (brightness .9, contrast .95, livelier colours, a little grain). pane: dark glass over it; thick.y: how much shows through.
+     *  glow: the faint light on a shape's edge, at n (-1 to 1 across it, y down). */
+    const val THIN = """float glow(vec2 n) { return mix(.15, .05, smoothstep(-1., .2, n.y)); }
+        vec3 behind(sampler2D soft, vec2 s) { vec2 e = .5 / vec2(textureSize(soft, 0)); vec3 c = (textureLod(soft, s + e, 0.).rgb + textureLod(soft, s - e, 0.).rgb + textureLod(soft, s + vec2(e.x, -e.y), 0.).rgb + textureLod(soft, s + vec2(-e.x, e.y), 0.).rgb) * .25;
+          c = max(mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.35), 0.) * .9; return clamp((c - .5) * .95 + .5 + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .022, 0., 1.); }
+        vec3 pane(sampler2D soft, vec2 s, vec2 thick, float up) { return mix(vec3(.094, .094, .118), behind(soft, s), min(thick.y + .06, 1.)) + .02 * up; }"""
+    /** Below the page (which has no border): the bar to grab with its dot, and the seven round buttons, as far as they're out (tools): they come from the dot. pill: half as wide as
+     *  a warning above the window, 0: none. While it loads a light runs round the page. Other uniforms as in GLASS. */
+    const val SLIM = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D ink; uniform sampler2D room; uniform vec2 size; uniform vec2 area; uniform float tools; uniform float pill;
+        uniform vec4 spot; uniform float grip; uniform float busy; uniform vec2 thick; uniform float show; out vec4 o;
+        $ROUND
+        $THIN
+        void main() { float page = away(q, area, 48.); float low = area.y + 50. + 130. * tools; vec2 at = vec2(-160., low); float on_ = spot.z * step(length(spot.xy - at), 8.);
+          float grab = away(q - vec2(60., low), vec2(134. + 10. * grip, 6. + 2. * grip), 6. + 2. * grip); float bead = length(q - at) - 11. - 6. * on_; if (grip < -1.) bead = 100.;
+          float x = clamp(floor(q.x / 123. + .5), -3., 3.) * 123.; float t = clamp(tools * 1.6 - .6 * abs(x + 160.) / 529., 0., 1.); float z = mix(.55, 1., t); float hot = spot.z * step(length(spot.xy - vec2(x, area.y + 96.)), 3.);
+          vec2 p = (q - vec2(x, area.y + 96. - 34. * (1. - t))) / z / (1. + .06 * hot - .07 * hot * spot.w); float d = length(p) - 50.; vec2 n = vec2(q.x, q.y + area.y + 72.); float name = pill > 0. ? away(n, vec2(pill, 38.), 38.) : 1000.;
+          float b = cover(d) * t; float rim = cover(abs(d + 1.) - .9); float c = cover(name); float g = max(cover(grab) * (.72 + .28 * clamp(grip, 0., 1.)), cover(bead) * (.72 + .28 * max(on_, tools))); float run = busy > 0. ? cover(abs(page - 1.5) - 1.6) : 0.;
+          vec4 w = texture(ink, vec2((x + clamp(p.x, -58., 58.)) / 900. + .5, (clamp(p.y, -51., 51.) + 52.) / 180.)); vec4 w2 = texture(ink, vec2(q.x / 900. + .5, (clamp(n.y, -37., 37.) + 142.) / 180.));
+          o = vec4(0.); if (page < -8. || (page > 6. && d > 30. && name > 4. && min(grab, bead) > 14.)) return; vec2 look = gl_FragCoord.xy / size;
+          o.a = max(smoothstep(24., 0., max(length(p - vec2(0., 6.)) - 50., 0.)) * .20 * t, smoothstep(13., 0., max(min(grab, bead) - 1., 0.)) * .30 * step(-1., grip)) * step(0., page);
+          if (run > 0.) { float l = run * exp(-5. * fract(busy - atan(q.y / area.y, q.x / area.x) / 6.2832)); o = o * (1. - l) + l; }
+          if (c > 0.) { vec3 k = pane(room, look, thick, 0.) * (1. - w2.a) + w2.rgb; o = o * (1. - c) + vec4(k, 1.) * c; }
+          if (b > 0.) { vec3 k = mix(pane(room, look, thick, .5 - p.y / 100.), vec3(.95), hot * .96); k = mix(k, vec3(1.), rim * glow(p / 50.)); k = k * (1. - w.a) + mix(w.rgb, vec3(.11, .11, .13) * w.a, hot); o = o * (1. - b) + vec4(k, 1.) * b; }
+          o = o * (1. - g) + vec4(vec3(.97), 1.) * g; o *= show; }"""
+    /** A card. Uniforms as in CARD; pointed at, the glass gets lighter; tint is only seen where it's filled. */
+    const val SLAB = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform sampler2D room; uniform vec2 size; uniform vec4 card; uniform float corner; uniform vec3 tint; uniform float hot; uniform float push; uniform float fill; uniform vec2 thick; uniform vec2 pic; uniform float show; out vec4 o;
+        $ROUND
+        $THIN
+        void main() { vec2 p = q - card.xy; float d = away(p, card.zw, corner); float a = cover(d); vec2 n = p / card.zw;
+          vec4 back = vec4(0., 0., 0., smoothstep(44., 0., max(away(p - vec2(0., 14.), card.zw, corner), 0.)) * .26 * (1. - .6 * fill) * smoothstep(60., 40., d)); if (a <= 0.) { o = back * show; return; }
+          float solid = max(pic.x, fill); vec3 c = solid < 1. ? pane(room, gl_FragCoord.xy / size, thick, .5 - .5 * n.y) : vec3(0.);
+          if (pic.x > 0.) { vec4 seen = texture(t, vec2(n.x * .5 + .5, .5 - n.y * .5)); c = mix(c, seen.rgb / max(seen.a, .3) * (1. - pic.y * .80 * smoothstep(.42, .95, n.y * .5 + .5)), pic.x); }
+          float on = (.24 * hot + .18 * push) * (1. - .65 * pic.x); c = mix(mix(c, tint, fill), vec3(1.), on); float rim = cover(abs(d + 1.2) - 1.1) * max(glow(n), .30 * hot) * (1. - .7 * fill); c = mix(c, vec3(1.), rim);
+          o = (vec4(c, max(max(thick.x, solid), max(on, rim))) * a + back * (1. - a)) * show; }"""
+    /** The keyboard's board. Uniforms as in BOARD. */
+    const val SLATE = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D t; uniform sampler2D room; uniform vec2 size; uniform vec2 thick; uniform vec2 area; uniform vec3 finger; uniform float grip; uniform float show; out vec4 o;
+        $ROUND
+        $THIN
+        void main() { float d = away(q, area, 120.); float g = cover(away(q - vec2(0., area.y + 40.), vec2(150. + 20. * grip, 6.5 + 3. * grip), 6.5 + 3. * grip)) * (.82 + .18 * grip); float a = cover(d); float s = smoothstep(56., 0., max(d, 0.)) * .26; if (a <= 0.) { o = mix(vec4(0., 0., 0., s), vec4(vec3(.97), 1.), g) * show; return; }
+          vec2 f = q - finger.xy; float r = dot(f, f); vec3 c = pane(room, gl_FragCoord.xy / size, thick, .5 - .5 * q.y / area.y) + .05 * exp(-r / 160000.) * finger.z;
+          vec4 k = texture(t, q / area * .5 + .5); c = c * (1. - k.a) + k.rgb + .22 * k.a * exp(-r / 36000.) * finger.z; float rim = cover(abs(d + 1.4) - 1.2) * glow(q / area); c = mix(c, vec3(1.), rim);
+          o = vec4(c, max(max(thick.x, k.a), rim)) * a; o.a = max(o.a, s); o *= show; }"""
+
     /** The cinema's hall, all round you. Its light was worked out beforehand (docs: cinema/bake2.cpp): lamps: by its own lamps; upper, lower:
      *  by a white picture, red, green and blue for the left, middle and right third of its upper and lower half; tint: what colour things
      *  are; dist: how far (0.4 to 40 m, logarithmic). Here it takes on the colours the film has now (page: its smallest copies). wave: how far ahead each wave of light is, and how
@@ -250,15 +311,18 @@ object WindowLook {
     /** The page itself, with round corners. lamp: 1, less for a window you don't use. ready: 0 until there's something to show. touched: where (x, y), how wide (z) and
      *  strong (w) the ripple is. */
     const val PAGE = """#version 300 es
-        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform float warm; uniform vec3 built; uniform vec4 touched; out vec4 o;
+        precision highp float; in vec2 q; uniform sampler2D t; uniform vec2 area; uniform float corner; uniform float ready; uniform float show; uniform float lamp; uniform float warm; uniform vec3 built; uniform vec4 touched; uniform sampler2D room; uniform vec2 size; uniform float see; out vec4 o;
         $PIECES
         $ROUND
+        $THIN
         void main() { float d = away(q, area, corner); vec2 at = q / area * .5 + .5; vec2 k = vec2(at.x, 1. - at.y);
           // Shown smaller than it was drawn it would be soft: four looks a dot at a finer copy (sharp, and still without flicker), and its edges a little stronger
           vec2 x = dFdx(k); vec2 y = dFdy(k);
           // (shown larger than it was drawn, as on the largest screens, one look is all there is to see)
-          vec2 size = vec2(textureSize(t, 0)); bool large = max(length(x * size), length(y * size)) < 1.15;
-          vec3 fine = large ? texture(t, k, -1.3).rgb : (texture(t, k + x * .125 + y * .375, -1.3).rgb + texture(t, k - x * .125 - y * .375, -1.3).rgb + texture(t, k + x * .375 - y * .125, -1.3).rgb + texture(t, k - x * .375 + y * .125, -1.3).rgb) * .25; vec3 soft = texture(t, k, .9).rgb; vec3 c = mix(vec3(.05, .052, .07), clamp(fine + (fine - soft) * .3, 0., 1.), ready) * lamp; c = mix(c, vec3(.88, .79, .67), warm);
+          vec2 dots = vec2(textureSize(t, 0)); bool large = max(length(x * dots), length(y * dots)) < 1.15;
+          vec4 fine = large ? texture(t, k, -1.3) : (texture(t, k + x * .125 + y * .375, -1.3) + texture(t, k - x * .125 - y * .375, -1.3) + texture(t, k + x * .375 - y * .125, -1.3) + texture(t, k - x * .375 + y * .125, -1.3)) * .25; vec3 soft = texture(t, k, .9).rgb;
+          // (see-through where its background was, see KEYED: there what's behind, blurred. see 0: solid all the same, as in the cinema)
+          vec4 here = mix(vec4(vec3(.05, .052, .07) * (1. - see), 1. - see), vec4(clamp(fine.rgb + (fine.rgb - soft) * .3, 0., 1.), fine.a), ready); vec3 c = here.rgb; if (here.a < .998) c = see > 0. ? c + (1. - here.a) * behind(room, gl_FragCoord.xy / size) : c / max(here.a, .3); c *= lamp; c = mix(c, vec3(.88, .79, .67), warm);
           // (the gathering: only the pieces that have landed, each bright for a moment. built: now, the first, the last)
           if (built.z > 0.) { vec2 cell = min(floor(at * vec2(128., 72.)), vec2(127., 71.)); float n = cell.x + 128. * cell.y; float since = built.x - lands(n, (cell + .5) / vec2(64., 36.) - 1., built.y, built.z); if (since < 0.) discard; float fresh = exp(-since * 4.5); c = c * (1. + .22 * fresh) + vec3(.12, .09, .055) * fresh; float after = built.x - built.z; if (after > 0.) c += c * .22 * exp(-after * 2.2); }
           float r = length(q - touched.xy); c = mix(c, vec3(1.), smoothstep(16., 0., abs(r - touched.z)) * touched.w * .6);
@@ -292,19 +356,6 @@ object WindowLook {
 
     /** A card of the menu. card: middle and half size; tint: its colour; hot: pointed at; push: pressed; pic: how much of the
      *  picture t shows, and how dark its lower edge gets; fill: how much of it is painted with its colour (a card that's on). */
-    /** The menu's glass: hardly there, a breath of frost and a thin light edge; bright where you point. */
-    const val PANE = """#version 300 es
-        precision highp float; in vec2 q; uniform sampler2D room; uniform vec2 size; uniform vec4 card; uniform float corner; uniform float hot; uniform float push; uniform float rest; uniform float frost; uniform float show; out vec4 o;
-        $ROUND
-        void main() { vec2 p = q - card.xy; float d = away(p, card.zw, corner); float a = cover(d); vec2 n = p / card.zw * .5 + .5;
-          vec4 back = vec4(0., 0., 0., smoothstep(46., 0., max(away(p - vec2(0., 16.), card.zw, corner), 0.)) * (.10 + .26 * hot)) * smoothstep(60., 40., d);
-          if (a <= 0.) { o = back * show; return; }
-          vec3 f = vec3(.30); if (frost > 0.) { f = vec3(0.); for (int i = 0; i < 9; i++) f += textureLod(room, gl_FragCoord.xy / size + (vec2(float(i % 3), float(i / 3)) - 1.) * vec2(.018, .036), 1.5).rgb / 9.; f = mix(vec3(dot(f, vec3(.3, .6, .1))), f, 1.35); }
-          float up = 1. - n.y; float sheen = smoothstep(.62, 0., n.y) * (.35 + .65 * up);
-          vec3 c = f * (.86 + .10 * hot) + (.045 + .20 * hot) + sheen * (.035 + .10 * hot) + .10 * push;
-          float line = cover(abs(d + 1.4) - 1.3) * (.20 + .55 * hot + .34 * pow(clamp(1. - n.x * .6 - n.y * .8, 0., 1.), 1.5) + .16 * pow(clamp(n.x * .6 + n.y * .8 - .5, 0., 1.), 2.));
-          c = mix(c, vec3(1.), line); o = (vec4(c, 1.) * max(mix(rest, .97, hot), line) * a + back * (1. - a)) * show; }"""
-
     const val CARD = """#version 300 es
         precision highp float; in vec2 q; uniform sampler2D t; uniform sampler2D room; uniform vec2 size; uniform vec4 card; uniform float corner; uniform vec3 tint; uniform float hot; uniform float push; uniform float fill; uniform vec2 thick; uniform vec2 pic; uniform float show; out vec4 o;
         $ROUND

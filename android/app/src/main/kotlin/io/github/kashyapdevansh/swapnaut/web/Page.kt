@@ -23,6 +23,8 @@ interface Page {
     fun typed(leave: Boolean) = Unit
     /** Its video waits, or goes on if it was running. */
     fun hold(on: Boolean) = Unit
+    /** So much of what's behind shows through its plain background (0: none; see WindowLook.KEYED). */
+    fun glass(see: Double) = Unit
     /** Its player's buttons come or go. */
     fun stir(on: Boolean) = Unit
 }

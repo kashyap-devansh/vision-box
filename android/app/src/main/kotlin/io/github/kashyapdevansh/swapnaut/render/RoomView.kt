@@ -114,8 +114,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private fun drawKeys(r: RoomRenderer) {
         val k = desk.keys; if (k.sheet.shown.x < 0.01) return
         val color = desk.panel.now[Choice.COLOUR]
-        val s = k.keysState * 8 + color; if (s != keysState) { keysState = s; r.setKeys(board.keys(k, RoomRenderer.FULL[color])) }
-        val t = k.topState * 2 + (if (k.listening) 1 else 0); if (t != topState) { topState = t; r.setTop(board.top(k)) }
+        val s = (k.keysState * 8 + color) * 2 + (if (board.thin) 1 else 0); if (s != keysState) { keysState = s; r.setKeys(board.keys(k, RoomRenderer.FULL[color])) }
+        val t = k.topState * 4 + (if (k.listening) 1 else 0) + (if (board.thin) 2 else 0); if (t != topState) { topState = t; r.setTop(board.top(k)) }
         val h = k.lit; if (h != null && (h !== hotKey || hotState != k.keysState * 31 + k.topState)) { hotKey = h; hotState = k.keysState * 31 + k.topState; r.setHot(board.hot(k, h)) }
     }
     /** The text box of a page; and what was heard. */
@@ -133,7 +133,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     fun showDial(tab: Dialer.Tab? = null, typed: String = "") { gl.post { desk.showDial(); if (tab != null) desk.dial.turn(tab); typed.forEach(desk.dial.phone::type) } }
     /** One more picture of somebody is there. */
     fun photoCame() { gl.post { photos++ } }
-    private var photos = 0; private var dialState = 0; private val dialer by lazy { PhoneDrawing(context, CallDrawing(context)) }
+    private var photos = 0; private var dialState = 0; private val dialer by lazy { PhoneDrawing(context, caller) }
     fun setVoice(muted: Boolean) { gl.post { desk.call.muted = muted } }
     private var face: android.graphics.Bitmap? = null; private val caller = CallDrawing(context)
     fun placeKeys(p: Keyboard.Place?) { gl.post { desk.keys.place = p } }
@@ -204,6 +204,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     var tried: Int? = null
     /** In the box the smallest picture already has more points than the screen shows of it; a larger one only makes the hand later (4K: by 30 ms). */
     private fun sharpness(s: Settings) = if (vr) 0 else s[Choice.SHARP]
+    /** For tests: as if the dot was pinched. */
+    fun testTools() { gl.post { desk.front?.tools?.to = 1.0 } }
     fun showPanel(page: Panel.Page? = null) { gl.post { desk.showPanel(); if (page != null) desk.panel.go(page) } }
     /** The websites the user keeps in the menu. */
     fun setSites(all: List<App>) { gl.post { desk.menu.sites = all; menuState = 0; renderer?.forgetTiles() } }
@@ -313,7 +315,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         MediaPlayer.create(context, FILMS[-id].first, null, AudioManager.AUDIO_SESSION_ID_GENERATE)?.apply { films[id] = this; setSurface(on); isLooping = true; setVolume(0f, 0f); start() }
     }
     fun quiet(on: Boolean) { gl.post { sounds?.quiet(on); around?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
-    private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var menuCinema = false; private var awake = emptySet<Int>()
+    private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var menuLast: String? = null; private var awake = emptySet<Int>()
     private var battery = ""; private var batteryAt = 0L
     /** A YouTube window on its way out: what it shows is kept for the menu. */
     private fun keep(w: WebWindow) {
@@ -426,11 +428,11 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     /** Drawn again only when something on it changed. */
     private fun drawBars(r: RoomRenderer) {
         val warning = note ?: if (SystemClock.elapsedRealtime() < wordsUntil) context.getString(words4) else if (handsFail) context.getString(R.string.hands_failed) else if (desk.hand.tooClose) context.getString(R.string.too_close) else null
-        val f = desk.front
+        val f = desk.front; val thin = desk.panel.now.thin; caller.thin = thin; if (board.thin != thin) { board.thin = thin; hotKey = null }
         for ((id, l) in r.layers) {
             val follows = desk.windows.any { it.id == id && it.follow }; val i = infos[id]; val n = if (id == f?.id) warning else null; l.busy = i?.loading ?: true
-            val state = ((i?.site ?: "").hashCode() * 31 + n.hashCode()) * 31 + (i?.title ?: "").hashCode() * 2 + (if (follows) 1 else 0) + 1
-            if (state != l.barState) { l.barState = state; l.setBar(bar.draw(i?.title ?: "", i?.site ?: "", n, follows)) }
+            val state = ((i?.site ?: "").hashCode() * 31 + n.hashCode()) * 31 + (i?.title ?: "").hashCode() * 2 + (if (follows) 1 else 0) + (if (thin) 77 else 0) + 1
+            if (state != l.barState) { l.barState = state; l.setBar(bar.draw(i?.title ?: "", i?.site ?: "", n, follows, thin)); l.pill = bar.half }
         }
     }
 
@@ -441,11 +443,11 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val d = time.hashCode() * 31 + battery.hashCode() + 1
         if (desk.menu.sheet.shown.x > 0.01) {
             var s = d * 4 + (if (desk.menu.own) 1 else 0) + (if (desk.cinema.on) 2 else 0); for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()
-            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, ::title, pages.last, time, battery)) }
+            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, desk.cinema.on, ::title, time, battery)) }
         }
         // The icons one at a time, before they're needed; all that are missing once the menu is open
-        if (menuCinema != desk.cinema.on) { menuCinema = desk.cinema.on; r.setTile(App.CINEMA, words.tile(desk.menu.film.app!!, null, menuCinema)) }
-        for (c in desk.menu.cards) { val a = c.app ?: continue; if (c.page < 0 || r.hasTile(a.id)) continue; r.setTile(a.id, words.tile(a, if (a.id.startsWith(App.OWN)) pages.sign(a) else null, menuCinema)); if (desk.menu.sheet.shown.to == 0.0) break }
+        if (menuLast != pages.last) { menuLast = pages.last; r.setTile(App.YOUTUBE, words.tile(desk.menu.apps[0], null, menuLast)) }
+        for (c in desk.menu.cards) { val a = c.app ?: continue; if (r.hasTile(a.id)) continue; r.setTile(a.id, words.tile(c, if (a.id.startsWith(App.OWN)) pages.sign(a) else null, menuLast)); if (desk.menu.sheet.shown.to == 0.0) break }
         val p = desk.panel
         if (p.sheet.shown.x > 0.01) { val s = ((p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 31 + (p.site?.hashCode() ?: 0) + p.question.hashCode()) * 2 + (if (p.asking > 0) 64 else 0) + (if (p.cleared) 128 else 0) + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }
         val b = desk.booth; if (b.asking) {
@@ -461,8 +463,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             if (x.tab == Booth.Tab.HALLS && upperDrawn !== desk.cinema.hall) { upperDrawn = desk.cinema.hall; r.setUpper(boothWords.upper(desk.cinema.hall)) }
         }
         if (!restDrawn && desk.rest.sheet.shown.to == 1.0) { restDrawn = true; r.setRest(choices.rest(p.now.rest)) }
-        val q = desk.dial; if (q.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(q.changes, q.scroll.x.toInt(), q.hot?.kind, q.hot?.n, q.held, q.rolling, down, photos) or 1; if (s != dialState && (q.open || dialState == 0)) { dialState = s; r.setDial(dialer.draw(q, down, pages::photo)) } }
-        val c = desk.call; if (c.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(c.name, c.number, c.shape, c.look, if (c.shape == Call.State.TALKING) c.seconds else 0, c.hot?.button, c.hot != null && down, c.muted, c.made, System.identityHashCode(face)) or 1; if (s != callState && (c.open || callState == 0)) { callState = s; r.setCall(caller.draw(c, face, down)) } }
+        val q = desk.dial; if (q.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(caller.thin, q.changes, q.scroll.x.toInt(), q.hot?.kind, q.hot?.n, q.held, q.rolling, down, photos) or 1; if (s != dialState && (q.open || dialState == 0)) { dialState = s; r.setDial(dialer.draw(q, down, pages::photo)) } }
+        val c = desk.call; if (c.sheet.shown.x > 0.01) { val down = desk.pressed == WebWindow.Part.CARD; val s = java.util.Objects.hash(caller.thin, c.name, c.number, c.shape, c.look, if (c.shape == Call.State.TALKING) c.seconds else 0, c.hot?.button, c.hot != null && down, c.muted, c.made, System.identityHashCode(face)) or 1; if (s != callState && (c.open || callState == 0)) { callState = s; r.setCall(caller.draw(c, face, down)) } }
         var n = 0; var same = true; for (i in desk.windows.indices.reversed()) { if (n == AWAKE) break; if (desk.windows[i].id !in awake) same = false; n++ }
         if (!same || n != awake.size) { val ids = desk.windows.takeLast(AWAKE).map { it.id }.toSet(); awake = ids; post { pages.awake(ids) } }
     }
