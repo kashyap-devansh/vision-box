@@ -113,7 +113,7 @@
     <string name="sign_fist">Fist</string>
     <string name="sign_fist_do">Closes the menu, brings windows in front of you</string>
     <string name="sign_two">V with two fingers</string>
-    <string name="sign_two_do">Hides and shows the windows</string>
+    <string name="sign_two_do">Hides and shows the windows; in the cinema, your room</string>
     <string name="sign_cross">Crossed fingers</string>
     <string name="sign_cross_do">Close all windows</string>
     <string name="set_sounds_do">The first minute and breaks</string>
@@ -318,4 +318,10 @@
     <string name="gallery_allow">Allow</string>
     <string name="gallery_in_hand">Allow your photos first: open the gallery once with the phone in your hand</string>
     <string name="gallery_not">This video can\'t be played</string>
+    <string name="cut_flat">Screen</string>
+    <string name="cut_half">180°</string>
+    <string name="cut_round">360°</string>
+    <string name="cut_one">2D</string>
+    <string name="cut_side">3D ◧</string>
+    <string name="cut_over">3D ⬒</string>
 </resources>

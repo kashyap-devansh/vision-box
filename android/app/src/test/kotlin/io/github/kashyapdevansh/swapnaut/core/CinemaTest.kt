@@ -18,11 +18,14 @@ class CinemaTest {
             override fun open(app: App) { opened.add(app.id) }
             override fun full() = Unit
             override fun buzz() = Unit
+            override fun hold(id: Int, on: Boolean) { told.add(if (on) "waits $id" else "goes on $id") }
+            override fun stir(id: Int, on: Boolean) { told.add(if (on) "buttons" else "no buttons") }
             override fun turned(e: HandPointer.Event, late: Long) = Unit
             override fun cinema(on: Boolean, opening: Boolean) { told.add(if (!on) "over" else if (opening) "opening" else "at once") }
         }, 0.64, 2.0)
         val head = Quat.identity(); private val eye = DoubleArray(3); var t = 1000L
         fun go(ms: Int) = repeat(ms / 16) { desk.frame(t, head, eye, null, head, t); t += 16 }
+        fun sign(look: String) { repeat(60) { i -> desk.frame(t, head, eye, if (i % 2 == 0) Fake.look(t, look) else null, head, t); t += 16 }; go(1500) }
         fun tap(x: Double, y: Double) { desk.finger(HandPointer.Event.DOWN, x, y); go(64); desk.finger(HandPointer.Event.UP, x, y); go(100) }
     }
 
@@ -98,6 +101,18 @@ class CinemaTest {
     @Test fun aFilmOfYourOwnWaitsForTheOpening() {
         val r = Room(); val w = r.desk.open(1); r.desk.open(2); r.go(1500); assertFalse(r.desk.cinema.begins); r.desk.cinemaWith(1); assertSame(w, r.desk.cinema.film); r.go(2500); assertFalse("the lights and the sound first", r.desk.cinema.begins)
         r.go(9000); assertTrue(r.desk.cinema.begins); r.desk.toggleCinema(); assertFalse(r.desk.cinema.begins)
+    }
+    @Test fun twoFingersShowYourRoom() {
+        val r = Room(); r.desk.open(1); r.go(1500); r.desk.toggleCinema(); r.go(12_000); r.told.clear(); r.sign("two"); assertTrue("still in the cinema", r.desk.cinema.on && r.desk.peeking); assertEquals(1.0, r.desk.peek.x, .01); assertEquals(listOf("waits 1"), r.told)
+        r.tap(0.0, 0.0); assertEquals("nothing there to touch", listOf("waits 1"), r.told); r.sign("two"); assertFalse(r.desk.peeking); assertEquals(0.0, r.desk.peek.x, .01); assertEquals(listOf("waits 1", "goes on 1"), r.told)
+        r.sign("two"); r.desk.toggleCinema(); r.go(3000); assertFalse("out of the cinema it's over", r.desk.peeking || r.desk.cinema.on || r.desk.hidden)
+    }
+    @Test fun aVideoAllRoundYou() {
+        val r = Room(); r.desk.open(1); val w = r.desk.open(2); r.go(1500); Quat.axis(0.0, 1.0, 0.0, .5, r.head); r.desk.reel(2, Cut(Cut.Shape.ROUND)); r.go(2000); val d = r.desk; assertTrue(d.around); assertEquals(1.0, d.reel!!.show.x, .01); val v = DoubleArray(3); Quat.rotate(d.reel!!.turn, 0.0, 0.0, -1.0, v); assertEquals("its middle is where you looked", -kotlin.math.sin(.5), v[0], .01)
+        assertEquals(0.0, w.bare.to, 0.0); d.controls(2, false); r.told.clear(); Quat.axis(0.0, 1.0, 0.0, 2.0, r.head); r.go(100); r.tap(0.0, 0.0); assertEquals("a pinch anywhere: the buttons, before you", listOf("buttons"), r.told); assertEquals(2.0, w.yaw, .01); assertTrue(d.reel!!.controls)
+        r.told.clear(); r.tap(0.0, 0.05); assertTrue("then it's an ordinary page", "page 2" in r.told); Quat.axis(0.0, 1.0, 0.0, 3.0, r.head); r.go(100); r.told.clear(); r.tap(0.0, 0.0); assertEquals("beside it: away", listOf("no buttons"), r.told)
+        r.told.clear(); r.sign("two"); assertTrue(d.peeking && !d.hidden); assertEquals(listOf("waits 2"), r.told); r.sign("two"); assertFalse(d.peeking); d.toFront(); r.go(100); Quat.rotate(d.reel!!.turn, 0.0, 0.0, -1.0, v); assertEquals(-kotlin.math.sin(3.0), v[0], .01)
+        d.reel(2, null); assertFalse(d.around); r.go(2500); assertNull(d.reel); d.reel(1, Cut(eyes = Cut.Eyes.SIDE)); assertFalse("a 3D film stays on its screen", d.around); d.reel(1, null); assertNull(d.reel)
     }
     @Test fun withNothingOpenYouTubeComes() {
         val r = Room(); r.go(1500); r.desk.toggleCinema(); assertEquals(listOf(App.YOUTUBE), r.opened); assertFalse(r.desk.cinema.on)

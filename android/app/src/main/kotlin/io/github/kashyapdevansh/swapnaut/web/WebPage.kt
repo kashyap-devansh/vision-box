@@ -132,6 +132,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     override val url get() = show?.web?.url?.takeIf { it.startsWith("https://") } ?: start
     override val name get() = title
     override fun back() { show?.back() }
+    override fun hold(on: Boolean) { show?.web?.evaluateJavascript(if (on) HOLD else GO_ON, null) }
     override fun reload() { show?.web?.reload() }
     val large get() = desktop
     /** As a computer would see it, or a phone. */
@@ -245,6 +246,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
               return{b:v.slice(Math.max(0,s-200),s),a:v.slice(s,s+60),g:g}}
             var b='',a='';try{var q=(e.getRootNode().getSelection?e.getRootNode():d).getSelection(),r=q.getRangeAt(0),x=r.cloneRange(),y=r.cloneRange();x.selectNodeContents(e);x.setEnd(r.startContainer,r.startOffset);y.selectNodeContents(e);y.setStart(r.endContainer,r.endOffset);b=x.toString().slice(-200);a=y.toString().slice(0,60)}catch(z){}
             return{b:b,a:a,g:g||'enter'}})"""
+        private const val HOLD = "document.querySelectorAll('video,audio').forEach(function(v){if(!v.paused){v.__held=1;v.pause()}})"
+        private const val GO_ON = "document.querySelectorAll('video,audio').forEach(function(v){if(v.__held){v.__held=0;v.play()}})"
         private const val PLAYS = """(function(){var a=innerWidth*innerHeight*.2,v=document.querySelectorAll('video');for(var i=0;i<v.length;i++){var e=v[i],r=e.getBoundingClientRect();
             if(!e.paused&&!e.ended&&e.readyState>2&&(!e.muted||document.fullscreenElement)&&r.width*r.height>a)return 1}return 0})()"""
         /** Letters in the box: larger, in %. The page keeps its width, so YouTube keeps its three videos in a row. */

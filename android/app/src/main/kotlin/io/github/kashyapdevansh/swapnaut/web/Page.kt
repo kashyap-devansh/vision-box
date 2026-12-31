@@ -21,4 +21,8 @@ interface Page {
     fun type(e: Keyboard.Edit, n: Int) = Unit
     fun enter() = Unit
     fun typed(leave: Boolean) = Unit
+    /** Its video waits, or goes on if it was running. */
+    fun hold(on: Boolean) = Unit
+    /** Its player's buttons come or go. */
+    fun stir(on: Boolean) = Unit
 }

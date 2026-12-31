@@ -264,6 +264,32 @@ object WindowLook {
           float r = length(q - touched.xy); c = mix(c, vec3(1.), smoothstep(16., 0., abs(r - touched.z)) * touched.w * .6);
           o = vec4(c, 1.) * cover(d) * show; }"""
 
+    /** A video straight from the player, not by way of the window's picture: 3D, or all round you. film: it; part: where this eye's
+     *  picture lies in it; fit: how much of the window it fills. Over it the player's buttons, from the window's picture t: what's black there isn't there. */
+    const val REELED = """uniform samplerExternalOES film; uniform sampler2D t; uniform mat4 uv; uniform vec4 part; uniform vec2 fit;
+        vec3 seen(vec2 f, float rim) { f = clamp(f, rim, 1. - rim); return texture(film, (uv * vec4(part.xy + f * part.zw, 0., 1.)).xy).rgb; }
+        float solid(vec3 g) { return smoothstep(.02, .15, max(g.r, max(g.g, g.b))); }
+        vec4 both(vec2 k) { vec3 g = texture(t, k, -1.).rgb; float s = solid(g); if (fit.x <= 0.) return vec4(g * step(.001, s), s);
+          vec2 f = (k - .5) / fit + .5; vec3 c = f == clamp(f, 0., 1.) ? seen(f, .0015) : vec3(0.); return vec4(c * (1. - s) + g, 1.); }"""
+    const val REEL = """#version 300 es
+        #extension GL_OES_EGL_image_external_essl3 : require
+        precision highp float; in vec2 q; $REELED
+        uniform vec2 area; uniform float corner; uniform float show; uniform float lamp; out vec4 o;
+        $ROUND
+        void main() { vec2 at = q / area * .5 + .5; vec4 c = both(vec2(at.x, 1. - at.y)); o = vec4(c.rgb * lamp, c.a) * cover(away(q, area, corner)) * show; }"""
+    /** The same into a picture of its own: what the cinema's walls take their light from. */
+    const val JOIN = """#version 300 es
+        #extension GL_OES_EGL_image_external_essl3 : require
+        precision highp float; in vec2 v; $REELED
+        out vec4 o; void main() { o = vec4(both(v).rgb, 1.); }"""
+    /** All round you. to: from where you look to the video's own directions; halfway: only the half before you. */
+    const val DOME = """#version 300 es
+        #extension GL_OES_EGL_image_external_essl3 : require
+        precision highp float; in vec2 v; $REELED
+        uniform mat3 to; uniform vec2 reach; uniform float halfway; uniform float show; out vec4 o;
+        void main() { vec3 d = normalize(to * vec3((v * 2. - 1.) * reach, -1.)); float yaw = atan(d.x, -d.z) / 3.14159265; float up = asin(clamp(d.y, -1., 1.)) / 3.14159265 + .5;
+          vec3 c = halfway > .5 ? seen(vec2(yaw + .5, up), .0015) * smoothstep(.5, .475, abs(yaw)) : seen(vec2(yaw * .5 + .5, up), .0003); o = vec4(c, 1.) * show; }"""
+
     /** A card of the menu. card: middle and half size; tint: its colour; hot: pointed at; push: pressed; pic: how much of the
      *  picture t shows, and how dark its lower edge gets; fill: how much of it is painted with its colour (a card that's on). */
     /** The menu's glass: hardly there, a breath of frost and a thin light edge; bright where you point. */

@@ -3,6 +3,7 @@ package io.github.kashyapdevansh.swapnaut.gallery
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import android.view.Surface
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -17,12 +18,18 @@ import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import io.github.kashyapdevansh.swapnaut.core.Cut
 import io.github.kashyapdevansh.swapnaut.core.Shelf
 
 /** One of the user's own videos, playing. */
 @OptIn(UnstableApi::class)
-class Film(context: Context, on: TextureView, private val uri: Uri, from: Long, private var words0: Uri?, private val out: Out) : Player.Listener {
-    interface Out { fun changed(); fun shape(w: Int, h: Int); fun failed() }
+class Film(context: Context, private val on: TextureView, private val uri: Uri, from: Long, private var words0: Uri?, private val out: Out) : Player.Listener {
+    interface Out {
+        fun changed()
+        /** round, eyes: what the file says of itself. */
+        fun shape(w: Int, h: Int, round: Boolean, eyes: Cut.Eyes?)
+        fun failed()
+    }
     private val player = ExoPlayer.Builder(context).build(); private val files = context.contentResolver
     /** The subtitles now. */
     var words: String? = null; private set
@@ -31,6 +38,8 @@ class Film(context: Context, on: TextureView, private val uri: Uri, from: Long, 
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         player.setMediaItem(item(), from); player.prepare()
     }
+    /** Where it's drawn: on the page, or straight into the room. */
+    fun onto(s: Surface?) { if (s == null) player.setVideoTextureView(on) else if (s.isValid) player.setVideoSurface(s) }
     val playing get() = player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
     val at get() = player.currentPosition
     val long get() = player.duration.let { if (it == C.TIME_UNSET) 0 else it }
@@ -62,7 +71,7 @@ class Film(context: Context, on: TextureView, private val uri: Uri, from: Long, 
     override fun onCues(g: CueGroup) { words = g.cues.mapNotNull { it.text?.toString() }.joinToString("\n").trim().ifEmpty { null }; out.changed() }
     override fun onPlayWhenReadyChanged(on: Boolean, why: Int) = out.changed()
     override fun onPlaybackStateChanged(state: Int) = out.changed()
-    override fun onVideoSizeChanged(s: VideoSize) { if (s.width > 0 && s.height > 0) out.shape((s.width * s.pixelWidthHeightRatio).toInt(), s.height) }
+    override fun onVideoSizeChanged(s: VideoSize) { if (s.width > 0 && s.height > 0) { val f = player.videoFormat; out.shape((s.width * s.pixelWidthHeightRatio).toInt(), s.height, f?.projectionData != null, when (f?.stereoMode) { C.STEREO_MODE_LEFT_RIGHT -> Cut.Eyes.SIDE; C.STEREO_MODE_TOP_BOTTOM -> Cut.Eyes.OVER; else -> null }) } }
     override fun onPlayerError(e: PlaybackException) { Log.w("Swapnaut", "Video: ${e.errorCodeName}"); out.failed() }
     fun close() { player.removeListener(this); player.release() }
 }

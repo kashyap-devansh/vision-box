@@ -8,6 +8,7 @@ import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Booth
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Cinema
+import io.github.kashyapdevansh.swapnaut.core.Cut
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.Lens
@@ -106,6 +107,8 @@ class Store(context: Context) {
     val uses: Map<String, Int> get() = pairs("uses").associate { (a, b) -> a to b.toInt() }
     fun used(app: String) { val u = uses; prefs.edit().putString("uses", (u + (app to (u[app] ?: 0) + 1)).entries.joinToString(",") { "${it.key}:${it.value}" }).apply() }
     private fun pairs(key: String) = (prefs.getString(key, null) ?: "").split(',').mapNotNull { p -> p.substringBeforeLast(':', "").takeIf { it.isNotEmpty() }?.let { a -> p.substringAfterLast(':').toLongOrNull()?.let { a to it } } }
+    fun cut(id: Long): Cut? = Cut.of(prefs.getString("cut $id", null))
+    fun cut(id: Long, c: Cut) { prefs.edit().putString("cut $id", c.toString()).apply() }
     fun words(id: Long): String? = prefs.getString("words $id", null)
     fun words(id: Long, file: String) { prefs.edit().putString("words $id", file).apply() }
 

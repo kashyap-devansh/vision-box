@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -35,6 +36,7 @@ import android.widget.FrameLayout
 import android.widget.OverScroller
 import io.github.kashyapdevansh.swapnaut.R
 import io.github.kashyapdevansh.swapnaut.core.Album
+import io.github.kashyapdevansh.swapnaut.core.Cut
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
 import io.github.kashyapdevansh.swapnaut.core.Shelf
 import io.github.kashyapdevansh.swapnaut.core.Shot
@@ -60,13 +62,20 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
         fun say(what: Int)
         var seen: List<Shelf.Seen>
         fun subtitlesOf(id: Long): Uri?
+        /** How this video is to be seen, as the user chose; null: not yet. */
+        fun cutOf(id: Long): Cut?
+        fun cut(id: Long, c: Cut)
+        /** In 3D, or all round you: past this page, straight into the room. null: no longer. wide: one eye's picture for its height. */
+        fun reel(c: Cut?, wide: Double, to: ((Surface) -> Unit)?)
+        /** The player's buttons came or went. */
+        fun controls(on: Boolean)
     }
     private enum class Place { HOME, ALBUM, PHOTO, VIDEO }
 
     private var display: VirtualDisplay? = null; private var show: Screen? = null
     private var shelf: Shelf? = null; private var loading = false
     private var place = Place.HOME; private var album: Album? = null; private var at = 0; private var video: Shot? = null; private var from = Place.HOME
-    private var film: Film? = null
+    private var film: Film? = null; private var cut = Cut(); private var chosen = false; private var filmW = 0; private var filmH = 0
     private var downAt = 0L; private var still = false; private var goesOn = false
 
     override val url = "swapnaut:gallery"
@@ -99,25 +108,40 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
 
     /** Where the video stands is kept every few seconds and at its end. */
     private fun remember() { val f = film ?: return; val v = video ?: return; if (photos.pretend || f.long <= 0) return; out.seen = Shelf.keep(out.seen, v.id, f.at) }
-    private fun stop() { remember(); film?.close(); film = null; video = null; photos.forgetStrip(); out.playing(false); shelf = shelf?.let { s -> Shelf(s.rows.flatMap { it.shots }.distinctBy { it.uri }, activity.getString(R.string.gallery_videos), out.seen) } }
+    private fun stop() { remember(); film?.close(); film = null; video = null; if (!cut.plain) out.reel(null, 1.0, null); cut = Cut(); show?.picture?.visibility = View.VISIBLE; photos.forgetStrip(); out.playing(false); shelf = shelf?.let { s -> Shelf(s.rows.flatMap { it.shots }.distinctBy { it.uri }, activity.getString(R.string.gallery_videos), out.seen) } }
     private fun play(s: Shot) {
         val screen = show ?: return; if (place != Place.VIDEO) from = place; val begin = shelf?.stopped(s) ?: 0; stop(); place = Place.VIDEO; video = s; screen.wall.come(); photos.strip(s) { draw() }
         film = Film(activity, screen.picture, Uri.parse(s.uri), begin, out.subtitlesOf(s.id), object : Film.Out {
             override fun changed() { out.playing(film?.playing == true); screen.wall.stirred(); draw() }
-            override fun shape(w: Int, h: Int) = screen.fit(w, h)
+            override fun shape(w: Int, h: Int, round: Boolean, eyes: Cut.Eyes?) { filmW = w; filmH = h; screen.fit(w, h); see(if (chosen) cut else Cut.guess(s.name, w, h, round, eyes)) }
             override fun failed() { out.say(R.string.gallery_not) ; back() }
-        }); film?.play(); tell(); draw()
+        }); val c = out.cutOf(s.id); chosen = c != null; filmW = 0; filmH = 0; see(c ?: Cut()); film?.play(); tell(); draw()
     }
+    /** Flat, half or all round you; with one picture or one for each eye. */
+    private fun see(c: Cut) {
+        val was = cut; cut = c; val f = film ?: return; val screen = show ?: return; val wide = c.wide(filmW, filmH)
+        // (the player tells the size again each time it gets a new surface)
+        if (c == was) { if (!c.plain && wide != wideNow) { wideNow = wide; out.reel(c, wide, null) }; return }; wideNow = wide
+        if (c.plain) { if (!was.plain) { out.reel(null, 1.0, null); screen.picture.visibility = View.VISIBLE; f.onto(null) } }
+        else { screen.picture.visibility = View.INVISIBLE; out.reel(c, wide) { if (film === f && !cut.plain) f.onto(it) } }
+        screen.wall.stirred(); draw()
+    }
+    private var wideNow = 0.0
+    private fun choose(c: Cut) { chosen = true; video?.let { if (!photos.pretend) out.cut(it.id, c) }; see(c) }
+    override fun hold(on: Boolean) { val f = film ?: return; if (on) { held = f.playing; f.pause() } else if (held) { held = false; f.play() } }
+    private var held = false
+    override fun stir(on: Boolean) { val wall = show?.wall ?: return; if (on) wall.stirred() else wall.settle() }
     /** The film waits for the cinema's opening, so nothing of it is missed. */
+    private var waits = false
     private fun cinema() { val f = film ?: return; val on = f.playing; f.pause(); out.cinema(); val wall = show?.wall ?: return; var looks = 0
-        fun look() { if (film !== f || still) return; if (out.begins || ++looks > 20 && !out.inCinema || looks > 300) { if (on) f.play() } else wall.postDelayed(::look, 100) }; wall.postDelayed(::look, 100) }
+        waits = true; fun look() { if (film !== f || still) { waits = false; return }; if (out.begins || ++looks > 20 && !out.inCinema || looks > 300) { waits = false; if (on) f.play(); draw() } else wall.postDelayed(::look, 100) }; wall.postDelayed(::look, 100) }
     private fun pick(a: Album, i: Int) { val s = a.shots[i]; if (s.video) play(s) else { from = place; album = a; at = i; place = Place.PHOTO; tell(); draw() } }
 
     private inner class Screen(context: Context, d: Display) : Presentation(context, d) {
         lateinit var wall: Wall; lateinit var picture: TextureView
         override fun onCreate(state: Bundle?) {
             super.onCreate(state); window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-            val box = FrameLayout(context).apply { setBackgroundColor(BLACK) }; picture = TextureView(context); wall = Wall(context)
+            val box = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }; picture = TextureView(context); wall = Wall(context)
             box.addView(picture, FrameLayout.LayoutParams(w, h, Gravity.CENTER)); box.addView(wall, FrameLayout.LayoutParams(MATCH, MATCH)); setContentView(box, ViewGroup.LayoutParams(MATCH, MATCH))
         }
         fun fit(vw: Int, vh: Int) { val (a, b) = Shelf.fit(vw.toDouble(), vh.toDouble(), w.toDouble(), h.toDouble()); picture.layoutParams = FrameLayout.LayoutParams(a.toInt(), b.toInt(), Gravity.CENTER) }
@@ -133,11 +157,18 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
         private val key get() = if (place == Place.ALBUM) "in ${album?.name}" else "home"
         private var top: Float get() = scrolls[key] ?: 0f; set(v) { scrolls[key] = v }
         fun come() { down.forceFinished(true); along.forceFinished(true); swipe = 0f; stirred() }
-        fun stirred() { stir = SystemClock.uptimeMillis(); veil = 1f; invalidate() }
+        fun stirred() { stir = SystemClock.uptimeMillis(); veil = 1f; told(); invalidate() }
+        fun settle() { stir = 0; invalidate() }
+        private var said = true
+        /** Whether the buttons can be seen: the room has to know when the video isn't in the window. */
+        private fun told() { val on = veil > .3f; if (on != said) { said = on; out.controls(on) } }
 
         private fun say(c: Canvas, s: String, x: Float, y: Float, size: Float, room: Float = 1700f, strong: Boolean = false, color: Int = INK, align: Paint.Align = Paint.Align.LEFT): Float { text.typeface = if (strong) bold else medium; text.textSize = size; text.color = color; text.textAlign = align; val t = TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString(); c.drawText(t, x, y, text); return text.measureText(t) }
         private fun shade(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, a: Int, b: Int, l: Float, t: Float, rr: Float, bb: Float) { p.shader = LinearGradient(x0, y0, x1, y1, a, b, Shader.TileMode.CLAMP); c.drawRect(l, t, rr, bb, p); p.shader = null }
         private fun fill(c: Canvas, b: Bitmap, l: Float, t: Float, ww: Float, hh: Float) { val k = maxOf(ww / b.width, hh / b.height); val dx = (b.width * k - ww) / 2; val dy = (b.height * k - hh) / 2; r.set(l - dx, t - dy, l - dx + b.width * k, t - dy + b.height * k); c.drawBitmap(b, null, r, p) }
+        /** Of a video with two pictures only the left eye's. */
+        private fun piece(c: Canvas, b: Bitmap, l: Float, t: Float, ww: Float, hh: Float) { if (cut.eyes == Cut.Eyes.ONE) return fill(c, b, l, t, ww, hh); part.set(0, 0, if (cut.eyes == Cut.Eyes.SIDE) b.width / 2 else b.width, if (cut.eyes == Cut.Eyes.OVER) b.height / 2 else b.height); r.set(l, t, l + ww, t + hh); c.drawBitmap(b, part, r, p) }
+        private val part = Rect()
         private fun hit(l: Float, t: Float, rr: Float, b: Float, on: () -> Unit) { hits.add(RectF(l, t, rr, b) to on) }
         private fun tile(c: Canvas, s: Shot, l: Float, t: Float, ww: Float, hh: Float, on: () -> Unit) {
             clip.rewind(); clip.addRoundRect(l, t, l + ww, t + hh, 24f, 24f, Path.Direction.CW); c.save(); c.clipPath(clip); p.color = CARD; c.drawRect(l, t, l + ww, t + hh, p); p.color = -1
@@ -200,23 +231,25 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
             if (veil > .01f) { val o = c.saveLayerAlpha(0f, 0f, 1920f, 1080f, (255 * veil).toInt()); back(c); pill(c, 1690f, 32f, 158f, 78f, false) { }; say(c, "${at + 1} / ${a.shots.size}", 1769f, 81f, 27f, 140f, align = Paint.Align.CENTER); c.restoreToCount(o) }; fade(true)
         }
         /** They go by themselves while it plays. */
-        private fun fade(goes: Boolean) { val left = STAYS - (SystemClock.uptimeMillis() - stir); if (!goes || pressed != null || seek >= 0) { veil = 1f; return }; if (left > 0) postInvalidateDelayed(left) else if (veil > 0) { veil = maxOf(0f, veil - .07f); postInvalidateOnAnimation() } }
+        private fun fade(goes: Boolean) { val left = STAYS - (SystemClock.uptimeMillis() - stir); if ((!goes || pressed != null || seek >= 0) && !(cut.around && stir == 0L)) { veil = 1f; told(); return }; if (left > 0) postInvalidateDelayed(left) else if (veil > 0) { veil = maxOf(0f, veil - .07f); told(); postInvalidateOnAnimation() } }
 
         private fun controls(c: Canvas) {
-            val f = film ?: return; val now = SystemClock.uptimeMillis(); if (now - savedAt > 5000) { savedAt = now; remember() }
+            val f = film ?: return; if (waits) return; val now = SystemClock.uptimeMillis(); if (now - savedAt > 5000) { savedAt = now; remember() }
             f.words?.let { w -> val lines = w.split('\n').takeLast(3); val y0 = if (veil > .5f) 640f else 1000f; lines.forEachIndexed { i, l -> text.setShadowLayer(8f, 0f, 2f, 0xff000000.toInt()); say(c, l, 960f, y0 - (lines.size - 1 - i) * 62, 50f, align = Paint.Align.CENTER); text.clearShadowLayer() } }
             if (veil > .01f) {
                 val o = c.saveLayerAlpha(0f, 0f, 1920f, 1080f, (255 * veil).toInt()); shade(c, 0f, 1080f, 0f, 560f, 0xe6000000.toInt(), CLEAR, 0f, 560f, 1920f, 1080f); shade(c, 0f, 0f, 0f, 190f, 0xb0000000.toInt(), CLEAR, 0f, 0f, 1920f, 190f)
                 back(c); say(c, video?.name ?: "", 190f, 84f, 38f, 1400f, true)
                 val k = if (seek >= 0) seek else if (f.long > 0) (f.at.toFloat() / f.long).coerceIn(0f, 1f) else 0f; val x = L + (R0 - L) * k
                 clip.rewind(); clip.addRoundRect(L, S, R0, S + SH, 24f, 24f, Path.Direction.CW); c.save(); c.clipPath(clip); p.color = CARD; c.drawRect(L, S, R0, S + SH, p); p.color = -1; val each = (R0 - L) / Photos.STRIP
-                for (i in 0 until Photos.STRIP) photos.piece(i)?.let { c.save(); c.clipRect(L + i * each, S, L + (i + 1) * each + 1, S + SH); fill(c, it, L + i * each, S, each + 1, SH); c.restore() }
+                for (i in 0 until Photos.STRIP) photos.piece(i)?.let { c.save(); c.clipRect(L + i * each, S, L + (i + 1) * each + 1, S + SH); piece(c, it, L + i * each, S, each + 1, SH); c.restore() }
                 p.color = 0x8c000000.toInt(); c.drawRect(x, S, R0, S + SH, p); p.color = -1; c.restore(); c.drawRoundRect(x - 6, S - 16, x + 6, S + SH + 16, 6f, 6f, p)
                 val t = Shelf.time((k * f.long).toLong()); text.typeface = medium; text.textSize = 32f; val tw = text.measureText(t) + 36; val tx = x.coerceIn(L + tw / 2, R0 - tw / 2); c.drawRoundRect(tx - tw / 2, S - 78, tx + tw / 2, S - 28, 16f, 16f, p); say(c, t, tx, S - 42, 32f, color = BLACK, align = Paint.Align.CENTER); say(c, Shelf.time(f.long), 1846f, S + SH / 2 + 11, 31f, 160f, align = Paint.Align.RIGHT)
                 pill(c, 86f, S - 5, 128f, 128f, true) { f.toggle(); stirred() }
                 if (f.playing) { p.color = BLACK; c.drawRoundRect(131f, S + 35, 143f, S + 83, 5f, 5f, p); c.drawRoundRect(157f, S + 35, 169f, S + 83, 5f, 5f, p); p.color = -1 } else arrow(c, 154f, S + 59, 26f, BLACK)
-                val cinema = !out.inCinema; var q = 960f - (if (cinema) 480f else 336f); fun button(ww: Float, s: String, does: () -> Unit) { pill(c, q, 946f, ww, 92f, false, does); say(c, s, q + ww / 2, 1003f, 31f, ww - 20, align = Paint.Align.CENTER); q += ww + 16 }
+                val cinema = !out.inCinema && !cut.around; var q = 960f - (if (cinema) 664f else 528f); fun button(ww: Float, s: String, does: () -> Unit) { pill(c, q, 946f, ww, 92f, false, does); say(c, s, q + ww / 2, 1003f, 31f, ww - 20, align = Paint.Align.CENTER); q += ww + 16 }
                 button(170f, "\u2212 10 s") { f.jump(-10_000); stirred() }; button(170f, "+ 10 s") { f.jump(10_000); stirred() }; button(186f, context.getString(R.string.gallery_words)) { words(f) }; button(130f, "${"%.2f".format(java.util.Locale.ROOT, f.speed).trimEnd('0').trimEnd('.')}\u00d7") { f.faster(); stirred() }
+                button(170f, context.getString(when (cut.shape) { Cut.Shape.FLAT -> R.string.cut_flat; Cut.Shape.HALF -> R.string.cut_half; Cut.Shape.ROUND -> R.string.cut_round })) { choose(cut.nextShape()) }
+                button(182f, context.getString(when (cut.eyes) { Cut.Eyes.ONE -> R.string.cut_one; Cut.Eyes.SIDE -> R.string.cut_side; Cut.Eyes.OVER -> R.string.cut_over })) { choose(cut.nextEyes()) }
                 if (cinema) { pill(c, q, 946f, 256f, 92f, false) { cinema() }; sign(c, R.drawable.set_cinema, q + 50, 992f, 22f); say(c, context.getString(R.string.cinema), q + 86, 1003f, 31f, 160f) }
                 c.restoreToCount(o)
             }
@@ -274,7 +307,7 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
     }
 
     /** For tests over the cable: straight to one of its places. */
-    fun test(where: String) { val s = shelf ?: return; when (where) { "video" -> s.first?.let(::play); "cinema" -> { s.first?.let(::play); cinema() }; "album" -> { album = s.rows.last(); place = Place.ALBUM }; "photo" -> { val a = s.rows.last(); pick(a, a.shots.indexOfFirst { !it.video }) } }; draw() }
+    fun test(where: String, file: String = "") { val s = shelf ?: return; when (where) { "video" -> s.first?.let(::play); "file", "hall" -> { play(Shot(-1, "file:///data/local/tmp/swapnaut/$file", true, file.substringBeforeLast('.'), "", 0, 12_000)); if (where == "hall") cinema() }; "cinema" -> { s.first?.let(::play); cinema() }; "album" -> { album = s.rows.last(); place = Place.ALBUM }; "photo" -> { val a = s.rows.last(); pick(a, a.shots.indexOfFirst { !it.video }) } }; draw() }
 
     private companion object {
         const val TAG = "Swapnaut"; const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT

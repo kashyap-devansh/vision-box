@@ -31,6 +31,7 @@ import io.github.kashyapdevansh.swapnaut.core.Fit
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
+import io.github.kashyapdevansh.swapnaut.core.Cut
 import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
 import io.github.kashyapdevansh.swapnaut.core.Dialer
@@ -74,6 +75,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun reload(w: WebWindow) { post { pages[w.id]?.reload() } }
         override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val l = renderer?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { l?.close() } } }
         override fun buzz() = tick.buzz()
+        override fun hold(id: Int, on: Boolean) { post { pages[id]?.hold(on) } }
+        override fun stir(id: Int, on: Boolean) { post { pages[id]?.stir(on) } }
         override fun cinema(on: Boolean, opening: Boolean) { post { this@RoomView.cinema(on, opening && desk.panel.now.on(Choice.SOUNDS)) } }
         override fun seat(n: Int) { hall(n) }
         override fun again() { post { this@RoomView.sound(desk.panel.now.on(Choice.SOUNDS), Cinema.SEAT) } }
@@ -181,6 +184,17 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     /** A video plays in it, or no longer. */
     fun setPlaying(id: Int, on: Boolean) { gl.post { desk.playing(id, on) } }
 
+    // A 3D video, or one all round you, goes past its window's picture: the player draws straight into a texture (only on the drawing thread)
+    private var reelTo: ((Surface) -> Unit)? = null; private var reelSheet: Surface? = null
+    /** wide: one eye's picture, for its height; to: gets the surface to play on. cut null: no longer. (main thread) */
+    fun setReel(id: Int, cut: Cut?, wide: Double = 16.0 / 9, to: ((Surface) -> Unit)? = null) { gl.post {
+        desk.reel(id, cut); if (cut == null) { if (desk.reel?.id == id || desk.reel == null) reelTo = null; return@post }
+        desk.reel?.wide = wide; if (to != null) { reelTo = to; val s = reelSheet; if (renderer?.moving != null && s != null) post { to(s) } else moving() }
+    } }
+    private fun moving() { val r = renderer ?: return; val m = r.Moving(); r.moving = m; m.page.setOnFrameAvailableListener({ m.fresh.set(true) }, gl); val s = Surface(m.page); reelSheet?.release(); reelSheet = s; val to = reelTo; post { to?.invoke(s) } }
+    /** The player's buttons came or went. */
+    fun setControls(id: Int, on: Boolean) { gl.post { desk.controls(id, on) } }
+
     /** A new window; place: where it was the last time. */
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
     /** For tests: how sharp the room is, without changing the setting. */
@@ -226,6 +240,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     /** That window onto the cinema's screen. */
     fun cinemaWith(id: Int) { gl.post { desk.cinemaWith(id) } }
     val inCinema get() = desk.cinema.on; val filmBegins get() = desk.cinema.begins
+    /** For tests: as if two fingers were up. */
+    fun twoFingers() { gl.post { desk.hideOrShow() } }
     /** For tests: the menu, at one of its pages, or with the user's own websites. */
     fun showMenu(at: String) { gl.post { desk.showMenu(); if (at == "own") desk.menu.own = true else desk.menu.turn(at.toIntOrNull() ?: 0) } }
     /** For tests: the cinema's controls, at one of their pages. */
@@ -325,7 +341,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             val r = RoomRenderer(setup, angle, head, desk, w, h, pattern).also { renderer = it; it.fit = fit; if (fit == null && !greetedOnce) greet(); it.welcome = welcome; if (welcome != null) globe(it) }; greetedOnce = true; view = setup; fitState = null; sayState = null
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
-            desk.windows.forEach { layer(it.id) }
+            desk.windows.forEach { layer(it.id) }; if (reelTo != null && desk.reel != null) moving()
             menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; boothState.fill(0); nameState.fill(0); upperDrawn = null; gateDrawn = false; if (desk.cinema.on) { hall(desk.cinema.seat); small() }; pages.still?.let(r::setStill)
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }

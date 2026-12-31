@@ -18,6 +18,7 @@ import android.text.format.Formatter
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.URLUtil
@@ -30,6 +31,7 @@ import android.widget.Toast
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Call
 import io.github.kashyapdevansh.swapnaut.core.Choice
+import io.github.kashyapdevansh.swapnaut.core.Cut
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Dialer
 import io.github.kashyapdevansh.swapnaut.core.Person
@@ -101,7 +103,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         }
         if (test == "hear") ear.listen(false)
         // gallery, gallery-video, gallery-album, gallery-photo, gallery-cinema; menu, menu-1 (its second page), menu-own
-        if (pretends) { open(App.ALL.first { it.id == App.GALLERY }); val more = test!!.substringAfter('-', ""); if (more.isNotEmpty()) view.postDelayed({ (pages[numbers] as? GalleryPage)?.test(more) }, 5000) }
+        if (pretends) { open(App.ALL.first { it.id == App.GALLERY }); val more = test!!.substringAfter('-', ""); if (more.isNotEmpty()) view.postDelayed({ (pages[numbers] as? GalleryPage)?.test(more.substringBefore(':'), more.substringAfter(':', "")) }, 5000); if (more.startsWith("hall") || more.startsWith("file:peek")) view.postDelayed({ view.twoFingers() }, 22_000) }
         if (test?.startsWith("menu") == true) view.postDelayed({ view.showMenu(test.substringAfter('-', "")) }, 5000)
         if (test?.startsWith("back") == true) calls.testBack(test.last().digitToInt())
         if (test == "sims") calls.sims().let { all -> Log.i("Swapnaut", "call: ${all.size} SIMs to choose from, named ${all.count { !it.startsWith("SIM ") }}") }
@@ -135,6 +137,10 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         override fun ask() { if (vr) view.say(R.string.gallery_in_hand) else requestPermissions(PHOTOS, GALLERY) }
         override fun say(what: Int) = view.say(what)
         override var seen by store::seen
+        override fun cutOf(id: Long) = store.cut(id)
+        override fun cut(id: Long, c: Cut) = store.cut(id, c)
+        override fun reel(c: Cut?, wide: Double, to: ((Surface) -> Unit)?) = view.setReel(id, c, wide, to)
+        override fun controls(on: Boolean) = view.setControls(id, on)
         override fun subtitlesOf(id: Long) = store.words(id)?.let { Uri.parse(it) }
         override fun subtitles(chosen: (Uri) -> Unit) {
             if (vr) return view.say(R.string.gallery_words_none); wordsTo = chosen

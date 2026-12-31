@@ -9,6 +9,9 @@ import kotlin.math.pow
    Times in ms. What happens outside (a page touched, a buzz) goes to `out`. halfW, far: how big and how far a new window is. */
 class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Double = 1.0) : Input.Actions {
     interface Out {
+        /** The film in that window waits, or goes on; its player's buttons come or go. */
+        fun hold(id: Int, on: Boolean) = Unit
+        fun stir(id: Int, on: Boolean) = Unit
         fun page(w: WebWindow, a: PageTouch.Action, u: Double, v: Double, t: Long)
         fun back(w: WebWindow)
         fun reload(w: WebWindow)
@@ -127,7 +130,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     }
     fun cinemaWith(id: Int) { val w = windows.find { it.id == id && !it.closing } ?: return; if (!cinema.on) { bring(w); toggleCinema() } }
     /** In the cinema only its film is there. */
-    private fun out(w: WebWindow) = cinema.on && w !== cinema.film
+    private fun out(w: WebWindow) = around && w.id != reel?.id || cinema.on && w !== cinema.film
     private val input = Input(hand.pointer, this)
     /** What the cursor is on, and what is pressed (for showing it). */
     var over = WebWindow.Part.NONE; private set
@@ -162,7 +165,25 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     val view = Spring(1.0, 0.35)
     val hidden get() = view.to == 0.0
     private fun hide() { endTyping(); input.cancel(); held = null; view.to = 0.0 }
-    private fun hideOrShow() { if (cinema.on) cinema.leave() else if (hidden) view.to = 1.0 else hide() }
+    // A 3D video, or one all round you
+    var reel: Reel? = null; private set
+    /** You're in the middle of it. */
+    val around get() = reel?.run { cut.around && !over } == true
+    /** That window's video is to be seen like this from now on; null: as any other. */
+    fun reel(id: Int, cut: Cut?) {
+        val r = reel; if (cut == null) { if (r != null && r.id == id) if (r.cut.around && r.show.x > .01) r.over = true else reel = null }
+        else if (r == null || r.id != id || r.over) { reel = Reel(id, cut); if (cut.around) hideMenu() } else r.cut = cut
+    }
+    /** The player's buttons came or went. */
+    fun controls(id: Int, on: Boolean) { reel?.takeIf { it.id == id }?.controls = on }
+
+    /** Your room for a moment, out of the cinema or a video all round you; the film waits. The same sign brings you back. */
+    var peeking = false; private set
+    val peek = Spring(0.0, 0.4)
+    private fun peek(on: Boolean) { if (peeking == on) return; peeking = on; endTyping(); input.cancel(); held = null; peek.to = if (on) 1.0 else 0.0; (if (around) reel?.id else cinema.film?.id)?.let { peeked = it }; out.hold(peeked, on) }
+    private var peeked = 0
+    /** What two fingers do: in the cinema or in the middle of a video your room and back; else the windows away and back. */
+    fun hideOrShow() { if (cinema.on || around) peek(!peeking) else if (hidden) view.to = 1.0 else hide() }
     /** For good, and at once. */
     private fun closeAll() {
         input.cancel(); held = null; for (w in windows.filter { !it.closing }) { close(w); w.shown.set(0.0) }
@@ -397,6 +418,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (m != null && (!placed || asked)) { here(m); stand(!placed) }
         along(head)
         val film = cinema.film; if (asked && film?.seated == true) film.put(Quat.yaw(head) + cinema.aim, Quat.pitch(head).let { if (abs(it) < LYING) 0.0 else it })
+        reel?.let { r -> if (!r.placed || asked) r.put(Quat.yaw(head), Quat.pitch(head).let { p -> if (abs(p) < LYING) 0.0 else p }); if (windows.none { it.id == r.id && !it.closing }) r.over = true; r.step(dt); if (r.over && r.show.x < .01) reel = null }
+        if (peeking && !around && !cinema.on) peek(false); peek.step(dt)
         cinema.glow = panel.now.lamps; cinema.spill = panel.now.spill; cinema.greets = panel.now.on(Choice.OPENING); booth.hall = cinema.hall; if (booth.open && (!cinema.on || cinema.leaving)) booth.hide()
         if (cinema.frame(now, Quat.yaw(head)) && film != null) { go(film, true); out.cinema(false, false) }
         if (!placed) placed = now - started > SETTLE
@@ -413,7 +436,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (hand.fistHeld) { hand.fistTaken(); out.note("FIST"); out.buzz(); if (panel.open) panel.hide() else if (searching) endTyping() else if (dial.open) dial.hide() else if (menu.open) hideMenu() else if (booth.open) booth.hide() else if (keys.open) endTyping(true) else toFront() }
         if (hand.palmHeld) { hand.palmTaken(); if (!input.active) { out.note("PALM"); out.buzz(); if (panel.open) panel.hide() else if (dial.open) dial.hide() else if (booth.open) booth.hide() else toggleMenu() } }
         val any = front != null
-        if (hand.twoHeld) { hand.twoTaken(); if (!input.active && any && above == null) { out.note(if (hidden) "SHOW" else "HIDE"); out.buzz(); hideOrShow() } }
+        if (hand.twoHeld) { hand.twoTaken(); if (!input.active && any && above == null) { out.note(if (cinema.on || around) if (peeking) "BACK" else "ROOM" else if (hidden) "SHOW" else "HIDE"); out.buzz(); hideOrShow() } }
         if (hand.crossHeld) { hand.crossTaken(); if (!input.active && any && above == null) { out.note("CLOSE ALL"); out.buzz(); closeAll() } }
         if (hand.hornsHeld) { hand.hornsTaken(); if (!input.active && allow == Allow.ALL && s.on(Choice.WALK)) { walking = !walking; out.note(if (walking) "WALK" else "SIT"); out.buzz() } }
         if (hand.threeHeld) { hand.threeTaken(); if (!input.active && allow == Allow.ALL && cinema.on && (above == null || booth.open)) { out.note(if (booth.open) "BOOTH OFF" else "BOOTH"); out.buzz(); toggleBooth() } }
@@ -438,6 +461,11 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             else if (!closed) { lastX = hand.pointer.x; lastY = hand.pointer.y; lastAt = now }
         }
         input.hover(over != WebWindow.Part.NONE)
+        // All round you there's nothing to point at: any pinch brings the player's buttons before you, one beside them sends them away
+        val r = reel; if (e == HandPointer.Event.DOWN && around && r != null && above == null && !peeking && call.hot == null && (!r.controls || over == WebWindow.Part.NONE)) {
+            if (!r.controls) windows.find { it.id == r.id }?.let { if (it.seated) it.put(Quat.yaw(head), 0.0) else it.put(Quat.yaw(head), Quat.pitch(head) - .06) }
+            out.buzz(); out.stir(r.id, !r.controls); r.controls = !r.controls; e = null
+        }
         when (e) {
             HandPointer.Event.DOWN -> if (above != null && over == WebWindow.Part.NONE) { val x = u - WebWindow.W / 2; val y = v - WebWindow.H / 2; if (panel.open) { if (!cursor || panel.outside(x, y)) panel.hide() } else if (dial.open) { if (!cursor || dial.outside(x, y)) dial.hide() } else if (booth.open && !menu.open) { if (!booth.asking && (!cursor || booth.outside(x, y) && !booth.between(x, y))) booth.hide() } else if (!cursor || menu.outside(x, y)) hideMenu() } else if (finger && over == WebWindow.Part.NONE) { if (now - besideAt < TWICE) { out.note("TWICE"); showMenu() } else { out.note("BESIDE"); toFront() }; besideAt = now } else { held = at; if (over != WebWindow.Part.NONE) at?.let { if (it in windows) use(it) }; input.press(now, hand.lockedUntil) }
             HandPointer.Event.UP -> { input.release(spot()); held = null }
@@ -456,14 +484,14 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             if (with(w) { part.button }) { if (part != w.lit) { w.lit = part; w.light.set(0.0) }; w.light.to = 1.0 } else w.light.to = 0.0
             w.grip.to = if (moving === w || part == WebWindow.Part.HANDLE || part == WebWindow.Part.BAR) 1.0 else 0.0
             w.awake.to = if (moving === w || part != WebWindow.Part.NONE) 1.0 else 0.0
-            w.bare.to = if (menu.open || w.playing && calm(w)) 0.0 else 1.0      // (behind the menu they'd only be in the way)
+            w.bare.to = if (menu.open || around || w.playing && calm(w)) 0.0 else 1.0      // (behind the menu they'd only be in the way)
             w.step(dt)
         }
         var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03 && w !== cinema.film) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
         menu.step(dt); panel.step(dt); dial.step(dt); keys.sheet.grip.to = if (carried || at === keys.sheet && over == WebWindow.Part.HANDLE) 1.0 else 0.0; keys.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
         if (booth.frame(now, dt, Quat.yaw(head), panel.now, panel.volume.to)) cinema.leave()
         call.frame(now, dt, Quat.yaw(head), Quat.pitch(head), front?.takeIf { !hidden })
-        press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor && at?.bare?.to != 0.0) 1.0 else 0.0
+        press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor && (if (around && at?.id == reel?.id) reel?.controls == true else at?.bare?.to != 0.0)) 1.0 else 0.0
         press.step(dt); near.step(dt); finds.step(dt)
     }
 
@@ -496,7 +524,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (!finger && !hand.visible) return
         val h = held
         if (h == null && call.open && call.sheet.meet(eye, dir) && part(call.sheet) != WebWindow.Part.NONE) { on(call.sheet); over = WebWindow.Part.CARD; return }
-        val top = above; if (hidden && top == null && h !== call.sheet) return
+        val top = above; if ((hidden || peeking) && top == null && h !== call.sheet) return
         if (h === keys.sheet) { if (h.meet(eye, dir)) on(h); over = if (typing != null) WebWindow.Part.KEY else if (carried) WebWindow.Part.HANDLE else WebWindow.Part.BOARD; return }
         // (its two windows stand side by side)
         if (h == null && top != null && booth.of(top) != null) {

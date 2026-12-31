@@ -112,7 +112,7 @@
     <string name="sign_fist">मुट्ठी</string>
     <string name="sign_fist_do">मेन्यू बंद करती है, विंडो सामने लाती है</string>
     <string name="sign_two">दो उँगलियों से V</string>
-    <string name="sign_two_do">विंडो छिपाता और दिखाता है</string>
+    <string name="sign_two_do">विंडो छिपाता और दिखाता है; सिनेमा में आपका कमरा</string>
     <string name="sign_cross">क्रॉस की हुई उँगलियाँ</string>
     <string name="sign_cross_do">सारी विंडो बंद करती हैं</string>
     <string name="set_sounds_do">पहला मिनट और आराम की याद</string>
@@ -316,4 +316,10 @@
     <string name="gallery_allow">अनुमति दें</string>
     <string name="gallery_in_hand">पहले फ़ोटो की अनुमति दें: फ़ोन हाथ में लेकर गैलरी एक बार खोलें</string>
     <string name="gallery_not">यह वीडियो नहीं चल सकता</string>
+    <string name="cut_flat">स्क्रीन</string>
+    <string name="cut_half">180°</string>
+    <string name="cut_round">360°</string>
+    <string name="cut_one">2D</string>
+    <string name="cut_side">3D ◧</string>
+    <string name="cut_over">3D ⬒</string>
 </resources>
