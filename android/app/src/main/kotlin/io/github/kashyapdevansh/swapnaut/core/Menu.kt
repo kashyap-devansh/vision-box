@@ -10,9 +10,10 @@ class App(val id: String, val name: String, val url: String, val color: Int) {
         /** The first one gets the big card. */
         val ALL = listOf(
             App("youtube", "YouTube", "https://m.youtube.com/", 0xff8a5a),
-            // (these two aren't websites)
+            // (these three aren't websites)
             App("gallery", "Gallery", "swapnaut:gallery", 0xf1f1ee),
             App("cinema", "Cinema", "swapnaut:cinema", 0xffb36b),
+            App("dinosaurs", "Dinosaur world", "swapnaut:dinosaurs", 0x9fc48a),
             App("browser", "Browser", "https://www.google.com/", 0x5ab0ff),
             App("spotify", "Spotify", "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M", 0x1ed760),
             App("whatsapp", "WhatsApp", "https://web.whatsapp.com/", 0x25d366),
@@ -30,7 +31,7 @@ class App(val id: String, val name: String, val url: String, val color: Int) {
             App("excalidraw", "Excalidraw", "https://excalidraw.com/", 0x8f8bff),
             App("photopea", "Photopea", "https://www.photopea.com/", 0x1fcdb8),
         )
-        const val YOUTUBE = "youtube"; const val GALLERY = "gallery"; const val CINEMA = "cinema"
+        const val YOUTUBE = "youtube"; const val GALLERY = "gallery"; const val CINEMA = "cinema"; const val DINOSAURS = "dinosaurs"
         /** Of this one there may be several. */
         const val BROWSER = "browser"
         /** A website the user keeps in the menu. */
@@ -71,7 +72,7 @@ class Menu(halfW: Double) {
     /** The big card first, then page after page. */
     var apps: List<Card> = listOf(big) + lay(App.ALL.drop(1)); private set
     /** How often each app was opened: after the gallery and the cinema those used most come first. (Only told at the start: while you use it nothing changes its place) */
-    fun arrange(uses: Map<String, Int>) { val (first, rest) = App.ALL.drop(1).partition { it.id == App.GALLERY || it.id == App.CINEMA }; apps = listOf(big) + lay(first + rest.sortedByDescending { uses[it.id] ?: 0 }); turn(0, true) }
+    fun arrange(uses: Map<String, Int>) { val (first, rest) = App.ALL.drop(1).partition { it.id == App.GALLERY || it.id == App.CINEMA || it.id == App.DINOSAURS }; apps = listOf(big) + lay(first + rest.sortedByDescending { uses[it.id] ?: 0 }); turn(0, true) }
     var windows: List<Card> = emptyList(); private set
     /** The user's own websites, on pages of their own: the star beside the time goes there and back. */
     var sites: List<App> = emptyList(); set(v) { field = v; mine = lay(v.take(App.MOST)); if (own) turn(0, true) }

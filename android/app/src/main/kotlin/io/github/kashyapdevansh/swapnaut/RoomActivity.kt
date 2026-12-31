@@ -82,7 +82,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         view.motion = sensor::report
         setContentView(view)
         if (intent.getBooleanExtra(REST, false)) view.restSoon()
-        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true || pretends || test?.startsWith("menu") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
+        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true || pretends || test?.startsWith("menu") == true || test?.startsWith("dino") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
@@ -104,6 +104,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         if (test == "hear") ear.listen(false)
         // gallery, gallery-video, gallery-album, gallery-photo, gallery-cinema; menu, menu-1 (its second page), menu-own
         if (pretends) { open(App.ALL.first { it.id == App.GALLERY }); val more = test!!.substringAfter('-', ""); if (more.isNotEmpty()) view.postDelayed({ (pages[numbers] as? GalleryPage)?.test(more.substringBefore(':'), more.substringAfter(':', "")) }, 5000); if (more.startsWith("hall") || more.startsWith("file:peek")) view.postDelayed({ view.twoFingers() }, 22_000) }
+        // dino, dino-come (it comes at once), dino-close (it is before you), dino-debug (it comes, with its ways and feet drawn over it)
+        if (test?.startsWith("dino") == true) view.postDelayed({ view.testPlace(test.substringAfter('-', "")) }, 4000)
         if (test?.startsWith("menu") == true) view.postDelayed({ view.showMenu(test.substringAfter('-', "")) }, 5000)
         if (test?.startsWith("back") == true) calls.testBack(test.last().digitToInt())
         if (test == "sims") calls.sims().let { all -> Log.i("Swapnaut", "call: ${all.size} SIMs to choose from, named ${all.count { !it.startsWith("SIM ") }}") }

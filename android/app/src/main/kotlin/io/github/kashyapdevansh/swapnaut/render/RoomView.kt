@@ -26,6 +26,7 @@ import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import io.github.kashyapdevansh.swapnaut.core.Call
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
+import io.github.kashyapdevansh.swapnaut.core.Dinosaurs
 import io.github.kashyapdevansh.swapnaut.core.Field
 import io.github.kashyapdevansh.swapnaut.core.Fit
 import io.github.kashyapdevansh.swapnaut.core.HandPointer
@@ -36,6 +37,7 @@ import io.github.kashyapdevansh.swapnaut.core.Lens
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
 import io.github.kashyapdevansh.swapnaut.core.Dialer
 import io.github.kashyapdevansh.swapnaut.core.Panel
+import io.github.kashyapdevansh.swapnaut.core.Quat
 import io.github.kashyapdevansh.swapnaut.core.Person
 import io.github.kashyapdevansh.swapnaut.core.Recent
 import io.github.kashyapdevansh.swapnaut.core.Cinema
@@ -75,6 +77,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun reload(w: WebWindow) { post { pages[w.id]?.reload() } }
         override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val l = renderer?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { l?.close() } } }
         override fun buzz() = tick.buzz()
+        override fun place(on: Boolean) { if (on) enter() }
         override fun hold(id: Int, on: Boolean) { post { pages[id]?.hold(on) } }
         override fun stir(id: Int, on: Boolean) { post { pages[id]?.stir(on) } }
         override fun cinema(on: Boolean, opening: Boolean) { post { this@RoomView.cinema(on, opening && desk.panel.now.on(Choice.SOUNDS)) } }
@@ -208,6 +211,33 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     fun setUses(uses: Map<String, Int>) { gl.post { desk.menu.arrange(uses) } }
     fun ask(title: String, text: String) { gl.post { if (desk.allow == Desk.Allow.ALL) desk.ask(title, text) else post { pages.answer(false) } } }
     /** A few words on the window you use, for a few seconds. */
+    // The place all round you (drawing thread): its files and sounds only while it's wanted
+    private var life: Dinosaurs? = null; private var around: Around? = null; private var lifeAt = 0L; private var asked = ""
+    private fun enter() {
+        val r = renderer ?: return; if (!PlaceDrawing.possible()) { desk.togglePlace(); return say(R.string.place_not) }
+        if (r.place == null) r.place = PlaceDrawing(context.assets, r.square)
+        if (around == null) around = Around(context, intArrayOf(R.raw.dino_thunder, R.raw.dino_far, R.raw.dino_step1, R.raw.dino_growl, R.raw.dino_roar, R.raw.dino_breath, R.raw.dino_crack, R.raw.dino_raptor, R.raw.dino_call, R.raw.dino_step2, R.raw.dino_step3, R.raw.dino_stepfar, R.raw.dino_sniff, R.raw.dino_charge, R.raw.dino_bite, R.raw.dino_heart, R.raw.dino_squelch, R.raw.dino_splash, R.raw.dino_twig, R.raw.dino_inhale, R.raw.dino_drip), intArrayOf(R.raw.dino_rain, R.raw.dino_trees))
+        say(R.string.place_hint)
+    }
+    private fun live(r: RoomRenderer) {
+        val p = r.place ?: return; if (p.failed) { p.close(); r.place = null; if (desk.inPlace) desk.togglePlace(); return say(R.string.place_not) }
+        val now = SystemClock.elapsedRealtime(); val dt = (now - lifeAt).coerceIn(0, 50); lifeAt = now
+        if (p.ready && life == null && desk.inPlace) { life = Dinosaurs(p.stage!!, p.shapes, object : Dinosaurs.Out {
+            override fun sound(n: Dinosaurs.Noise, x: Double, y: Double, z: Double, loud: Double, speed: Double, hid: Double, on: Int) { around?.play(n.ordinal, x, y, z, loud * NOISES[n.ordinal].first, speed, NOISES[n.ordinal].second, hid, on) }
+            override fun follow(on: Int, x: Double, y: Double, z: Double) { around?.follow(on, x, y, z) }
+            override fun shake(k: Double) { if (!desk.peeking) tick.shake(k) }
+        }).also { if (asked.isNotEmpty()) it.call(asked == "close") }; r.life = life }
+        val l = life; val gone = !desk.inPlace && desk.place.x < .01
+        if (l != null) { l.frame(dt, -(Quat.yaw(desk.gaze) - Quat.yaw(desk.land))); Quat.between(desk.land, desk.gaze, turnNow); around?.turn(turnNow) }
+        desk.aside.to = if (l != null && l.close && !desk.menu.open && !desk.peeking && !desk.hand.pinching) 1.0 else 0.0
+        // (a video you watch comes first)
+        around?.bed = if (l != null && l.hush) .55f else 1f
+        around?.level = if (l == null || !desk.inPlace || desk.peeking || !desk.panel.now.on(Choice.SOUNDS)) 0f else if (desk.windows.any { it.playing }) .30f else 1f
+        if (gone) { p.close(); r.place = null; r.life = null; life = null; around?.close(); around = null }
+    }
+    private val turnNow = Quat.identity()
+    /** For tests: the place at once; what: come, close; debug: with its ways and feet drawn over it. */
+    fun testPlace(what: String) { gl.post { asked = what; desk.togglePlace(); renderer?.place?.let { it.debug = what == "debug"; it.without = what.substringAfter("less", "0").toIntOrNull() ?: 0 } } }
     fun say(id: Int) { gl.post { words4 = id; wordsUntil = SystemClock.elapsedRealtime() + 5000 } }
     private var words4 = 0; private var wordsUntil = 0L
     /** For tests: the reminder in a few seconds. */
@@ -282,7 +312,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         films.remove(id)?.release(); if (!on.isValid) return
         MediaPlayer.create(context, FILMS[-id].first, null, AudioManager.AUDIO_SESSION_ID_GENERATE)?.apply { films[id] = this; setSurface(on); isLooping = true; setVolume(0f, 0f); start() }
     }
-    fun quiet(on: Boolean) { gl.post { sounds?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
+    fun quiet(on: Boolean) { gl.post { sounds?.quiet(on); around?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
     private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var menuCinema = false; private var awake = emptySet<Int>()
     private var battery = ""; private var batteryAt = 0L
     /** A YouTube window on its way out: what it shows is kept for the menu. */
@@ -326,7 +356,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val done = CountDownLatch(1); gl.post { close(); done.countDown() }; done.await(2, TimeUnit.SECONDS)
     }
 
-    fun end() { opening?.release(); opening = null; gl.post { sounds?.end() }; thread.quitSafely() }
+    fun end() { opening?.release(); opening = null; gl.post { sounds?.end(); around?.close(); around = null }; thread.quitSafely() }
 
     private fun open(surface: Surface, w: Int, h: Int) {
         close()
@@ -341,6 +371,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             val r = RoomRenderer(setup, angle, head, desk, w, h, pattern).also { renderer = it; it.fit = fit; if (fit == null && !greetedOnce) greet(); it.welcome = welcome; if (welcome != null) globe(it) }; greetedOnce = true; view = setup; fitState = null; sayState = null
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
             fresh.set(false); since = 0; pictures = 0; pageCount = 0
+            life = null; if (desk.inPlace) enter()
             desk.windows.forEach { layer(it.id) }; if (reelTo != null && desk.reel != null) moving()
             menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; boothState.fill(0); nameState.fill(0); upperDrawn = null; gateDrawn = false; if (desk.cinema.on) { hall(desk.cinema.seat); small() }; pages.still?.let(r::setStill)
             if (!pattern) {
@@ -385,7 +416,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         if (since == 0L || t0 - since > SECOND) report(r, t0)
         drawFit(r); drawSay(r); drawBars(r); drawMenus(r); drawKeys(r)
         val look = hands?.latest?.getAndSet(null)
-        r.draw(seen + SystemClock.elapsedRealtimeNanos() - t0, fresh.getAndSet(false), look)
+        live(r); r.draw(seen + SystemClock.elapsedRealtimeNanos() - t0, fresh.getAndSet(false), look)
         if (look != null && fit == null && desk.hand.visible) { pinches.append(' ').append((desk.hand.gap * 1000).toInt()); if (desk.hand.gap < 0.06) pinches.append('/').append((desk.hand.flat * 100).toInt()) }
         work += System.nanoTime() - t0
         if (!e.show()) { Log.w(TAG, "Drawing lost: starting again"); val s = holder.surface; val w = width; val h = height; gl.post { open(s, w, h) } }
@@ -453,6 +484,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private companion object {
         /** The first windows: numbers 0, -1, -2 (the websites' begin at 1). */
         val FILMS = listOf(R.raw.film_earth to R.string.film_earth, R.raw.film_storm to R.string.film_storm, R.raw.film_desert to R.string.film_desert)
+        /** How loud each noise of the dinosaur world is, and so far away (m) it's as loud as recorded. */
+        val NOISES = listOf(1.0 to 90.0, .8 to 90.0, 1.0 to 14.0, .9 to 14.0, 1.5 to 9.0, .75 to 5.0, .8 to 8.0, .55 to 11.0, .8 to 30.0, 1.0 to 14.0, 1.0 to 14.0, 1.0 to 16.0, .8 to 4.0, .9 to 10.0, 1.2 to 9.0, .7 to 5.0, .9 to 9.0, .9 to 9.0, .6 to 8.0, .9 to 4.0, .35 to 2.0)
         /** Each hall from its seats (see Seat.view): light and shape. Its opening's sound. And the small halls. */
         val VIEWS = listOf(listOf(
             listOf(R.drawable.hall_black_lamps, R.drawable.hall_black_upper, R.drawable.hall_black_lower, R.drawable.hall_black_tint, R.drawable.hall_black_far, R.drawable.hall_black_fine) to R.raw.hall_black,

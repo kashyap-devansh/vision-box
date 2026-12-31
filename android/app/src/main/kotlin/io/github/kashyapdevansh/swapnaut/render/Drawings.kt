@@ -100,7 +100,7 @@ class MenuDrawing(private val context: Context) {
     /** An app's icon above its name. */
     fun tile(app: App, sign: Bitmap?, cinema: Boolean): Bitmap = Bitmap.createBitmap(Menu.CARD_W.toInt(), Menu.CARD_H.toInt(), Bitmap.Config.ARGB_8888).also { b ->
         val c = Canvas(b); val x = b.width / 2f; icon(c, app, sign, x, 112f, 62f)
-        write(c, if (cinema && app.id == App.CINEMA) context.getString(R.string.cinema_out) else if (app.id == App.CINEMA) context.getString(R.string.cinema) else if (app.id == App.GALLERY) context.getString(R.string.gallery) else app.name, x, 226f, 35f, b.width - 36f, Paint.Align.CENTER)
+        write(c, if (cinema && app.id == App.CINEMA) context.getString(R.string.cinema_out) else if (app.id == App.CINEMA) context.getString(R.string.cinema) else if (app.id == App.GALLERY) context.getString(R.string.gallery) else if (app.id == App.DINOSAURS) context.getString(R.string.dinosaurs) else app.name, x, 226f, 35f, b.width - 36f, Paint.Align.CENTER)
     }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     /** In colour, with round corners, a soft shadow and a little light from above. */
@@ -132,7 +132,7 @@ class MenuDrawing(private val context: Context) {
     private companion object {
         val DISCS = intArrayOf(0xff3f7ff0.toInt(), 0xff8559e6.toInt(), 0xffd2487f.toInt(), 0xffcf621f.toInt(), 0xff2c9160.toInt())
         private const val WHITE = -1
-        val LOOKS = mapOf("youtube" to Look(WHITE, 0xffefefef.toInt(), R.drawable.icon_youtube, 0xffff0033.toInt(), .70f), "browser" to Look(0xff4db2ff.toInt(), 0xff1666e0.toInt(), R.drawable.icon_globe, WHITE, .66f), "spotify" to Look(0xff1b1d1c.toInt(), 0xff0c0d0c.toInt(), R.drawable.icon_spotify),
+        val LOOKS = mapOf("dinosaurs" to Look(0xff41573f.toInt(), 0xff10180f.toInt(), R.drawable.icon_dinosaur, 0, 1f), "youtube" to Look(WHITE, 0xffefefef.toInt(), R.drawable.icon_youtube, 0xffff0033.toInt(), .70f), "browser" to Look(0xff4db2ff.toInt(), 0xff1666e0.toInt(), R.drawable.icon_globe, WHITE, .66f), "spotify" to Look(0xff1b1d1c.toInt(), 0xff0c0d0c.toInt(), R.drawable.icon_spotify),
             "whatsapp" to Look(0xff5bf07a.toInt(), 0xff14b83e.toInt(), R.drawable.icon_whatsapp, WHITE), "instagram" to Look(0xfff0386b.toInt(), 0xfff0386b.toInt(), R.drawable.icon_instagram, WHITE, .60f), "music" to Look(0xffff4a4a.toInt(), 0xffd90f1f.toInt(), R.drawable.icon_music, WHITE, .68f),
             "movies" to Look(0xff48505e.toInt(), 0xff232831.toInt(), R.drawable.icon_internetarchive, WHITE, .58f), "imdb" to Look(0xffffd43b.toInt(), 0xfff0b90b.toInt(), R.drawable.icon_imdb, 0xff141414.toInt(), .72f), "wikipedia" to Look(WHITE, 0xffe6e6e6.toInt(), R.drawable.icon_wikipedia, 0xff1c1c1c.toInt(), .68f),
             "maps" to Look(0xffe9f6d8.toInt(), 0xffa6db84.toInt(), R.drawable.icon_openstreetmap, 0xff2f6d3a.toInt(), .68f), "excalidraw" to Look(WHITE, 0xffececec.toInt(), R.drawable.icon_excalidraw, 0xff5b57d1.toInt(), .60f),

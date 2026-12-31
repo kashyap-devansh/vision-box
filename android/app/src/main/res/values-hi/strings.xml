@@ -322,4 +322,7 @@
     <string name="cut_one">2D</string>
     <string name="cut_side">3D ◧</string>
     <string name="cut_over">3D ⬒</string>
+    <string name="dinosaurs">डायनासोर की दुनिया</string>
+    <string name="place_hint">दो उँगलियों से V: आपका कमरा, और वापस</string>
+    <string name="place_not">यह जगह इस फ़ोन पर नहीं दिख सकती</string>
 </resources>

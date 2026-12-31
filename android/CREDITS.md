@@ -20,6 +20,15 @@ AndroidX Media3 (plays your own videos)
 Copyright The Android Open Source Project
 Apache License 2.0
 
+Poly Haven (the dinosaur world: the forest Misty Pines, the wrinkles of Brown Leather, Brown Mud 03, Mud Forest, Pine Bark, Fern 02)
+CC0 1.0: https://polyhaven.com
+
+Grab3D (the dinosaurs: made with AI, then worked over; the T. rex's mouth is our own), with movements from the Rigged Models Library by sabertoothlyon
+CC0 1.0: https://grab3d.com
+
+Freesound (the dinosaur world's sounds, mixed from recordings by eZZin, CAT-FOX_ALEX, D.jones, CaveboyTup, NearTheAtmoshphere, craigsmith, Vrymaa, KrystianPawlowski, taure, TheKingOfGeeks360, Darsycho, jgxxx, Garuda1982, okaywhatever444, Danjocross, Dreeme, nincamindza07, Wigglesworth, Breviceps, rwschenk, DasWaff, bluejello13, walthamstow_walker, Adielees9, ChristopherJngs, lukabea, Elements-Library, miacx and lukiacostello)
+CC0 1.0: https://freesound.org
+
 NASA (the films and pictures of the Earth in the first minute: 4K Earth Views, Johnson Space Center, 2021)
 Not under copyright. NASA does not endorse this app.
 

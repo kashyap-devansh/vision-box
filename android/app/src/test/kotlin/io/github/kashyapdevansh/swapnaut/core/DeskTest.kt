@@ -314,8 +314,8 @@ class DeskTest {
     @Test fun menuCardsAreApart() {
         val m = Menu(1.0); m.show((1..9).map { WebWindow(1.0, 2.0, it) }); 
         assertEquals(9, m.windows.size)
-        assertEquals(0, (App.ALL.size - 1) % Menu.SIX); assertEquals(3, m.pages)
-        for (p in 0 until m.pages) { m.turn(p, true); val all = m.apps.filter { it.page < 0 || it.page == p } + m.windows; assertEquals(7 + 9, all.size)
+        assertEquals((App.ALL.size + Menu.SIX - 2) / Menu.SIX, m.pages)
+        for (p in 0 until m.pages) { m.turn(p, true); val all = m.apps.filter { it.page < 0 || it.page == p } + m.windows; if (p < m.pages - 1) assertEquals(7 + 9, all.size)
         for (a in all) { assertTrue("${a.app?.id} inside", abs(a.x) + a.halfW <= Menu.LEFT + 1e-6 && a.y - a.halfH > Menu.HIGH && a.y + a.halfH < Menu.PILL_Y - Menu.PILL_H)
             assertEquals(a, m.find(a.x, a.y)); for (b in all) if (a !== b) assertTrue("${a.app?.id} ${b.app?.id}", maxOf(abs(a.x - b.x) - a.halfW - b.halfW, abs(a.y - b.y) - a.halfH - b.halfH) >= 20) } }
     }
@@ -326,9 +326,9 @@ class DeskTest {
         val p = m.apps[1 + Menu.SIX]; r.tap(m.sheet, p.x, p.y); repeat(90) { r.frame() }; assertEquals("a pinch on it turns the page", 1, m.page); assertTrue(r.log.isEmpty() && m.open); assertEquals(1.0, p.show, 0.01); assertEquals(0.0, first.show, 0.0)
         // Pulled: it comes along, flies on to the next, one page at a time
         m.grab(r.t); for (i in 1..10) { m.pull(-i * 40.0, r.t + i * 16L); m.step(16) }; assertEquals(1 + 400 / Menu.PAGE, m.slid.x, 1e-6); m.letGo(); repeat(90) { r.frame() }; assertEquals(2, m.page); assertEquals(2.0, m.slid.x, 0.01)
-        m.grab(r.t); for (i in 1..10) { m.pull(-i * 90.0, r.t + i * 16L); m.step(16) }; assertTrue("past the end it gives way", m.slid.x in 2.05..2.35); m.letGo(); repeat(90) { r.frame() }; assertEquals(2, m.page)
-        m.grab(r.t); m.pull(60.0, r.t + 300); m.letGo(); assertEquals("a little isn't enough", 2, m.page); val d = m.dots; assertEquals(3, d.size); repeat(60) { r.frame() }; r.tap(m.sheet, d[0].x, d[0].y); assertEquals(0, m.page)
-        m.arrange(mapOf("maps" to 9, "imdb" to 3)); assertEquals(listOf("youtube", "gallery", "cinema", "maps", "imdb", "browser"), m.apps.take(6).map { it.app!!.id })
+        val end = m.pages - 1; m.turn(end, true); m.grab(r.t); for (i in 1..10) { m.pull(-i * 90.0, r.t + i * 16L); m.step(16) }; assertTrue("past the end it gives way", m.slid.x - end in .05..0.35); m.letGo(); repeat(90) { r.frame() }; assertEquals(end, m.page)
+        m.grab(r.t); m.pull(60.0, r.t + 300); m.letGo(); assertEquals("a little isn't enough", end, m.page); val d = m.dots; assertEquals(m.pages, d.size); repeat(60) { r.frame() }; r.tap(m.sheet, d[0].x, d[0].y); assertEquals(0, m.page)
+        m.arrange(mapOf("maps" to 9, "imdb" to 3)); assertEquals(listOf("youtube", "gallery", "cinema", "dinosaurs", "maps", "imdb"), m.apps.take(6).map { it.app!!.id })
     }
 
     @Test fun pullingTheMenuOpensNothing() {

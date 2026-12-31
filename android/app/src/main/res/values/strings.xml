@@ -324,4 +324,7 @@
     <string name="cut_one">2D</string>
     <string name="cut_side">3D ◧</string>
     <string name="cut_over">3D ⬒</string>
+    <string name="dinosaurs">Dinosaur world</string>
+    <string name="place_hint">V with two fingers: your room, and back</string>
+    <string name="place_not">This place can\'t be shown on this phone</string>
 </resources>

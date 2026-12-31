@@ -16,5 +16,8 @@ class Tick(context: Context) {
     /** As in the settings: 0 not at all, 1 soft, 2 as usual, 3 strong. */
     @Volatile var strength = 2
     fun thud() { if (strength > 0) v?.vibrate(if (strength == 1) short else heavy) }
+    private var shaken = 0L
+    /** The ground shakes, and with it what you wear: k from 0 to 1. */
+    fun shake(k: Double) { val now = android.os.SystemClock.elapsedRealtime(); if (strength == 0 || k < .02 || now - shaken < 95) return; shaken = now; v?.vibrate(VibrationEffect.createOneShot((40 + 90 * k).toLong(), (255 * k * (if (strength == 1) .4 else if (strength == 2) .8 else 1.0)).toInt().coerceIn(8, 255))) }
     fun buzz() { if (strength > 0) v?.vibrate(when (strength) { 1 -> light; 2 -> short; else -> heavy }) }
 }
