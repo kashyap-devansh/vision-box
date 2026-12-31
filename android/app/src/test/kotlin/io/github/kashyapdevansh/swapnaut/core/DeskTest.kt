@@ -3,6 +3,7 @@ package io.github.kashyapdevansh.swapnaut.core
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,15 @@ class DeskTest {
         val u = r.desk.front!!.u; val v = r.desk.front!!.v
         r.go(8, "pinch", onPage.first, onPage.second); r.go(8, "point", onPage.first, onPage.second)
         assertEquals(listOf("DOWN", "UP"), r.log); assertTrue("${r.lastU} for $u, ${r.lastV} for $v", abs(r.lastU - u) < 3 && abs(r.lastV - v) < 3)
+    }
+
+    @Test fun whileAVideoPlaysOnlyThePictureIsLeft() {
+        val r = Room(); val w = r.desk.front!!; r.go(12, "point", onPage.first, onPage.second); r.desk.playing(1, true)
+        r.go(60, "point", onPage.first, onPage.second); assertEquals("not at once", 1.0, w.bare.to, 0.0)
+        r.go(60, "point", onPage.first, onPage.second); assertEquals("a hand that rests is no wish", 0.0, w.bare.to, 0.0); assertEquals("the cursor too", 0.0, r.desk.finds.to, 0.0)
+        r.go(6, "point", onPage.first - .05, onPage.second); assertEquals("it moves: all is back", 1.0, w.bare.to, 0.0); assertEquals(1.0, r.desk.finds.to, 0.0)
+        r.go(130, null); assertEquals(0.0, w.bare.to, 0.0); r.go(8, "point", onPage.first, onPage.second); assertEquals("the hand comes", 1.0, w.bare.to, 0.0)
+        r.go(130, null); r.desk.playing(1, false); assertEquals("it stands still", 1.0, w.bare.to, 0.0); r.go(130, null); assertEquals(1.0, w.bare.to, 0.0)
     }
 
     @Test fun pinchAndMoveScrolls() {
@@ -302,20 +312,38 @@ class DeskTest {
     }
 
     @Test fun menuCardsAreApart() {
-        val m = Menu(1.0); m.show((1..9).map { WebWindow(1.0, 2.0, it) }); val all = m.apps + m.windows
+        val m = Menu(1.0); m.show((1..9).map { WebWindow(1.0, 2.0, it) }); 
         assertEquals(9, m.windows.size)
+        assertEquals(0, (App.ALL.size - 1) % Menu.SIX); assertEquals(3, m.pages)
+        for (p in 0 until m.pages) { m.turn(p, true); val all = m.apps.filter { it.page < 0 || it.page == p } + m.windows; assertEquals(7 + 9, all.size)
         for (a in all) { assertTrue("${a.app?.id} inside", abs(a.x) + a.halfW <= Menu.LEFT + 1e-6 && a.y - a.halfH > Menu.HIGH && a.y + a.halfH < Menu.PILL_Y - Menu.PILL_H)
-            assertEquals(a, m.find(a.x, a.y)); for (b in all) if (a !== b) assertTrue("${a.app?.id} ${b.app?.id}", maxOf(abs(a.x - b.x) - a.halfW - b.halfW, abs(a.y - b.y) - a.halfH - b.halfH) >= 20) }
+            assertEquals(a, m.find(a.x, a.y)); for (b in all) if (a !== b) assertTrue("${a.app?.id} ${b.app?.id}", maxOf(abs(a.x - b.x) - a.halfW - b.halfW, abs(a.y - b.y) - a.halfH - b.halfH) >= 20) } }
+    }
+
+    @Test fun theMenuSlides() {
+        val r = Room(); val m = r.desk.menu; r.desk.showMenu(); repeat(60) { r.frame() }; r.log.clear(); assertEquals(0, m.page); val first = m.apps[1]; val last = m.apps[1 + 2 * Menu.SIX]
+        assertEquals(1.0, first.show, 0.0); assertEquals("the next page looks in", 0.5, m.apps[1 + Menu.SIX].show, 0.01); assertEquals(0.0, last.show, 0.0)
+        val p = m.apps[1 + Menu.SIX]; r.tap(m.sheet, p.x, p.y); repeat(90) { r.frame() }; assertEquals("a pinch on it turns the page", 1, m.page); assertTrue(r.log.isEmpty() && m.open); assertEquals(1.0, p.show, 0.01); assertEquals(0.0, first.show, 0.0)
+        // Pulled: it comes along, flies on to the next, one page at a time
+        m.grab(r.t); for (i in 1..10) { m.pull(-i * 40.0, r.t + i * 16L); m.step(16) }; assertEquals(1 + 400 / Menu.PAGE, m.slid.x, 1e-6); m.letGo(); repeat(90) { r.frame() }; assertEquals(2, m.page); assertEquals(2.0, m.slid.x, 0.01)
+        m.grab(r.t); for (i in 1..10) { m.pull(-i * 90.0, r.t + i * 16L); m.step(16) }; assertTrue("past the end it gives way", m.slid.x in 2.05..2.35); m.letGo(); repeat(90) { r.frame() }; assertEquals(2, m.page)
+        m.grab(r.t); m.pull(60.0, r.t + 300); m.letGo(); assertEquals("a little isn't enough", 2, m.page); val d = m.dots; assertEquals(3, d.size); repeat(60) { r.frame() }; r.tap(m.sheet, d[0].x, d[0].y); assertEquals(0, m.page)
+        m.arrange(mapOf("maps" to 9, "imdb" to 3)); assertEquals(listOf("youtube", "gallery", "cinema", "maps", "imdb", "browser"), m.apps.take(6).map { it.app!!.id })
+    }
+
+    @Test fun pullingTheMenuOpensNothing() {
+        val r = Room(); r.desk.showMenu(); repeat(60) { r.frame() }; r.log.clear(); r.go(12, "point", .06, .09); assertNotNull(r.desk.menu.hot?.app); r.go(8, "pinch", .06, .09)
+        for (i in 1..14) r.go(1, "pinch", .06 - i * .008, .09); r.go(8, "point", -.052, .09); assertTrue("${r.log}", r.log.isEmpty()); assertTrue(r.desk.menu.open); assertEquals(1, r.desk.menu.page)
     }
 
     @Test fun theMenuOpensThings() {
-        val r = Room(); val m = r.desk.menu; r.desk.showMenu(); repeat(60) { r.frame() }; assertTrue(m.open); r.log.clear(); val wiki = m.apps.first { it.app!!.id == "wikipedia" }
-        r.tap(m.sheet, wiki.x, wiki.y); assertEquals(listOf("open wikipedia"), r.log); assertTrue(!m.open)
-        r.desk.open(2, app = "wikipedia"); repeat(90) { r.frame() }; r.desk.open(3); repeat(90) { r.frame() }; r.log.clear()
+        val r = Room(); val m = r.desk.menu; r.desk.showMenu(); repeat(60) { r.frame() }; assertTrue(m.open); r.log.clear(); val wiki = m.apps.first { it.app!!.id == "spotify" }
+        r.tap(m.sheet, wiki.x, wiki.y); assertEquals(listOf("open spotify"), r.log); assertTrue(!m.open)
+        r.desk.open(2, app = "spotify"); repeat(90) { r.frame() }; r.desk.open(3); repeat(90) { r.frame() }; r.log.clear()
         r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, wiki.x, wiki.y)
         assertTrue("it's there already", r.log.isEmpty()); assertEquals(2, r.desk.front!!.id); assertEquals("before you", 0.0, r.desk.front!!.yaw, 1e-3); apart(r.desk.windows)
         r.desk.showMenu(); repeat(60) { r.frame() }; val c = m.windows.first { it.window!!.id == 1 }; r.tap(m.sheet, c.x, c.y); assertEquals(1, r.desk.front!!.id)
-        r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, Menu.LEFT + 200, 0.0); assertTrue("beside it: away", !m.open); assertEquals(listOf<String>(), r.log)
+        r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, -Menu.LEFT - 200, 0.0); assertTrue("beside it: away", !m.open); assertEquals(listOf<String>(), r.log)
         for (i in 4..9) r.desk.open(i); repeat(90) { r.frame() }; r.log.clear(); r.desk.showMenu(); repeat(60) { r.frame() }; r.tap(m.sheet, m.apps[1].x, m.apps[1].y); assertEquals(listOf("full"), r.log)
     }
 

@@ -72,6 +72,8 @@ class Cinema {
 
     /** How much of the room has gone: 1: only the hall is there. */
     val dark get() = if (!on) 0.0 else if (leaving) from * (1 - soft(0, OUT, time - left)) else soft(0, SEAT, t)
+    /** The film may begin: the hall is there and its opening has come to the picture. */
+    val begins get() = on && !leaving && t >= SEAT && (quick || t >= (if (wave) BURST else whole))
     /** The hall's own lamps: hardly any beside a film. */
     val lamps get() = (1 - veil) * (if (quick) glow else if (!wave) FULL * level + glow * soft(whole - 100, whole + 2000, t) else glow * soft(BURST + 600, BURST + 2600, t))
     /** The red hall's lamps as its opening begins: 1 all of them, less with each fall. And so far (metres ahead of the usual seat) they're out by then. */

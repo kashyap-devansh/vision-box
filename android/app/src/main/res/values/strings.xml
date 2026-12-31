@@ -65,7 +65,7 @@
     <string name="privacy_net">Internet</string>
     <string name="privacy_net_is">Only the websites you open. They see what they would see in any browser. Android’s own browser part may ask Google whether a website is dangerous.</string>
     <string name="privacy_kept">Kept on this phone</string>
-    <string name="privacy_kept_is">Your open windows, your own websites, the last video, what websites remember, your VR box and these settings.</string>
+    <string name="privacy_kept_is">Your open windows, your own websites, the last video, where your own videos stopped, how often you open which app, what websites remember, your VR box and these settings. The gallery only shows your photos and videos: nothing is copied or sent.</string>
     <string name="privacy_count">Swapnaut itself</string>
     <string name="privacy_count_is">No account, no ads of its own, and nobody counts what you do.</string>
     <string name="about_safe_is">Sit down while the box is on. Stop if you feel unwell. Not for young children, and never while walking outside.</string>
@@ -245,7 +245,6 @@
     <string name="set_calls_look">Choose how they look</string>
     <string name="set_calls_in">Calls in the box</string>
     <string name="call_sample">Asha Verma</string>
-    <string name="dial">Phone</string>
     <string name="dial_recent">Recent</string>
     <string name="dial_contacts">Contacts</string>
     <string name="dial_number">Number</string>
@@ -303,4 +302,20 @@
     <string name="booth_huge">Huge</string>
     <string name="booth_play">Pinch to play it</string>
     <string name="booth_always">Every time</string>
+    <string name="gallery">Gallery</string>
+    <string name="gallery_videos">Videos</string>
+    <string name="gallery_go_on">Continue watching</string>
+    <string name="gallery_newest">Newest video</string>
+    <string name="gallery_left">%s left</string>
+    <string name="gallery_play">Play</string>
+    <string name="gallery_cinema">In the cinema</string>
+    <string name="gallery_all">See all</string>
+    <string name="gallery_words">Subtitles</string>
+    <string name="gallery_words_none">This video has no subtitles. With the phone in your hand you can choose a file with them</string>
+    <string name="gallery_none">No photos or videos on this phone yet</string>
+    <string name="gallery_ask">See your photos and videos here</string>
+    <string name="gallery_ask_do">They stay on your phone. The app only shows them.</string>
+    <string name="gallery_allow">Allow</string>
+    <string name="gallery_in_hand">Allow your photos first: open the gallery once with the phone in your hand</string>
+    <string name="gallery_not">This video can\'t be played</string>
 </resources>

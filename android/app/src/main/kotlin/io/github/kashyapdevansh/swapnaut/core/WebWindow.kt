@@ -53,6 +53,9 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     val awake = Spring(0.0, 0.35); val light = Spring(0.0, 0.18); val grip = Spring(0.0, 0.25); val front = Spring(1.0, 0.3); val grow = Spring(1.0, 0.3, 0.85)
     /** The button the light is on: it stays there while it goes out. */
     var lit = Part.BACK
+    /** A video is playing on it. After a while without your hand only the picture is left: bare goes from 1 (frame, buttons, cursor) to 0. */
+    var playing = false; set(v) { field = v; if (!v) bare.to = 1.0 }
+    var playedAt = 0L; val bare = Spring(1.0, 0.45)
     /** Is any of it in view? */
     var seen = true
     /** The last touch on the page: where, and when (ms). */
@@ -107,7 +110,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         if (grow.x != grow.to) size = grow.step(dt)
         if (toFar.x != toFar.to) { val f = toFar.step(dt); if (!seated) { far = f; put(yaw, pitch, true) } }
         if (gliding && !seated) { val y = if (hurry) hurryYaw else toYaw; val p = if (hurry) hurryPitch else toPitch; put(y.step(dt), p.step(dt), true); gliding = y.x != y.to || p.x != p.to }
-        shown.step(dt); awake.step(dt); light.step(dt); grip.step(dt); front.step(dt)
+        shown.step(dt); awake.step(dt); light.step(dt); grip.step(dt); front.step(dt); bare.step(dt)
     }
 
     /** At once, as saved. */

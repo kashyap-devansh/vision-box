@@ -125,6 +125,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         endTyping(); input.cancel(); held = null; wantsCinema = false; view.to = 1.0; hideMenu(); panel.hide(); dial.hide()
         val opening = panel.now.on(Choice.OPENING); cinema.move(panel.now.seat, Hall.ALL[panel.now.hall]); cinema.start(w, time, opening); out.note("CINEMA"); out.cinema(true, opening)
     }
+    fun cinemaWith(id: Int) { val w = windows.find { it.id == id && !it.closing } ?: return; if (!cinema.on) { bring(w); toggleCinema() } }
     /** In the cinema only its film is there. */
     private fun out(w: WebWindow) = cinema.on && w !== cinema.film
     private val input = Input(hand.pointer, this)
@@ -355,7 +356,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
 
     private fun choose(c: Menu.Card) {
         if (c === menu.star) { menu.own = !menu.own; menu.hot = null; return }
-        hideMenu(); if (c === menu.gear) return showPanel(); if (c === menu.phone) return showDial(); if (c === menu.film) return toggleCinema()
+        if (c.page < 0 && c in menu.dots) return menu.turn(menu.dots.indexOf(c)); if (menu.looksIn(c)) return menu.turn(c.page)
+        hideMenu(); if (c === menu.gear) return showPanel(); if (c === menu.phone) return showDial(); if (c.app?.id == App.CINEMA) return toggleCinema()
         c.window?.let { if (it in windows && !it.closing) bring(it); return }
         val app = c.app ?: return
         val there = if (app.id == App.BROWSER) null else windows.lastOrNull { it.app == app.id && !it.closing }
@@ -447,21 +449,34 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         input.step(now, closed)
         if (!input.active) held = null
         if (finger && (e == HandPointer.Event.UP || e == HandPointer.Event.CANCEL)) finger = false
+        stir(now, e)
         // What the eye sees of it
         for (w in windows) {
             val part = if (w !== at) WebWindow.Part.NONE else if (pressed != WebWindow.Part.NONE) pressed else over
             if (with(w) { part.button }) { if (part != w.lit) { w.lit = part; w.light.set(0.0) }; w.light.to = 1.0 } else w.light.to = 0.0
             w.grip.to = if (moving === w || part == WebWindow.Part.HANDLE || part == WebWindow.Part.BAR) 1.0 else 0.0
             w.awake.to = if (moving === w || part != WebWindow.Part.NONE) 1.0 else 0.0
+            w.bare.to = if (menu.open || w.playing && calm(w)) 0.0 else 1.0      // (behind the menu they'd only be in the way)
             w.step(dt)
         }
         var i = windows.size; while (--i >= 0) { val w = windows[i]; if (w.closing && w.shown.x < 0.03 && w !== cinema.film) { windows.removeAt(i); if (at === w) { at = null; cursor = false }; out.closed(w) } }
         menu.step(dt); panel.step(dt); dial.step(dt); keys.sheet.grip.to = if (carried || at === keys.sheet && over == WebWindow.Part.HANDLE) 1.0 else 0.0; keys.step(dt); if (allow == Allow.ALL && rest.frame(now, panel.now.rest, head)) out.rest()
         if (booth.frame(now, dt, Quat.yaw(head), panel.now, panel.volume.to)) cinema.leave()
         call.frame(now, dt, Quat.yaw(head), Quat.pitch(head), front?.takeIf { !hidden })
-        press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor) 1.0 else 0.0
+        press.to = if (closed) 1.0 else 0.0; near.to = if (closed) 1.0 else hand.near; finds.to = if (cursor && at?.bare?.to != 0.0) 1.0 else 0.0
         press.step(dt); near.step(dt); finds.step(dt)
     }
+
+    // While a video plays nothing lies over it, until you want something: your hand comes, moves or pinches, or something else is open
+    private var stirred = 0L; private var stirX = 0.0; private var stirY = 0.0; private var hadHand = false
+    private fun stir(now: Long, e: HandPointer.Event?) {
+        val p = hand.pointer; val there = hand.visible
+        if (finger || closed || e != null || input.active || above != null || keys.open || there && (!hadHand || hypot(HandPointer.around(p.x, stirX) - stirX, p.y - stirY) > STIRS)) { stirred = now; stirX = p.x; stirY = p.y }
+        hadHand = there
+    }
+    private fun calm(w: WebWindow) = time - maxOf(stirred, w.playedAt) > CALM && moving !== w
+    /** A video on this window began, or stands still. */
+    fun playing(id: Int, on: Boolean) { val w = windows.find { it.id == id } ?: return; if (w.playing != on) { w.playing = on; w.playedAt = time; out.note(if (on) "PLAYS$id" else "STOPS$id") } }
 
     private var lastX = 0.0; private var lastY = 0.0; private var lastAt = Long.MIN_VALUE / 2
     private fun nearby(now: Long, eye: DoubleArray) {
@@ -531,7 +546,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         WebWindow.Part.KEY -> Input.Target(Input.Kind.SEEK, keys.hot)
         WebWindow.Part.PAGE -> Input.Target(Input.Kind.PAGE, at)
         WebWindow.Part.BAR, WebWindow.Part.HANDLE -> Input.Target(Input.Kind.GRAB, win = at)
-        else -> if (call.hot == null && (booth.hot?.kind == Booth.Kind.PULL || booth.hot?.kind == Booth.Kind.DOORS)) Input.Target(Input.Kind.SEEK, booth.hot) else if (call.hot == null && dial.hot?.kind in AT_ONCE) Input.Target(Input.Kind.SEEK, dial.hot) else if (panel.hot?.item == Panel.Item.LIGHT || panel.hot?.item == Panel.Item.VOLUME) Input.Target(Input.Kind.SEEK, panel.hot) else Input.Target(Input.Kind.BUTTON, spot())
+        else -> if (call.hot == null && (booth.hot?.kind == Booth.Kind.PULL || booth.hot?.kind == Booth.Kind.DOORS)) Input.Target(Input.Kind.SEEK, booth.hot) else if (call.hot == null && dial.hot?.kind in AT_ONCE) Input.Target(Input.Kind.SEEK, dial.hot) else if (panel.hot?.item == Panel.Item.LIGHT || panel.hot?.item == Panel.Item.VOLUME) Input.Target(Input.Kind.SEEK, panel.hot) else if (call.hot == null && panel.hot == null && dial.hot == null && menu.hot?.app != null) Input.Target(Input.Kind.SEEK, menu.hot) else Input.Target(Input.Kind.BUTTON, spot())
     }
 
     override fun page(el: Any?): Input.Hold {
@@ -612,6 +627,21 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     // Not here yet: lists, drawing (step 9)
     private object Nothing : Input.Hold { override fun move() = Unit }
     override fun scroll(el: Any?, y0: Double): Input.Hold = Nothing
+    /** An app in the menu: a pinch opens it, pulled sideways the pages come along. */
+    private fun slide(c: Menu.Card): Input.Hold {
+        val u0 = u; val v0 = v; var slides = false; var off = false; var from = 0.0; pressed = WebWindow.Part.CARD
+        return object : Input.Hold {
+            override fun move() {
+                if (hand.opening && !finger) return; val d = u - u0
+                if (!slides) { if (abs(v - v0) > 2 * SLIDES) off = true; if (abs(d) < SLIDES || menu.pages < 2) return; slides = true; from = if (d > 0) SLIDES else -SLIDES; pressed = WebWindow.Part.NONE; menu.grab(time); out.buzz() }
+                menu.pull(d - from, time)
+            }
+            override fun end(cancelled: Boolean) {
+                pressed = WebWindow.Part.NONE
+                if (slides) { menu.letGo(); out.note("PAGE${menu.page}") } else if (!cancelled && !off) { out.buzz(); out.note("CARD"); choose(c) }
+            }
+        }
+    }
     /** A slider in the settings: it goes where you point, until you let go. */
     override fun seek(el: Any?): Input.Hold {
         if (el is Keyboard.Key) return key(el)
@@ -623,6 +653,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
                 override fun end(cancelled: Boolean) { dial.let(cancelled); if (searching && dial.phone.picked != null) endTyping() }
             }
         }
+        if (el is Menu.Card) return slide(el)
         val i = (el as Panel.Card).item!!; val loud = i == Panel.Item.VOLUME
         fun slide() { val was = panel.volume.to; panel.slide(i, u - WebWindow.W / 2); if (loud && panel.volume.to != was) out.volume(panel.volume.to, false) }
         out.buzz(); slide()
@@ -666,6 +697,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         /** The keyboard's "window" while it's there to look for somebody. */
         const val DIAL = Keyboard.NAMES
         const val SETTLE = 1200L; const val MOST = 9; const val TWICE = 400L; const val BESIDE = 32.0      // points: 4.5 degrees
+        private const val SLIDES = 46.0; private const val CALM = 3000L; private const val STIRS = 30.0
         const val LYING = 0.35                            // looking up so far (radians) you're lying down: the cinema goes there too
         const val NEARLY = 0.3; const val ROUND = 2.4     // (radians) so near a place that place is meant; so far to the side windows find a place by themselves
         const val TOP = 1.0; const val BACK = 1.15        // the upper row: so high may its middle be (radians), so many times as far away

@@ -5,11 +5,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -72,15 +76,8 @@ class MenuDrawing(private val context: Context) {
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; color = Color.WHITE; setShadowLayer(6f, 0f, 2f, Color.argb(150, 0, 0, 0)) }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val icons = HashMap<Int, Bitmap>(); private val round = Path()
-    private fun icon(c: Canvas, id: Int, x: Float, y: Float, half: Float) {
-        val b = icons.getOrPut(id) { BitmapFactory.decodeResource(context.resources, id) }
-        // (some websites' signs are squares: with round corners they fit the rest)
-        val r = RectF(x - half, y - half, x + half, y + half); val square = id in SQUARE
-        if (square) { c.save(); round.rewind(); round.addRoundRect(r, half * .48f, half * .48f, Path.Direction.CW); c.clipPath(round) }
-        c.drawBitmap(b, Rect(0, 0, b.width, b.height), r, smooth)
-        if (square) c.restore()
-    }
+    private val icons = HashMap<Int, Bitmap>()
+    private fun icon(c: Canvas, id: Int, x: Float, y: Float, half: Float) = c.drawBitmap(icons.getOrPut(id) { BitmapFactory.decodeResource(context.resources, id) }, null, RectF(x - half, y - half, x + half, y + half), smooth)
     private fun write(c: Canvas, s: String, x: Float, y: Float, size: Float, room: Float, align: Paint.Align = Paint.Align.LEFT, alpha: Int = 255) {
         text.textSize = size; text.textAlign = align; text.alpha = alpha
         // A little smaller before it's cut
@@ -88,35 +85,45 @@ class MenuDrawing(private val context: Context) {
         c.drawText(TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString(), x, y, text)
     }
 
-    /** titles: of the open windows, by number; last: the video you saw last, if there is one. */
-    fun menu(m: Menu, cinema: Boolean, titles: (Int) -> String, last: String?, time: String, battery: String, sign: (App) -> Bitmap?): Bitmap {
+    /** What stands still in the menu. titles: of the open windows, by number; last: the video you saw last, if there is one. */
+    fun menu(m: Menu, titles: (Int) -> String, last: String?, time: String, battery: String): Bitmap {
         menu.eraseColor(Color.TRANSPARENT)
-        val c = Canvas(menu); c.translate((Menu.LEFT + 20).toFloat(), -Menu.HIGH.toFloat())
-        if (m.own) {
-            for (a in m.cards) { val app = a.app ?: continue; val x = (a.x - a.halfW).toFloat(); val y = a.y.toFloat(); own(c, app, sign(app), x + 78, y); write(c, app.name, x + 142, y + 14, 36f, 222f) }
-            if (m.cards.isEmpty()) { write(c, context.getString(R.string.own_none), 0f, -20f, 48f, 1500f, Paint.Align.CENTER); write(c, context.getString(R.string.own_none_do), 0f, 48f, 34f, 1500f, Paint.Align.CENTER, 205) }
-        } else m.apps.forEachIndexed { i, a ->
-            val app = a.app ?: return@forEachIndexed; val x = (a.x - a.halfW).toFloat(); val y = a.y.toFloat(); val id = ICONS[app.id] ?: return@forEachIndexed
-            if (i == 0) {
-                val low = (a.y + a.halfH).toFloat(); icon(c, id, x + 90, low - 78, 48f)
-                write(c, app.name, x + 164, low - (if (last != null) 88 else 62), 48f, 540f)
-                if (last != null) write(c, context.getString(R.string.go_on, last), x + 164, low - 44, 29f, 570f, alpha = 205)
-            } else { icon(c, id, x + 78, y, 40f); write(c, app.name, x + 142, y + 14, 38f, 222f) }
-        }
+        val c = Canvas(menu); c.translate((Menu.LEFT + 20).toFloat(), -Menu.HIGH.toFloat()); val a = m.apps[0]; val app = a.app!!
+        val left = (a.x - a.halfW).toFloat(); val low = (a.y + a.halfH).toFloat(); icon(c, app, null, left + 88, low - 92, 50f)
+        write(c, app.name, left + 162, low - (if (last != null) 98 else 78), 47f, 340f); if (last != null) write(c, context.getString(R.string.go_on, last), left + 162, low - 54, 28f, 350f, alpha = 215)
         for (w in m.windows) w.window?.let { write(c, titles(it.id), w.x.toFloat(), (w.y + w.halfH).toFloat() + 42, 29f, (2 * w.halfW).toFloat(), Paint.Align.CENTER) }
-        context.sign(c, if (m.own) R.drawable.set_back else R.drawable.set_star, m.star.x.toFloat(), m.star.y.toFloat(), 25f)
-        status(c, 0f, Menu.PILL_Y.toFloat(), time, battery); context.sign(c, R.drawable.set_gear, m.gear.x.toFloat(), m.gear.y.toFloat(), 25f)
-        context.sign(c, R.drawable.call_full, m.phone.x.toFloat() - 82, m.phone.y.toFloat(), 22f); write(c, context.getString(R.string.dial), m.phone.x.toFloat() - 44, m.phone.y.toFloat() + 11, 31f, 150f)
-        context.sign(c, R.drawable.set_cinema, m.film.x.toFloat() - 88, m.film.y.toFloat(), 23f); write(c, context.getString(if (cinema) R.string.cinema_out else R.string.cinema), m.film.x.toFloat() - 52, m.film.y.toFloat() + 11, 31f, 164f)
+        if (m.own && m.cards.isEmpty()) { val x = (Menu.GRID + Menu.LEFT).toFloat() / 2; write(c, context.getString(R.string.own_none), x, -20f, 44f, 940f, Paint.Align.CENTER); write(c, context.getString(R.string.own_none_do), x, 44f, 31f, 960f, Paint.Align.CENTER, 215) }
+        context.sign(c, if (m.own) R.drawable.set_back else R.drawable.set_star, m.star.x.toFloat(), m.star.y.toFloat(), 25f); context.sign(c, R.drawable.call_full, m.phone.x.toFloat(), m.phone.y.toFloat(), 23f)
+        context.sign(c, R.drawable.set_gear, m.gear.x.toFloat(), m.gear.y.toFloat(), 25f); status(c, 184f, Menu.PILL_Y.toFloat(), time, battery)
         return menu
     }
-    /** The website's own sign, or its first letter. */
-    private fun own(c: Canvas, app: App, b: Bitmap?, x: Float, y: Float) {
-        if (b != null) { c.save(); round.rewind(); round.addRoundRect(RectF(x - 36, y - 36, x + 36, y + 36), 17f, 17f, Path.Direction.CW); c.clipPath(round); c.drawBitmap(b, Rect(0, 0, b.width, b.height), RectF(x - 36, y - 36, x + 36, y + 36), smooth); c.restore(); return }
-        disc.color = DISCS[Math.floorMod(app.url.hashCode(), DISCS.size)]; c.drawCircle(x, y, 38f, disc)
-        write(c, app.name.trim().take(1).uppercase(), x, y + 15, 42f, 80f, Paint.Align.CENTER)
+    /** An app's icon above its name. */
+    fun tile(app: App, sign: Bitmap?, cinema: Boolean): Bitmap = Bitmap.createBitmap(Menu.CARD_W.toInt(), Menu.CARD_H.toInt(), Bitmap.Config.ARGB_8888).also { b ->
+        val c = Canvas(b); val x = b.width / 2f; icon(c, app, sign, x, 112f, 62f)
+        write(c, if (cinema && app.id == App.CINEMA) context.getString(R.string.cinema_out) else if (app.id == App.CINEMA) context.getString(R.string.cinema) else if (app.id == App.GALLERY) context.getString(R.string.gallery) else app.name, x, 226f, 35f, b.width - 36f, Paint.Align.CENTER)
     }
-    private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    /** In colour, with round corners, a soft shadow and a little light from above. */
+    private fun icon(c: Canvas, app: App, sign: Bitmap?, x: Float, y: Float, half: Float) {
+        val l = LOOKS[app.id]; val r = RectF(x - half, y - half, x + half, y + half); val round = half * .56f; fun plate(p: Paint) = c.drawRoundRect(r, round, round, p)
+        val from = l?.from ?: if (app.id == App.GALLERY) 0xfffdfcf8.toInt() else if (app.id == App.CINEMA) 0xff34323d.toInt() else if (sign != null) 0xffffffff.toInt() else DISCS[Math.floorMod(app.url.hashCode(), DISCS.size)]; val to = l?.to ?: if (app.id == App.CINEMA) 0xff121217.toInt() else from
+        paint.reset(); paint.isAntiAlias = true; paint.isFilterBitmap = true; paint.color = from; paint.setShadowLayer(half * .22f, 0f, half * .12f, 0x59000000); plate(paint); paint.clearShadowLayer()
+        paint.shader = if (app.id == "instagram") RadialGradient(x - half * .45f, y + half * 1.1f, half * 2.5f, intArrayOf(0xffffd766.toInt(), 0xffff7a3d.toInt(), 0xfff0386b.toInt(), 0xffb930b4.toInt(), 0xff5b5be8.toInt()), floatArrayOf(0f, .26f, .52f, .78f, 1f), Shader.TileMode.CLAMP) else LinearGradient(x, r.top, x, r.bottom, from, to, Shader.TileMode.CLAMP)
+        plate(paint); paint.shader = null; c.save(); val path = Path().apply { addRoundRect(r, round, round, Path.Direction.CW) }; c.clipPath(path)
+        when {
+            app.id == App.GALLERY -> { fun at(px: Float, py: Float) = Pair(x + (px - 50) / 50 * half * .82f, y + (py - 52) / 50 * half * .82f)
+                fun hill(color: Int, vararg p: Float) { paint.color = color; c.drawPath(Path().apply { for (i in p.indices step 2) { val (a, b) = at(p[i], p[i + 1]); if (i == 0) moveTo(a, b) else lineTo(a, b) }; close() }, paint) }
+                val (sx, sy) = at(70f, 28f); paint.color = 0xffffb52e.toInt(); c.drawCircle(sx, sy, half * .19f, paint); hill(0xff2f9e74.toInt(), 5f, 86f, 37f, 40f, 59f, 70f, 71f, 55f, 95f, 86f); hill(0xff46bd8c.toInt(), 5f, 86f, 37f, 40f, 69f, 86f) }
+            app.id == App.CINEMA -> { val w = half * .66f; val h = half * .40f; val my = y - half * .08f; paint.shader = LinearGradient(x - w, my - h, x + w, my + h, 0xffffe9c4.toInt(), 0xffff9a4d.toInt(), Shader.TileMode.CLAMP)
+                c.drawPath(Path().apply { moveTo(x - w, my - h); quadTo(x, my - h * .55f, x + w, my - h); lineTo(x + w, my + h); quadTo(x, my + h * .55f, x - w, my + h); close() }, paint); c.drawRoundRect(RectF(x - half * .28f, y + half * .52f, x + half * .28f, y + half * .60f), half * .04f, half * .04f, paint); paint.shader = null }
+            sign != null -> { val g = half * .72f; c.drawBitmap(sign, null, RectF(x - g, y - g, x + g, y + g), paint) }
+            l != null -> { val b = icons.getOrPut(l.icon) { BitmapFactory.decodeResource(context.resources, l.icon) }; val g = half * l.size; if (l.tint != 0) paint.colorFilter = PorterDuffColorFilter(l.tint, PorterDuff.Mode.SRC_IN); c.drawBitmap(b, null, RectF(x - g, y - g, x + g, y + g), paint); paint.colorFilter = null }
+            else -> { text.clearShadowLayer(); write(c, app.name.trim().take(1).uppercase(), x, y + half * .36f, half, 2 * half, Paint.Align.CENTER); text.setShadowLayer(6f, 0f, 2f, Color.argb(150, 0, 0, 0)) }
+        }
+        paint.shader = LinearGradient(x, r.top, x, y, 0x3dffffff, 0x00ffffff, Shader.TileMode.CLAMP); plate(paint); paint.shader = null; c.restore()
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = half * .03f; paint.color = 0x4dffffff; val e = half * .015f; c.drawRoundRect(RectF(r.left + e, r.top + e, r.right - e, r.bottom - e), round, round, paint); paint.style = Paint.Style.FILL
+    }
+    private class Look(val from: Int, val to: Int, val icon: Int, val tint: Int = 0, val size: Float = .64f)
     private fun status(c: Canvas, x: Float, y: Float, time: String, battery: String) {
         icon(c, R.drawable.icon_clock, x - 172, y, 17f); write(c, time, x - 144, y + 11, 31f, 150f)
         icon(c, R.drawable.icon_battery, x + 52, y, 20f); write(c, battery, x + 84, y + 11, 31f, 120f)
@@ -124,11 +131,13 @@ class MenuDrawing(private val context: Context) {
 
     private companion object {
         val DISCS = intArrayOf(0xff3f7ff0.toInt(), 0xff8559e6.toInt(), 0xffd2487f.toInt(), 0xffcf621f.toInt(), 0xff2c9160.toInt())
-        val SQUARE = setOf(R.drawable.icon_cricinfo, R.drawable.icon_amazon, R.drawable.icon_flipkart, R.drawable.icon_ndtv, R.drawable.icon_desmos)
-        val ICONS = mapOf("youtube" to R.drawable.icon_youtube, "browser" to R.drawable.icon_globe, "spotify" to R.drawable.icon_spotify, "cricinfo" to R.drawable.icon_cricinfo, "wikipedia" to R.drawable.icon_wikipedia,
-            "maps" to R.drawable.icon_openstreetmap, "imdb" to R.drawable.icon_imdb, "amazon" to R.drawable.icon_amazon, "flipkart" to R.drawable.icon_flipkart, "ndtv" to R.drawable.icon_ndtv, "desmos" to R.drawable.icon_desmos,
-            "excalidraw" to R.drawable.icon_excalidraw, "movies" to R.drawable.icon_internetarchive,
-            "music" to R.drawable.icon_music, "whatsapp" to R.drawable.icon_whatsapp, "instagram" to R.drawable.icon_instagram, "photopea" to R.drawable.icon_photopea)
+        private const val WHITE = -1
+        val LOOKS = mapOf("youtube" to Look(WHITE, 0xffefefef.toInt(), R.drawable.icon_youtube, 0xffff0033.toInt(), .70f), "browser" to Look(0xff4db2ff.toInt(), 0xff1666e0.toInt(), R.drawable.icon_globe, WHITE, .66f), "spotify" to Look(0xff1b1d1c.toInt(), 0xff0c0d0c.toInt(), R.drawable.icon_spotify),
+            "whatsapp" to Look(0xff5bf07a.toInt(), 0xff14b83e.toInt(), R.drawable.icon_whatsapp, WHITE), "instagram" to Look(0xfff0386b.toInt(), 0xfff0386b.toInt(), R.drawable.icon_instagram, WHITE, .60f), "music" to Look(0xffff4a4a.toInt(), 0xffd90f1f.toInt(), R.drawable.icon_music, WHITE, .68f),
+            "movies" to Look(0xff48505e.toInt(), 0xff232831.toInt(), R.drawable.icon_internetarchive, WHITE, .58f), "imdb" to Look(0xffffd43b.toInt(), 0xfff0b90b.toInt(), R.drawable.icon_imdb, 0xff141414.toInt(), .72f), "wikipedia" to Look(WHITE, 0xffe6e6e6.toInt(), R.drawable.icon_wikipedia, 0xff1c1c1c.toInt(), .68f),
+            "maps" to Look(0xffe9f6d8.toInt(), 0xffa6db84.toInt(), R.drawable.icon_openstreetmap, 0xff2f6d3a.toInt(), .68f), "excalidraw" to Look(WHITE, 0xffececec.toInt(), R.drawable.icon_excalidraw, 0xff5b57d1.toInt(), .60f),
+            "cricinfo" to Look(WHITE, WHITE, R.drawable.icon_cricinfo, 0, 1f), "amazon" to Look(WHITE, WHITE, R.drawable.icon_amazon, 0, 1.02f), "flipkart" to Look(WHITE, WHITE, R.drawable.icon_flipkart, 0, 1f), "ndtv" to Look(WHITE, WHITE, R.drawable.icon_ndtv, 0, 1.02f), "desmos" to Look(WHITE, WHITE, R.drawable.icon_desmos, 0, 1f),
+            "photopea" to Look(0xff20ceb9.toInt(), 0xff20ceb9.toInt(), R.drawable.icon_photopea, 0, 1f))
     }
 }
 

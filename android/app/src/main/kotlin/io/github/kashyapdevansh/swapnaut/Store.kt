@@ -15,6 +15,7 @@ import io.github.kashyapdevansh.swapnaut.core.Panel
 import io.github.kashyapdevansh.swapnaut.core.Hall
 import io.github.kashyapdevansh.swapnaut.core.Seat
 import io.github.kashyapdevansh.swapnaut.core.Settings
+import io.github.kashyapdevansh.swapnaut.core.Shelf
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -98,6 +99,16 @@ class Store(context: Context) {
     fun desktop(host: String) = desktops().contains(host)
     fun desktop(host: String, on: Boolean) { val was = desktops(); prefs.edit().putStringSet("desktop", if (on) was + host else was - host).putBoolean("desktop2", true).apply() }
 
+    /** Where the user's own videos stopped, and how often each app was opened: numbers only. */
+    var seen: List<Shelf.Seen>
+        get() = pairs("seen").mapNotNull { (a, b) -> Shelf.Seen(a.toLongOrNull() ?: return@mapNotNull null, b) }
+        set(all) { prefs.edit().putString("seen", all.joinToString(",") { "${it.id}:${it.at}" }).apply() }
+    val uses: Map<String, Int> get() = pairs("uses").associate { (a, b) -> a to b.toInt() }
+    fun used(app: String) { val u = uses; prefs.edit().putString("uses", (u + (app to (u[app] ?: 0) + 1)).entries.joinToString(",") { "${it.key}:${it.value}" }).apply() }
+    private fun pairs(key: String) = (prefs.getString(key, null) ?: "").split(',').mapNotNull { p -> p.substringBeforeLast(':', "").takeIf { it.isNotEmpty() }?.let { a -> p.substringAfterLast(':').toLongOrNull()?.let { a to it } } }
+    fun words(id: Long): String? = prefs.getString("words $id", null)
+    fun words(id: Long, file: String) { prefs.edit().putString("words $id", file).apply() }
+
     /** The websites' part of it all is gone: the last video and what was open. */
     fun forget() { prefs.edit().remove("video").remove("title").remove("windows").apply(); still = null; writer.execute { file.delete() } }
 
@@ -114,7 +125,7 @@ class Store(context: Context) {
     fun windows(): List<Triple<String, String?, Desk.Place>> = try {
         val a = JSONArray(prefs.getString("windows", null) ?: "[]")
         List(a.length()) { val o = a.getJSONObject(it); Triple(o.getString("url"), if (o.isNull("app")) null else o.getString("app"), Desk.Place(0, o.getDouble("far"), o.getDouble("size"), o.optBoolean("follow"), o.optDouble("yaw").takeIf { it.isFinite() }, o.optDouble("pitch", 0.0), o.optDouble("back", 1.0))) }
-            .filter { (url, app) -> url.startsWith("https://") && (app == null || app.startsWith(App.OWN) || App.ALL.any { it.id == app }) }
+            .filter { (url, app) -> (url.startsWith("https://") || app == App.GALLERY) && (app == null || app.startsWith(App.OWN) || App.ALL.any { it.id == app }) }
     } catch (_: JSONException) { emptyList() }
 
     private companion object { const val BOX = "MonsterVR"; val DESKTOP = setOf("web.whatsapp.com", "photopea.com")      // these want a big screen

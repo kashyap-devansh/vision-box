@@ -97,9 +97,14 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val room = Program(FLAT, if (pattern) PATTERN else ROOM)
     private val glow = Program(WindowLook.SHEET, WindowLook.GLOW); private val glass = Program(WindowLook.SHEET, WindowLook.GLASS)
     private val paper = Program(WindowLook.SHEET, WindowLook.PAGE); private val ring = Program(WindowLook.SHEET, WindowLook.RING)
-    private val cardLook = Program(WindowLook.SHEET, WindowLook.CARD); private val ink = Program(WindowLook.SHEET, WindowLook.INK); private val dim = Program(FLAT, DIM)
+    private val cardLook = Program(WindowLook.SHEET, WindowLook.CARD); private val pane = Program(WindowLook.SHEET, WindowLook.PANE); private val ink = Program(WindowLook.SHEET, WindowLook.INK); private val dim = Program(FLAT, DIM)
     private val menuInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val stillTexture = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private var haveStill = false
     fun setMenu(b: android.graphics.Bitmap) = upload(menuInk, b)
+    /** An app's icon and name, by its id. */
+    private val tiles = HashMap<String, Int>()
+    fun forgetTiles() { val old = tiles.filterKeys { it.startsWith(App.OWN) }; tiles.keys.removeAll(old.keys); glDeleteTextures(old.size, old.values.toIntArray(), 0) }
+    fun hasTile(id: String) = id in tiles
+    fun setTile(id: String, b: android.graphics.Bitmap) = upload(tiles.getOrPut(id) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }, b)
     private val panelInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private val restInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR)
     fun setPanel(b: android.graphics.Bitmap) = upload(panelInk, b)
     fun setRest(b: android.graphics.Bitmap) = upload(restInk, b)
@@ -591,10 +596,11 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         if (show <= 0.002) return
         glBindTexture(GL_TEXTURE_2D, l.texture)
         val high = (c.high * (if (win.seated) c.open else 1.0)).toFloat(); val broad = (c.broad * (if (win.seated) c.wide else 1.0)).toFloat()
-        if (!win.seated && (win !== c.film || c.high > 0.99)) {
-        on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); glUniform1f(glow["edge"], edge); sheet.draw()
+        if (!win.seated && win.bare.x > 0.004 && (win !== c.film || c.high > 0.99)) {
+        val bare = win.bare.x.coerceIn(0.0, 1.0)
+        on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show * bare); glUniform2f(glow["area"], w2 + 24, h2 + 24); glUniform1f(glow["corner"], 60f); glUniform1f(glow["edge"], edge); sheet.draw()
 
-        on(glass, win, 40f, 40f, w2 + 100, h2 + 128, show); glUniform1i(glass["ink"], 1); glUniform1i(glass["room"], 2)
+        on(glass, win, 40f, 40f, w2 + 100, h2 + 128, show * bare); glUniform1i(glass["ink"], 1); glUniform1i(glass["room"], 2)
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, l.bar); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, backTexture); glActiveTexture(GL_TEXTURE0)
         glUniform2f(glass["size"], pw.toFloat(), ph.toFloat()); glUniform2f(glass["area"], w2, h2); glUniform3f(glass["finger"], desk.u.toFloat() - w2, desk.v.toFloat() - h2, (if (desk.at === win) desk.finds.x else 0.0).toFloat())
         glUniform1f(glass["edge"], edge); glUniform2f(glass["thick"], thick, frost)
@@ -618,18 +624,24 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private fun drawMenu() {
         val m = desk.menu
         val s = m.sheet; if (s.shown.x <= 0.01) return
-        darken(s.shown.x * 0.42)
-        // the one pointed at last: its light lies over the others
-        for (k in 0..1) {
-            for (i in m.windows.indices) { val c = m.windows[i]; if ((c === m.hot) == (k == 1)) card(s, c, layers[c.window?.id], if (c.window === desk.front) 0xff9a5a else 0x8aa0ff) }
-            val cards = m.cards; for (i in cards.indices) { val c = cards[i]; if ((c === m.hot) == (k == 1)) card(s, c, if (c === m.apps[0]) tube() else null, c.app?.color ?: 0) }
-        }
-        card(s, 0.0, Menu.PILL_Y, Menu.PILL_W, Menu.PILL_H, Menu.PILL_H, 0, 0.0, false, 0, false)
-        val o = m.star; card(s, o.x, o.y, o.halfW, o.halfH, o.halfH, 0x8ab8ff, o.hot.x, m.hot === o && desk.pressed == WebWindow.Part.CARD, 0, false)
-        val g = m.gear; card(s, g.x, g.y, g.halfW, g.halfH, g.halfH, 0x8ab8ff, g.hot.x, m.hot === g && desk.pressed == WebWindow.Part.CARD, 0, false)
-        val p = m.phone; card(s, p.x, p.y, p.halfW, p.halfH, p.halfH, 0x8ab8ff, p.hot.x, m.hot === p && desk.pressed == WebWindow.Part.CARD, 0, false)
-        val f = m.film; card(s, f.x, f.y, f.halfW, f.halfH, f.halfH, 0x8ab8ff, f.hot.x, m.hot === f && desk.pressed == WebWindow.Part.CARD, 0, false)
+        darken(s.shown.x * 0.42); fun pushed(c: Menu.Card) = m.hot === c && desk.pressed == WebWindow.Part.CARD
+        for (i in m.windows.indices) { val c = m.windows[i]; card(s, c.x, c.y, c.halfW, c.halfH, 28.0, 0xffffff, if (c.window === desk.front) maxOf(c.hot.x, 0.4) else c.hot.x, pushed(c), layers[c.window?.id]?.takeIf { it.pages > 0 }?.texture ?: 0, false) }
+        // The one pointed at last, so it lies over the others; it comes a little nearer
+        val cards = m.cards
+        for (k in 0..1) for (i in cards.indices) { val c = cards[i]; if (c.page < 0 || c.show <= 0.01 || (c === m.hot) != (k == 1)) continue
+            val h = c.hot.x.coerceIn(0.0, 1.0); val g = 1 + .045 * h - (if (pushed(c)) .02 else 0.0); pane(s, c.x, c.y, c.halfW * g, c.halfH * g, 46.0, h, pushed(c), 0.40, c.show)
+            tiles[c.app?.id]?.let { write(s, it, c.x, c.y - 5 * h, c.halfW * (g + .03 * h), c.halfH * (g + .03 * h), c.show) } }
+        val b = m.apps[0]; val l = tube(); val picture = if (l != null && l.pages > 0) l.texture else if (haveStill) stillTexture else 0
+        if (picture != 0) card(s, b.x, b.y, b.halfW, b.halfH, 52.0, 0xffffff, b.hot.x * .8, pushed(b), picture, true) else pane(s, b.x, b.y, b.halfW, b.halfH, 52.0, b.hot.x, pushed(b), 0.55, 1.0)
+        val dots = m.dots; for (i in dots.indices) { val on = (1 - abs(m.slid.x - i)).coerceIn(0.0, 1.0); card(s, dots[i].x, dots[i].y, 9 + 13 * on, 9.0, 9.0, 0xffffff, 0.0, false, 0, false, 1.0, .55 + .45 * maxOf(on, dots[i].hot.x)) }
+        pane(s, 0.0, Menu.PILL_Y, Menu.PILL_W, Menu.PILL_H, Menu.PILL_H, 0.0, false, 0.62, 1.0)
+        for (c in arrayOf(m.star, m.phone, m.gear)) if (c.hot.x > .01) pane(s, c.x, c.y, c.halfW - 4, c.halfH - 4, c.halfH - 4, c.hot.x, pushed(c), 0.0, c.hot.x.coerceIn(0.0, 1.0))
         write(s, menuInk, 0.0, (Menu.HIGH + Menu.LOW) / 2, Menu.LEFT + 20, (Menu.LOW - Menu.HIGH) / 2)
+    }
+    private fun pane(s: WebWindow, x: Double, y: Double, halfW: Double, halfH: Double, corner: Double, hot: Double, push: Boolean, rest: Double, show: Double) {
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, backTexture); on(pane, s, x.toFloat(), y.toFloat(), halfW.toFloat() + 60, halfH.toFloat() + 60, s.shown.x * show)
+        glUniform2f(pane["size"], pw.toFloat(), ph.toFloat()); glUniform4f(pane["card"], x.toFloat(), y.toFloat(), halfW.toFloat(), halfH.toFloat()); glUniform1f(pane["corner"], corner.toFloat())
+        glUniform1f(pane["hot"], hot.coerceIn(0.0, 1.0).toFloat()); glUniform1f(pane["push"], if (push) 1f else 0f); glUniform1f(pane["rest"], rest.toFloat()); glUniform1f(pane["frost"], frost); sheet.draw()
     }
     /** The settings, as the menu. (While you choose how bright the room is, it's shown as it will be.) */
     private fun drawPanel() {
@@ -675,10 +687,6 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         write(s, callInk, 0.0, 0.0, m.inkW, m.inkH)
     }
     private fun tube(): Layer? { for (i in desk.windows.indices.reversed()) { val w = desk.windows[i]; if (w.app == App.YOUTUBE) return layers[w.id] }; return null }
-    private fun card(s: WebWindow, c: Menu.Card, l: Layer?, color: Int) {
-        val big = c === desk.menu.apps[0]; val texture = if (l != null && l.pages > 0) l.texture else if (big && haveStill) stillTexture else 0
-        card(s, c.x, c.y, c.halfW, c.halfH, if (c.window != null) 28.0 else 42.0, color, if (c.window != null && c.window === desk.front) maxOf(c.hot.x, 0.55) else c.hot.x, desk.menu.hot === c && desk.pressed == WebWindow.Part.CARD, texture, big)
-    }
     private fun card(s: WebWindow, x: Double, y: Double, halfW: Double, halfH: Double, corner: Double, color: Int, hot: Double, push: Boolean, texture: Int, big: Boolean, fill: Double = 0.0, show: Double = 1.0) {
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, backTexture); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, if (texture != 0) texture else backTexture)
         on(cardLook, s, x.toFloat(), y.toFloat(), halfW.toFloat() + 60, halfH.toFloat() + 60, s.shown.x * show); glUniform1f(cardLook["fill"], fill.toFloat()); glUniform1i(cardLook["room"], 1); glUniform2f(cardLook["size"], pw.toFloat(), ph.toFloat())

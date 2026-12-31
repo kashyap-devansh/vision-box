@@ -43,16 +43,19 @@ import io.github.kashyapdevansh.swapnaut.core.Seat
 import io.github.kashyapdevansh.swapnaut.core.Settings
 import io.github.kashyapdevansh.swapnaut.core.HeadTrack
 import io.github.kashyapdevansh.swapnaut.core.WebWindow
+import io.github.kashyapdevansh.swapnaut.gallery.GalleryPage
+import io.github.kashyapdevansh.swapnaut.gallery.Photos
 import io.github.kashyapdevansh.swapnaut.render.RoomView
 import io.github.kashyapdevansh.swapnaut.track.HeadSensor
 import io.github.kashyapdevansh.swapnaut.track.RoomCamera
+import io.github.kashyapdevansh.swapnaut.web.Page
 import io.github.kashyapdevansh.swapnaut.web.WebPage
 import java.io.File
 
 /** Your room, for both eyes or in the hand. Only opened once the camera is allowed. */
 class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages {
     private lateinit var view: RoomView
-    private val pages = HashMap<Int, WebPage>(); private var numbers = 0
+    private val pages = HashMap<Int, Page>(); private var numbers = 0
     private lateinit var sensor: HeadSensor
     private var vr = false; private val greeting by lazy { intent.getBooleanExtra(WELCOME, false) }
 
@@ -71,13 +74,13 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             store.lens ?: Lens.MONSTER, intent.getBooleanExtra(FIT, false), greeting, looks) {
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
-        sites = store.sites; view.setSites(sites); if (!intent.hasExtra(OPEN)) view.placeKeys(store.keys(vr))
+        sites = store.sites; view.setSites(sites); view.setUses(store.uses); if (!intent.hasExtra(OPEN)) view.placeKeys(store.keys(vr))
         if (intent.hasExtra(SHARP)) view.tried = intent.getIntExtra(SHARP, 0)
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
         view.motion = sensor::report
         setContentView(view)
         if (intent.getBooleanExtra(REST, false)) view.restSoon()
-        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
+        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true || pretends || test?.startsWith("menu") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
@@ -97,6 +100,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             if (to != null) view.postDelayed({ view.takeHall(to) }, 16_000) else if (n != null) view.postDelayed({ view.takeSeat(n) }, 16_000) else if (page.isNotEmpty()) view.postDelayed({ view.toggleBooth(page) }, if (h != null) 23_000 else 16_000)
         }
         if (test == "hear") ear.listen(false)
+        // gallery, gallery-video, gallery-album, gallery-photo, gallery-cinema; menu, menu-1 (its second page), menu-own
+        if (pretends) { open(App.ALL.first { it.id == App.GALLERY }); val more = test!!.substringAfter('-', ""); if (more.isNotEmpty()) view.postDelayed({ (pages[numbers] as? GalleryPage)?.test(more) }, 5000) }
+        if (test?.startsWith("menu") == true) view.postDelayed({ view.showMenu(test.substringAfter('-', "")) }, 5000)
         if (test?.startsWith("back") == true) calls.testBack(test.last().digitToInt())
         if (test == "sims") calls.sims().let { all -> Log.i("Swapnaut", "call: ${all.size} SIMs to choose from, named ${all.count { !it.startsWith("SIM ") }}") }
         if (test == "dialfind") { view.showDial(); view.postDelayed({ view.search("asha") }, 1500) } else if (testDial) view.showDial(Dialer.Tab.entries[(test?.lastOrNull()?.digitToIntOrNull() ?: 0).coerceIn(0, 2)], if (test?.endsWith("2") == true) "2742" else "")
@@ -105,16 +111,37 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     /** A website in a window of its own. */
     private fun open(home: String, url: String, app: String?, place: Desk.Place? = null) {
         val id = ++numbers
+        if (app == App.GALLERY) { pages[id] = gallery(id); apps[id] = app; view.open(id, app, place); return }
         pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url, store.desktop(WebPage.site(url)), if (vr) WebPage.BOX_LETTERS else 100, object : WebPage.Out {
             override fun info(title: String, site: String, loading: Boolean) = view.setPage(id, title, site, loading)
             override fun sign(url: String, icon: Bitmap) { for (s in sites) if (WebPage.site(s.url) == WebPage.site(url)) store.setSign(s.url, icon); icons[WebPage.site(url)] = icon }
             override fun download(url: String, agent: String, about: String?, kind: String?, size: Long) = wantsToSave(url, agent, about, kind, size)
             override fun choose(params: WebChromeClient.FileChooserParams, chosen: ValueCallback<Array<Uri>>) = chooseFile(params, chosen)
             override fun field(f: Field?, n: Int, tapped: Boolean) = view.setField(id, f, n, tapped)
+            override fun playing(on: Boolean) = view.setPlaying(id, on)
         })
         apps[id] = app; view.open(id, app, place)
     }
-    override fun open(app: App) = open(app.url, if (app.id == App.YOUTUBE) store.video ?: app.url else app.url, app.id)
+    override fun open(app: App) { if (!intent.hasExtra(OPEN)) store.used(app.id); open(app.url, if (app.id == App.YOUTUBE) store.video ?: app.url else app.url, app.id) }
+
+    // The user's own photos and videos
+    private val pretends get() = intent.getStringExtra(CALL)?.startsWith("gallery") == true
+    private fun gallery(id: Int) = GalleryPage(this, WebWindow.W, WebWindow.H, Photos(this, pretends), object : GalleryPage.Out {
+        override fun info(title: String) = view.setPage(id, title, "", false)
+        override fun playing(on: Boolean) = view.setPlaying(id, on)
+        override fun cinema() = view.cinemaWith(id)
+        override val inCinema get() = view.inCinema; override val begins get() = view.filmBegins
+        override val allowed get() = PHOTOS.any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        override fun ask() { if (vr) view.say(R.string.gallery_in_hand) else requestPermissions(PHOTOS, GALLERY) }
+        override fun say(what: Int) = view.say(what)
+        override var seen by store::seen
+        override fun subtitlesOf(id: Long) = store.words(id)?.let { Uri.parse(it) }
+        override fun subtitles(chosen: (Uri) -> Unit) {
+            if (vr) return view.say(R.string.gallery_words_none); wordsTo = chosen
+            try { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), WORDS) } catch (_: ActivityNotFoundException) { wordsTo = null }
+        }
+    })
+    private var wordsTo: ((Uri) -> Unit)? = null
     private val apps = HashMap<Int, String?>(); private var awake = emptySet<Int>()
     private val store by lazy { Store(this) }
     private var greeted = false
@@ -162,9 +189,9 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     private var sites = emptyList<App>(); private val icons = HashMap<String, Bitmap>()
     private fun keepSites(all: List<App>) { sites = all; store.sites = all; view.setSites(all) }
     override fun sign(app: App) = store.signOf(app.url)
-    override fun about(id: Int): Panel.Site? { val p = pages[id] ?: return null; return Panel.Site(id, WebPage.site(p.url), sites.any { it.url == p.url }, sites.size >= App.MOST, p.large) }
+    override fun about(id: Int): Panel.Site? { val p = pages[id] as? WebPage ?: return null; return Panel.Site(id, WebPage.site(p.url), sites.any { it.url == p.url }, sites.size >= App.MOST, p.large) }
     override fun site(i: Panel.Item, id: Int) {
-        val p = pages[id] ?: return; val url = p.url; val host = WebPage.site(url)
+        val p = pages[id] as? WebPage ?: return; val url = p.url; val host = WebPage.site(url)
         when (i) {
             Panel.Item.KEEP -> if (sites.any { it.url == url }) keepSites(sites.filter { it.url != url }) else if (sites.size < App.MOST) { keepSites(sites + App.own(p.name.ifBlank { host }.take(60), url)); icons[host]?.let { store.setSign(url, it) } }
             Panel.Item.DESKTOP -> { store.desktop(host, !p.large); p.asDesktop(!p.large) }
@@ -175,7 +202,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     /** Cookies, sign-ins and all that websites have kept. The user's own list, the box and the settings stay. */
     override fun clear() {
         CookieManager.getInstance().run { removeAllCookies(null); flush() }; WebStorage.getInstance().deleteAllData(); WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
-        if (pages.isEmpty()) WebView(this).run { clearCache(true); destroy() } else pages.values.forEach { it.forget() }
+        val webs = pages.values.filterIsInstance<WebPage>(); if (webs.isEmpty()) WebView(this).run { clearCache(true); destroy() } else webs.forEach { it.forget() }
         store.forget()
     }
 
@@ -207,6 +234,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     @Deprecated("The plain Activity has no other way")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+        if (code == WORDS) { val to = wordsTo; wordsTo = null; val u = data?.data; if (result == RESULT_OK && u != null && to != null) { try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }; to(u) } }
         if (code == FILE) { chosen?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chosen = null }
     }
 
@@ -227,6 +255,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     private fun deaf(why: Int) { view.heard(null); view.say(why) }
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == GALLERY) { pages.values.filterIsInstance<GalleryPage>().forEach { it.reload() }; return }
         if (code == PEOPLE) { if (calls.allowed && store.settings.on(Choice.CALLS)) { calls.start(); hush() }; if (results.any { it == PackageManager.PERMISSION_GRANTED }) people(); return }
         if (code == CALLS) { if (calls.allowed) { calls.start(); hush() } else view.say(R.string.call_refused); return }
         val hindi = wanted ?: return; wanted = null
@@ -309,7 +338,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
 
     private class Fails(private val hush: Hush, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler { override fun uncaughtException(t: Thread, e: Throwable) { hush.off(); next?.uncaughtException(t, e) } }
 
-    companion object { const val CALL = "call"; private const val CALLS = 7; private const val PEOPLE = 8; const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val SHARP = "sharp"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7; private const val MICROPHONE = 8
+    companion object { const val CALL = "call"; private const val CALLS = 7; private const val PEOPLE = 8; private const val GALLERY = 9; private const val WORDS = 10; private val PHOTOS = if (Build.VERSION.SDK_INT >= 34) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE); const val VR = "vr"; const val PATTERN = "pattern"; const val CPU = "cpu"; const val SHARP = "sharp"; const val OPEN = "open"; const val FIT = "fit"; const val WELCOME = "welcome"; const val UPRIGHT = "upright"; const val SETTINGS = "settings"; const val REST = "rest"; private const val NEXT = "next"; private const val FILE = 7; private const val MICROPHONE = 8
         private val PRETEND = listOf("Asha Verma", "Ravi Kumar", "Meera Joshi", "Papa", "Kabir Singh", "Neha Gupta", "Arjun Rao", "Dadi", "Kiran Asha").mapIndexed { i, n -> Person(n, "+91 98765 4321$i", i == 0) }
         private const val PRESS = 600 }      // longer is a hand holding the phone
 }

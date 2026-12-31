@@ -64,7 +64,7 @@
     <string name="privacy_net">इंटरनेट</string>
     <string name="privacy_net_is">सिर्फ़ वे वेबसाइटें जो आप खोलते हैं। उन्हें वही दिखता है जो किसी भी ब्राउज़र में दिखता। Android का ब्राउज़र हिस्सा Google से पूछ सकता है कि कोई वेबसाइट ख़तरनाक तो नहीं।</string>
     <string name="privacy_kept">इस फ़ोन में रखा जाता है</string>
-    <string name="privacy_kept_is">खुली विंडो, आपकी अपनी वेबसाइटें, आख़िरी वीडियो, वेबसाइटों की याद रखी बातें, आपका VR बॉक्स और ये सेटिंग।</string>
+    <string name="privacy_kept_is">खुली विंडो, आपकी अपनी वेबसाइटें, आख़िरी वीडियो, आपके अपने वीडियो कहाँ रुके, कौन-सा ऐप कितनी बार खोला, वेबसाइटों की याद रखी बातें, आपका VR बॉक्स और ये सेटिंग। गैलरी आपकी फ़ोटो और वीडियो सिर्फ़ दिखाती है: न कॉपी होती है, न कहीं भेजी जाती है।</string>
     <string name="privacy_count">Swapnaut ख़ुद</string>
     <string name="privacy_count_is">न खाता, न अपने विज्ञापन, और कोई नहीं गिनता कि आप क्या करते हैं।</string>
     <string name="about_safe_is">बॉक्स लगाकर बैठे रहें। तबीयत ठीक न लगे तो रुक जाएँ। छोटे बच्चों के लिए नहीं, और बाहर चलते समय कभी नहीं।</string>
@@ -243,7 +243,6 @@
     <string name="set_calls_look">कैसी दिखें, चुनें</string>
     <string name="set_calls_in">बॉक्स में कॉल</string>
     <string name="call_sample">आशा वर्मा</string>
-    <string name="dial">फ़ोन</string>
     <string name="dial_recent">हाल के</string>
     <string name="dial_contacts">संपर्क</string>
     <string name="dial_number">नंबर</string>
@@ -301,4 +300,20 @@
     <string name="booth_huge">बहुत बड़ा</string>
     <string name="booth_play">चलाने के लिए पिंच करें</string>
     <string name="booth_always">हर बार</string>
+    <string name="gallery">गैलरी</string>
+    <string name="gallery_videos">वीडियो</string>
+    <string name="gallery_go_on">आगे देखें</string>
+    <string name="gallery_newest">सबसे नया वीडियो</string>
+    <string name="gallery_left">%s बाकी</string>
+    <string name="gallery_play">चलाएँ</string>
+    <string name="gallery_cinema">सिनेमा में देखें</string>
+    <string name="gallery_all">सभी देखें</string>
+    <string name="gallery_words">सबटाइटल</string>
+    <string name="gallery_words_none">इस वीडियो में सबटाइटल नहीं हैं। फ़ोन हाथ में लेकर आप उनकी फ़ाइल चुन सकते हैं</string>
+    <string name="gallery_none">इस फ़ोन में अभी कोई फ़ोटो या वीडियो नहीं है</string>
+    <string name="gallery_ask">अपनी फ़ोटो और वीडियो यहाँ देखें</string>
+    <string name="gallery_ask_do">ये आपके फ़ोन में ही रहते हैं। ऐप इन्हें सिर्फ़ दिखाता है।</string>
+    <string name="gallery_allow">अनुमति दें</string>
+    <string name="gallery_in_hand">पहले फ़ोटो की अनुमति दें: फ़ोन हाथ में लेकर गैलरी एक बार खोलें</string>
+    <string name="gallery_not">यह वीडियो नहीं चल सकता</string>
 </resources>

@@ -266,6 +266,19 @@ object WindowLook {
 
     /** A card of the menu. card: middle and half size; tint: its colour; hot: pointed at; push: pressed; pic: how much of the
      *  picture t shows, and how dark its lower edge gets; fill: how much of it is painted with its colour (a card that's on). */
+    /** The menu's glass: hardly there, a breath of frost and a thin light edge; bright where you point. */
+    const val PANE = """#version 300 es
+        precision highp float; in vec2 q; uniform sampler2D room; uniform vec2 size; uniform vec4 card; uniform float corner; uniform float hot; uniform float push; uniform float rest; uniform float frost; uniform float show; out vec4 o;
+        $ROUND
+        void main() { vec2 p = q - card.xy; float d = away(p, card.zw, corner); float a = cover(d); vec2 n = p / card.zw * .5 + .5;
+          vec4 back = vec4(0., 0., 0., smoothstep(46., 0., max(away(p - vec2(0., 16.), card.zw, corner), 0.)) * (.10 + .26 * hot)) * smoothstep(60., 40., d);
+          if (a <= 0.) { o = back * show; return; }
+          vec3 f = vec3(.30); if (frost > 0.) { f = vec3(0.); for (int i = 0; i < 9; i++) f += textureLod(room, gl_FragCoord.xy / size + (vec2(float(i % 3), float(i / 3)) - 1.) * vec2(.018, .036), 1.5).rgb / 9.; f = mix(vec3(dot(f, vec3(.3, .6, .1))), f, 1.35); }
+          float up = 1. - n.y; float sheen = smoothstep(.62, 0., n.y) * (.35 + .65 * up);
+          vec3 c = f * (.86 + .10 * hot) + (.045 + .20 * hot) + sheen * (.035 + .10 * hot) + .10 * push;
+          float line = cover(abs(d + 1.4) - 1.3) * (.20 + .55 * hot + .34 * pow(clamp(1. - n.x * .6 - n.y * .8, 0., 1.), 1.5) + .16 * pow(clamp(n.x * .6 + n.y * .8 - .5, 0., 1.), 2.));
+          c = mix(c, vec3(1.), line); o = (vec4(c, 1.) * max(mix(rest, .97, hot), line) * a + back * (1. - a)) * show; }"""
+
     const val CARD = """#version 300 es
         precision highp float; in vec2 q; uniform sampler2D t; uniform sampler2D room; uniform vec2 size; uniform vec4 card; uniform float corner; uniform vec3 tint; uniform float hot; uniform float push; uniform float fill; uniform vec2 thick; uniform vec2 pic; uniform float show; out vec4 o;
         $ROUND

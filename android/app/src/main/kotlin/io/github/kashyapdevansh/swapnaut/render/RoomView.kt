@@ -47,7 +47,7 @@ import io.github.kashyapdevansh.swapnaut.core.Welcome
 import io.github.kashyapdevansh.swapnaut.core.Words
 import io.github.kashyapdevansh.swapnaut.track.HandModel
 import io.github.kashyapdevansh.swapnaut.track.RoomCamera
-import io.github.kashyapdevansh.swapnaut.web.WebPage
+import io.github.kashyapdevansh.swapnaut.web.Page
 import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -147,7 +147,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     init { holder.addCallback(this) }
 
     /** The websites, by their window's number. Main thread. */
-    interface Pages { operator fun get(id: Int): WebPage?; fun closed(id: Int); fun away(); fun open(app: App)
+    interface Pages { operator fun get(id: Int): Page?; fun closed(id: Int); fun away(); fun open(app: App)
         /** Only these go on by themselves; the others rest. */
         fun awake(ids: Set<Int>)
         /** The last video: its title, and what it looked like. */
@@ -178,6 +178,9 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private class Info(val title: String, val site: String, val loading: Boolean)
     private val infos = ConcurrentHashMap<Int, Info>()
 
+    /** A video plays in it, or no longer. */
+    fun setPlaying(id: Int, on: Boolean) { gl.post { desk.playing(id, on) } }
+
     /** A new window; place: where it was the last time. */
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
     /** For tests: how sharp the room is, without changing the setting. */
@@ -186,7 +189,9 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private fun sharpness(s: Settings) = if (vr) 0 else s[Choice.SHARP]
     fun showPanel(page: Panel.Page? = null) { gl.post { desk.showPanel(); if (page != null) desk.panel.go(page) } }
     /** The websites the user keeps in the menu. */
-    fun setSites(all: List<App>) { gl.post { desk.menu.sites = all; menuState = 0 } }
+    fun setSites(all: List<App>) { gl.post { desk.menu.sites = all; menuState = 0; renderer?.forgetTiles() } }
+    /** How often each app was opened. */
+    fun setUses(uses: Map<String, Int>) { gl.post { desk.menu.arrange(uses) } }
     fun ask(title: String, text: String) { gl.post { if (desk.allow == Desk.Allow.ALL) desk.ask(title, text) else post { pages.answer(false) } } }
     /** A few words on the window you use, for a few seconds. */
     fun say(id: Int) { gl.post { words4 = id; wordsUntil = SystemClock.elapsedRealtime() + 5000 } }
@@ -218,6 +223,11 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val o = BitmapFactory.Options().apply { inScaled = false }
         for ((i, s) in SMALL.withIndex()) { val all = s.first.map { BitmapFactory.decodeResource(resources, it, o) }; val far = shape(s.second); gl.post { if (desk.cinema.on) renderer?.setSmall(i, all, far); all.forEach { it.recycle() } } }
     }, "small halls").start()
+    /** That window onto the cinema's screen. */
+    fun cinemaWith(id: Int) { gl.post { desk.cinemaWith(id) } }
+    val inCinema get() = desk.cinema.on; val filmBegins get() = desk.cinema.begins
+    /** For tests: the menu, at one of its pages, or with the user's own websites. */
+    fun showMenu(at: String) { gl.post { desk.showMenu(); if (at == "own") desk.menu.own = true else desk.menu.turn(at.toIntOrNull() ?: 0) } }
     /** For tests: the cinema's controls, at one of their pages. */
     fun toggleBooth(tab: String) { gl.post { desk.toggleBooth(); if (tab.startsWith("way")) desk.booth.ask(0.0); if (tab == "way-out") gl.postDelayed({ desk.booth.leave() }, 2500); Booth.Tab.entries.firstOrNull { it.name.equals(tab, true) }?.let { t -> desk.booth.turn(desk.booth.stands.first { t in it.tabs }, t) } } }
     fun takeSeat(n: Int) { gl.post { desk.cinema.move(n) } }
@@ -257,7 +267,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         MediaPlayer.create(context, FILMS[-id].first, null, AudioManager.AUDIO_SESSION_ID_GENERATE)?.apply { films[id] = this; setSurface(on); isLooping = true; setVolume(0f, 0f); start() }
     }
     fun quiet(on: Boolean) { gl.post { sounds?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
-    private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var awake = emptySet<Int>()
+    private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var menuCinema = false; private var awake = emptySet<Int>()
     private var battery = ""; private var batteryAt = 0L
     /** A YouTube window on its way out: what it shows is kept for the menu. */
     private fun keep(w: WebWindow) {
@@ -384,8 +394,11 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val d = time.hashCode() * 31 + battery.hashCode() + 1
         if (desk.menu.sheet.shown.x > 0.01) {
             var s = d * 4 + (if (desk.menu.own) 1 else 0) + (if (desk.cinema.on) 2 else 0); for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()
-            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, desk.cinema.on, ::title, pages.last, time, battery, pages::sign)) }
+            if (s != menuState) { menuState = s; r.setMenu(words.menu(desk.menu, ::title, pages.last, time, battery)) }
         }
+        // The icons one at a time, before they're needed; all that are missing once the menu is open
+        if (menuCinema != desk.cinema.on) { menuCinema = desk.cinema.on; r.setTile(App.CINEMA, words.tile(desk.menu.film.app!!, null, menuCinema)) }
+        for (c in desk.menu.cards) { val a = c.app ?: continue; if (c.page < 0 || r.hasTile(a.id)) continue; r.setTile(a.id, words.tile(a, if (a.id.startsWith(App.OWN)) pages.sign(a) else null, menuCinema)); if (desk.menu.sheet.shown.to == 0.0) break }
         val p = desk.panel
         if (p.sheet.shown.x > 0.01) { val s = ((p.now.copy(light = 0.0).hashCode() * 31 + p.page.ordinal) * 31 + (p.site?.hashCode() ?: 0) + p.question.hashCode()) * 2 + (if (p.asking > 0) 64 else 0) + (if (p.cleared) 128 else 0) + (if (p.changed) 1 else 0) + 7; if (s != panelState) { panelState = s; r.setPanel(choices.draw(p)) } }
         val b = desk.booth; if (b.asking) {

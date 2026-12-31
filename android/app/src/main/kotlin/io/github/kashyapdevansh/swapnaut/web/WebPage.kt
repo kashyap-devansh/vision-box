@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -39,7 +40,7 @@ import org.json.JSONTokener
 
 /* A real website, on a display that exists only as a picture for our window (Chromium's documented way: video keeps working).
    Pinches come in as touches. Everything here on the main thread. */
-class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val start: String, private var desktop: Boolean, private val letters: Int, private val out: Out) {
+class WebPage(private val activity: Activity, private val w: Int, private val h: Int, private val home: String, private val start: String, private var desktop: Boolean, private val letters: Int, private val out: Out) : Page {
     interface Out {
         fun info(title: String, site: String, loading: Boolean)
         fun sign(url: String, icon: Bitmap)
@@ -48,6 +49,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         fun choose(params: WebChromeClient.FileChooserParams, chosen: ValueCallback<Array<Uri>>): Boolean
         /** The text box in use, after n edits; null: none any more. tapped: the user just touched it. */
         fun field(f: Field?, n: Int, tapped: Boolean)
+        /** A video large enough to be watched is running, or has stopped. */
+        fun playing(on: Boolean)
     }
     private var display: VirtualDisplay? = null
     private var show: Screen? = null
@@ -56,7 +59,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     private fun tell() = out.info(title, site, loading)
 
     /** Where to draw. Null: nowhere for now; the page goes on, and shows itself on the next one. */
-    fun attach(surface: Surface?) {
+    override fun attach(surface: Surface?) {
         val d = display
         if (d != null) { d.surface = surface; return }
         if (surface == null) return
@@ -64,9 +67,10 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         if (made == null) { Log.w(TAG, "No virtual display"); return }
         display = made
         show = Screen(activity, made.display).also { it.show(); it.open(start) }
+        if (!asleep) look()
     }
 
-    fun touch(a: PageTouch.Action, x: Double, y: Double, time: Long) {
+    override fun touch(a: PageTouch.Action, x: Double, y: Double, time: Long) {
         val s = show ?: return
         if (a == PageTouch.Action.DOWN) downAt = time
         val what = when (a) { PageTouch.Action.DOWN -> MotionEvent.ACTION_DOWN; PageTouch.Action.MOVE -> MotionEvent.ACTION_MOVE; PageTouch.Action.UP -> MotionEvent.ACTION_UP; PageTouch.Action.CANCEL -> MotionEvent.ACTION_CANCEL }
@@ -106,17 +110,29 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray())?.forEach { v.dispatchKeyEvent(it) }
     }
     private fun key(v: WebView, code: Int) { val t = SystemClock.uptimeMillis(); v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0)); v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0)) }
-    fun type(e: Keyboard.Edit, n: Int) { sent = n; show?.web?.let { run(it, e.away, e.text, false) } }
+    override fun type(e: Keyboard.Edit, n: Int) { sent = n; show?.web?.let { run(it, e.away, e.text, false) } }
     /** After all that was typed. */
-    fun enter() { val v = show?.web ?: return; v.evaluateJavascript("0") { if (show?.web === v) key(v, KeyEvent.KEYCODE_ENTER) } }
+    override fun enter() { val v = show?.web ?: return; v.evaluateJavascript("0") { if (show?.web === v) key(v, KeyEvent.KEYCODE_ENTER) } }
     /** The keyboard is gone. leave: the box too. */
-    fun typed(leave: Boolean) { typing = false; answered = true; main.removeCallbacksAndMessages(null); if (leave) show?.web?.evaluateJavascript("document.activeElement&&document.activeElement.blur()", null) }
+    override fun typed(leave: Boolean) { typing = false; answered = true; main.removeCallbacksAndMessages(null); if (leave) show?.web?.evaluateJavascript("document.activeElement&&document.activeElement.blur()", null) }
+
+    // Does a video play? The page is asked once a second. (Small ones, and those without sound in a list of videos, don't count.)
+    private val eyes = Handler(Looper.getMainLooper()); private var plays = false
+    private fun plays(on: Boolean) { if (on != plays) { plays = on; out.playing(on) } }
+    private fun look() {
+        eyes.removeCallbacksAndMessages(null); val s = show ?: return; val v = s.web ?: return
+        // (full screen from a part of the page that's another website: it can't be asked, but it can be heard)
+        v.evaluateJavascript(PLAYS) { r -> if (show?.web === v && !still) plays(r == "1" || s.isFull && activity.getSystemService(AudioManager::class.java).isMusicActive) }
+        eyes.postDelayed(::look, 1000)
+    }
+    private var still = false
+    private fun rest() { still = true; eyes.removeCallbacksAndMessages(null); plays(false) }
 
     /** Where it is now, for the next time. */
-    val url get() = show?.web?.url?.takeIf { it.startsWith("https://") } ?: start
-    val name get() = title
-    fun back() { show?.back() }
-    fun reload() { show?.web?.reload() }
+    override val url get() = show?.web?.url?.takeIf { it.startsWith("https://") } ?: start
+    override val name get() = title
+    override fun back() { show?.back() }
+    override fun reload() { show?.web?.reload() }
     val large get() = desktop
     /** As a computer would see it, or a phone. */
     fun asDesktop(on: Boolean) { desktop = on; show?.web?.let { agent(it); it.loadUrl(url) } }
@@ -132,17 +148,18 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     /** All it remembers is gone: it begins again. */
     fun forget() { forgetting = true; show?.web?.let { it.stopLoading(); it.clearCache(true); it.loadUrl(home) } }
     private var forgetting = false
-    fun pause() { show?.web?.onPause() }
-    fun resume() { asleep = false; show?.web?.onResume() }
+    override fun pause() { rest(); show?.web?.onPause() }
+    override fun resume() { asleep = false; still = false; show?.web?.onResume(); look() }
     /** Not used now: it stands still. But first it may load and draw itself once, or its window would be black. */
-    fun sleep() { asleep = true; if (drawn) pause() else show?.web?.onResume() }
+    override fun sleep() { asleep = true; if (drawn) pause() else show?.web?.onResume() }
     private var asleep = false; private var drawn = false
     private fun drawnSoon(v: WebView, wait: Long) { v.postDelayed({ if (show?.web === v && !drawn) { drawn = true; if (asleep) pause() } }, wait) }
-    fun close() { main.removeCallbacksAndMessages(null); typing = false; show?.end(); show = null; display?.release(); display = null }
+    override fun close() { main.removeCallbacksAndMessages(null); eyes.removeCallbacksAndMessages(null); typing = false; show?.end(); show = null; display?.release(); display = null }
 
     private inner class Screen(context: Context, d: Display) : Presentation(context, d) {
         private lateinit var box: FrameLayout
         var web: WebView? = null; private set
+        val isFull get() = full != null
         private var full: View? = null; private var fullDone: WebChromeClient.CustomViewCallback? = null
 
         override fun onCreate(state: Bundle?) {
@@ -228,6 +245,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
               return{b:v.slice(Math.max(0,s-200),s),a:v.slice(s,s+60),g:g}}
             var b='',a='';try{var q=(e.getRootNode().getSelection?e.getRootNode():d).getSelection(),r=q.getRangeAt(0),x=r.cloneRange(),y=r.cloneRange();x.selectNodeContents(e);x.setEnd(r.startContainer,r.startOffset);y.selectNodeContents(e);y.setStart(r.endContainer,r.endOffset);b=x.toString().slice(-200);a=y.toString().slice(0,60)}catch(z){}
             return{b:b,a:a,g:g||'enter'}})"""
+        private const val PLAYS = """(function(){var a=innerWidth*innerHeight*.2,v=document.querySelectorAll('video');for(var i=0;i<v.length;i++){var e=v[i],r=e.getBoundingClientRect();
+            if(!e.paused&&!e.ended&&e.readyState>2&&(!e.muted||document.fullscreenElement)&&r.width*r.height>a)return 1}return 0})()"""
         /** Letters in the box: larger, in %. The page keeps its width, so YouTube keeps its three videos in a row. */
         const val BOX_LETTERS = 125
         private val TIGHT = listOf("youtube.com", "instagram.com")

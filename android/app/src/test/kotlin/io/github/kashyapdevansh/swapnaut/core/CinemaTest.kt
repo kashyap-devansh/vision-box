@@ -95,6 +95,10 @@ class CinemaTest {
         val r = Room(); val w = r.desk.open(1); r.go(1500); r.desk.toggleCinema(); r.go(3000); r.desk.close(w); r.go(3000)
         assertFalse(r.desk.cinema.on); assertNull(r.desk.front); assertTrue("closed 1" in r.told); assertTrue("over" in r.told)
     }
+    @Test fun aFilmOfYourOwnWaitsForTheOpening() {
+        val r = Room(); val w = r.desk.open(1); r.desk.open(2); r.go(1500); assertFalse(r.desk.cinema.begins); r.desk.cinemaWith(1); assertSame(w, r.desk.cinema.film); r.go(2500); assertFalse("the lights and the sound first", r.desk.cinema.begins)
+        r.go(9000); assertTrue(r.desk.cinema.begins); r.desk.toggleCinema(); assertFalse(r.desk.cinema.begins)
+    }
     @Test fun withNothingOpenYouTubeComes() {
         val r = Room(); r.go(1500); r.desk.toggleCinema(); assertEquals(listOf(App.YOUTUBE), r.opened); assertFalse(r.desk.cinema.on)
         val w = r.desk.open(1, null, App.YOUTUBE); r.go(100); assertSame(w, r.desk.cinema.film); r.go(5000); assertTrue(w.seated)
