@@ -60,14 +60,14 @@
     <string name="set_welcome_do">शुरुआत फिर से देखें</string>
     <string name="set_undo">पहले जैसा करें</string>
     <string name="privacy_camera">कैमरा</string>
-    <string name="privacy_camera_is">इसकी तस्वीरें आपका कमरा दिखाती हैं और हाथ पहचानती हैं। वे फ़ोन से बाहर नहीं जातीं और कभी सहेजी नहीं जातीं।</string>
+    <string name="privacy_camera_is">इसकी तस्वीरें आपका कमरा दिखाती हैं और हाथ पहचानती हैं। वे फ़ोन से बाहर नहीं जातीं और कभी सहेजी नहीं जातीं। आप कमरे में कहाँ हैं, यह Google Play Services for AR फ़ोन पर ही पता करता है; “विंडो कमरे में अपनी जगह रहें” सेटिंग से इसे बंद कर सकते हैं।</string>
     <string name="privacy_net">इंटरनेट</string>
     <string name="privacy_net_is">सिर्फ़ वे वेबसाइटें जो आप खोलते हैं। उन्हें वही दिखता है जो किसी भी ब्राउज़र में दिखता। Android का ब्राउज़र हिस्सा Google से पूछ सकता है कि कोई वेबसाइट ख़तरनाक तो नहीं।</string>
     <string name="privacy_kept">इस फ़ोन में रखा जाता है</string>
     <string name="privacy_kept_is">खुली विंडो, आपकी अपनी वेबसाइटें, आख़िरी वीडियो, आपके अपने वीडियो कहाँ रुके, कौन-सा ऐप कितनी बार खोला, वेबसाइटों की याद रखी बातें, आपका VR बॉक्स और ये सेटिंग। गैलरी आपकी फ़ोटो और वीडियो सिर्फ़ दिखाती है: न कॉपी होती है, न कहीं भेजी जाती है।</string>
     <string name="privacy_count">Swapnaut ख़ुद</string>
     <string name="privacy_count_is">न खाता, न अपने विज्ञापन, और कोई नहीं गिनता कि आप क्या करते हैं।</string>
-    <string name="about_safe_is">बॉक्स लगाकर बैठे रहें। तबीयत ठीक न लगे तो रुक जाएँ। छोटे बच्चों के लिए नहीं, और बाहर चलते समय कभी नहीं।</string>
+    <string name="about_safe_is">बॉक्स लगाकर बैठे रहें, या ऐसे कमरे में धीरे चलें जहाँ ठोकर न लगे। तबीयत ठीक न लगे तो रुक जाएँ। छोटे बच्चों के लिए नहीं, और बाहर चलते समय कभी नहीं।</string>
     <string name="rest_title">थोड़ा आराम करने का समय</string>
     <string name="rest_do">%1$d मिनट हो गए। बॉक्स उतारें और दूर देखें</string>
     <string name="set_privacy_do">फ़ोन से क्या बाहर जाता है</string>
@@ -94,6 +94,11 @@
     <string name="set_glow_do">पेज के रंगों में</string>
     <string name="set_dim">बाकी विंडो हल्की करें</string>
     <string name="set_dim_do">जो काम में है वह चमकीली रहे</string>
+    <string name="set_stay">विंडो कमरे में अपनी जगह रहें</string>
+    <string name="set_stay_do">उनके चारों ओर और बीच से चलें</string>
+    <string name="walk_ask">विंडो के चारों ओर चलना है?</string>
+    <string name="walk_ask_why">तब आपके चलने पर भी विंडो कमरे में अपनी जगह रहेंगी। इसके लिए Play Store से “Google Play Services for AR” चाहिए। यह आपके फ़ोन पर ही चलता है और कैमरा इस्तेमाल करता है।</string>
+    <string name="walk_ask_yes">लें</string>
     <string name="set_size">विंडो का आकार</string>
     <string name="set_size_do">खुली और नई विंडो</string>
     <string name="set_far">दूरी</string>
@@ -242,7 +247,7 @@
     <string name="hush_ask_why">नहीं तो कॉल आने पर वह कमरे को ढक देता है। अब फ़ोन की सेटिंग खुलेगी: Swapnaut चुनें, उसे चालू करें, वापस आएँ और VR बॉक्स पर फिर टैप करें।\n\nजब तक आप कमरे में हैं, Swapnaut कॉल दिखाता है और घंटी बजाता है, और दूसरे बैनर भी नहीं आते। बाहर निकलते ही सब पहले जैसा हो जाता है।</string>
     <string name="hush_ask_yes">सेटिंग खोलें</string>
     <string name="sign_walk">तर्जनी और छोटी उँगली ऊपर</string>
-    <string name="sign_walk_do">चलने के लिए कमरे का आकार, और वापस</string>
+    <string name="sign_walk_do">चलने के लिए असली कमरा देखें, और वापस</string>
     <string name="set_calls_look">कैसी दिखें, चुनें</string>
     <string name="set_calls_in">बॉक्स में कॉल</string>
     <string name="call_sample">आशा वर्मा</string>

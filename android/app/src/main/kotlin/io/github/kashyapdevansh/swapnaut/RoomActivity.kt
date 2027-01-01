@@ -77,12 +77,15 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         sites = store.sites; view.setSites(sites); view.setUses(store.uses); if (!intent.hasExtra(OPEN)) view.placeKeys(store.keys(vr))
+        if (intent.getStringExtra(CALL) == "still") view.still = true      // (without the tracking, to compare)
+        io.github.kashyapdevansh.swapnaut.track.HandModel.Test.hurried = intent.getStringExtra(CALL) != "calm"
+        if (intent.getStringExtra(CALL) == "slip") view.postDelayed({ sensor.nudge(Math.toRadians(4.0)) }, 12_000)      // (our direction is wrong all at once: is it put right?)
         if (intent.hasExtra(SHARP)) view.tried = intent.getIntExtra(SHARP, 0)
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
-        view.motion = sensor::report
+        view.motion = sensor::report; view.nudge = sensor::nudge
         setContentView(view)
         if (intent.getBooleanExtra(REST, false)) view.restSoon()
-        val test = intent.getStringExtra(CALL); if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true || pretends || test?.startsWith("menu") == true || test?.startsWith("dino") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
+        val test = intent.getStringExtra(CALL)?.takeIf { it != "still" && it != "calm" && it != "slip" }; if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true || pretends || test?.startsWith("menu") == true || test?.startsWith("dino") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
@@ -117,7 +120,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     private fun open(home: String, url: String, app: String?, place: Desk.Place? = null) {
         val id = ++numbers
         if (app == App.GALLERY) { pages[id] = gallery(id).also { it.glass(see) }; apps[id] = app; view.open(id, app, place); return }
-        pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url, store.desktop(WebPage.site(url)), if (vr) WebPage.BOX_LETTERS else 100, object : WebPage.Out {
+        pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url, app == App.MAPS || store.desktop(WebPage.site(url)), if (vr) WebPage.BOX_LETTERS else 100, object : WebPage.Out {
             override fun info(title: String, site: String, loading: Boolean) = view.setPage(id, title, site, loading)
             override fun sign(url: String, icon: Bitmap) { for (s in sites) if (WebPage.site(s.url) == WebPage.site(url)) store.setSign(s.url, icon); icons[WebPage.site(url)] = icon }
             override fun download(url: String, agent: String, about: String?, kind: String?, size: Long) = wantsToSave(url, agent, about, kind, size)
@@ -155,7 +158,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     private val store by lazy { Store(this) }
     private var greeted = false
     /** What was open the last time comes back now. */
-    override fun welcomed() { greeted = true; store.welcomed = true; if (store.settings.on(Choice.KEEP)) store.windows().forEach { (url, app, place) -> open(App.ALL.find { it.id == app }?.url ?: url, url, app, place) } }
+    override fun welcomed() { greeted = true; store.welcomed = true; if (store.settings.on(Choice.KEEP)) store.windows().forEach { (url, app, place) -> val home = App.ALL.find { it.id == app }?.url ?: url; open(home, if ("spotify.com/embed/" in url || app == App.MAPS && "openstreetmap.org" in url) home else url, app, place) } }
     private val see get() = (if (intent.getBooleanExtra(THIN, false)) store.settings.with(Choice.STYLE, 1) else store.settings).see
     override fun changed(s: Settings) {
         val was = store.settings.on(Choice.CALLS); val hid = store.settings.on(Choice.HUSH); store.settings = s; for (p in pages.values) p.glass(s.see)
@@ -204,7 +207,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         val p = pages[id] as? WebPage ?: return; val url = p.url; val host = WebPage.site(url)
         when (i) {
             Panel.Item.KEEP -> if (sites.any { it.url == url }) keepSites(sites.filter { it.url != url }) else if (sites.size < App.MOST) { keepSites(sites + App.own(p.name.ifBlank { host }.take(60), url)); icons[host]?.let { store.setSign(url, it) } }
-            Panel.Item.DESKTOP -> { store.desktop(host, !p.large); p.asDesktop(!p.large) }
+            Panel.Item.DESKTOP -> { if (apps[id] != App.MAPS) store.desktop(host, !p.large)      // (Maps always begins large: nothing asks for its app, and it has + and -. Google's search is the same site and stays small)
+                 p.asDesktop(!p.large) }
             Panel.Item.HOME -> p.home()
             else -> Unit
         }

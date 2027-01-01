@@ -1,13 +1,95 @@
 # Swapnaut
 
 Mixed reality for an Android phone and a cheap VR box (the kind with two lenses).
-You see the real room through the phone's camera. Glass app screens float in it and you control them with your
-hands. The look and controls follow [SK Vision](https://github.com/Sudhakaran7/SK-Vision): dark glass screens with
+You see the real room through the phone's camera. App windows float in it and you control them with your hands.
+
+There are two versions in this repository:
+
+| | [Android app](#the-android-app) | [Website](#the-website) |
+|---|---|---|
+| Where | `android/` (Kotlin, OpenGL ES) | the rest (`index.html`, `js/`) |
+| Get it | build it yourself, there's no download yet | open a link, nothing to install |
+| Websites | real ones, and you can press everything in them | only those that allow it; in a VR box for reading |
+| Lenses | their bend and colour fringes are corrected | a trial only |
+| Walking around your windows | yes, on phones with Google Play Services for AR | no, only turning |
+| State | **where the work goes now** | works, no longer the main version |
+
+## The Android app
+
+Version 0.34.7, still being built and tested on one phone (OPPO K13 Turbo) in one box (IRUSU Monster VR). Other phones and boxes
+may need the lens setup in the settings, or may not work well yet.
+
+### What it does
+
+- **Windows in your room:** several at once, each with a real website in it: YouTube, Spotify, WhatsApp, Instagram, Google Maps, Wikipedia,
+  a browser and more. Move them, make them larger or smaller, bring them nearer. Keep your own websites in the menu.
+- **They stay where you put them:** walk around them and through them. Or let one follow you. (New, and still being tested.)
+- **Two looks:** the usual one, and **Minimal**: see-through pages with your room blurred behind them, like a glass terminal.
+- **Cinema:** four halls with different seats, and the film's own light on the walls. 3D films, and 180° and 360° videos too.
+- **Gallery:** the photos and videos on your phone.
+- **Dinosaur world:** a storm night in a forest, and a T. rex.
+- **Keyboard** in the air, with number pad, English and Hindi, and typing by voice.
+- **Phone calls:** see who calls, answer, and call people without taking the box off.
+- The app is in English and Hindi.
+
+### Hand signs
+
+Point with your index finger, and **pinch** (thumb and index finger) to press. Pinch and move to scroll or to drag. Each sign but the cinema's can be
+switched off in Settings → Hand signs.
+
+| Sign | What it does |
+|---|---|
+| Open palm | opens the apps |
+| Fist, held for a second | closes the menu, or brings your windows in front of you |
+| V with two fingers | hides and shows the windows; in the cinema or a place it shows your room |
+| Crossed fingers | closes all windows |
+| Three fingers | the cinema's controls |
+| Index and little finger up | **walking view**: your room at its real size, windows only faint; the same again goes back |
+
+No hand in view? Volume up opens the apps, volume down brings everything in front of you.
+
+### Stay safe
+
+Sit while the box is on, or walk slowly in a room where nothing can trip you. You see your room about a tenth of a second late, and the floor right before your feet
+only when you look down. Never use it outside while walking, on stairs or in traffic. Stop if you feel unwell. Not for young children.
+
+### What leaves your phone
+
+- The camera's pictures, your hands, photos, contacts and calls stay on the phone. There's no account, no server of ours, and nobody counts what you do.
+- Websites you open see what they'd see in any browser. They don't get your location: Google Maps only guesses your town.
+- Where you are in the room is worked out on the phone by Google Play Services for AR. Settings → Windows → **Windows stay in the room** switches it off.
+
+### Build it
+
+You need JDK 21, the Android SDK, and a phone with a 64-bit ARM processor and Android 9 or newer.
+
+```sh
+cd android
+./gradlew testDebugUnitTest    # the tests
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+Without a signing key of your own it's signed with the debug key. The shaders have a test too, from the top folder: `node test/run.mjs shaders`.
+
+### How it's made
+
+- `core/` is plain Kotlin without Android, so it can be tested on a computer: windows, hand signs, cursor, cinema, and where you are in the room.
+- `render/` draws with OpenGL ES 3, once for each eye, and bends the picture against the lenses. `track/` has the camera, motion sensors, hand model and ARCore. `web/` has the websites.
+- **Hands:** MediaPipe Hand Landmarker, on the phone.
+- **Walking:** ARCore gives your place in the room, and each pinned window has an anchor of its own. Which way you look comes from the motion sensors, which are quicker; how
+  fast they slide is learned from ARCore and taken away.
+
+Models, sounds and libraries by others are listed in [android/CREDITS.md](android/CREDITS.md).
+
+## The website
+
+Everything from here on is about the website. Its look and controls follow [SK Vision](https://github.com/Sudhakaran7/SK-Vision): dark glass screens with
 a cyan glow, a cursor on your fingertip (no lines drawn over your hand), and an app grid that opens when you show your open palm.
 
 **Open it on your phone:** https://kashyap-devansh.github.io/vision-box/
 
-## Install on Android
+## Install the website on Android
 
 1. Open the link above in **Chrome**.
 2. Tap **Install as app** on the start screen, or Chrome menu ⋮ → **Add to Home screen** / **Install app**.
@@ -260,8 +342,7 @@ Everything here has to run on the phone, inside the browser, 60 times a second. 
 natively. Pyodide (Python in the browser) adds about 10 MB and is far slower than JavaScript, and a Python
 server would have to receive every camera frame over the network, which adds lag you'd feel in your hands.
 The heavy parts already run as compiled native code: MediaPipe's hand tracking is C++ compiled to WebAssembly
-on the GPU. The real step up would be a native Android app (Kotlin + ARCore), which could track position as
-well as rotation.
+on the GPU. The real step up is the native [Android app](#the-android-app), which also knows where you are in the room.
 
 ### Libraries
 

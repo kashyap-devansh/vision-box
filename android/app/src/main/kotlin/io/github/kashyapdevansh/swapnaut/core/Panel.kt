@@ -7,9 +7,9 @@ import kotlin.math.max
 enum class Choice(val count: Int, val usual: Int, val off: Boolean = false) {
     NIGHT(4, 0, true), REST(5, 2, true),
     STYLE(2, 0), COLOUR(6, 0), GLASS(3, 0), GLOW(3, 1, true), DIM(2, 1, true), SHARP(3, 0), ZOOM(6, 4),
-    SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true), FOLLOW(2, 0, true), OPENING(2, 1, true),
+    STAY(2, 1, true), SIZE(4, 1), FAR(3, 1), SCROLL(3, 1), KEEP(2, 1, true), FOLLOW(2, 0, true), OPENING(2, 1, true),
     HAND(3, 1, true), HAND_COLOUR(6, 0), CURSOR(3, 1), PINCH(3, 1),
-    PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true), WALK(4, 3, true),
+    PALM(2, 1, true), FIST(2, 1, true), TWO(2, 1, true), CROSS(2, 1, true), WALK(2, 1, true),
     SOUNDS(2, 1, true), BUZZ(4, 2, true), CALLS(2, 1, true), HUSH(2, 1, true), RING(3, 1), TALK(3, 0)
 }
 
@@ -59,16 +59,15 @@ class Panel(halfW: Double) {
     private fun four(a: Choice, b: Choice, c: Choice, d: Choice) = listOf(card(a, 0, UPPER, 2), card(b, 2, UPPER, 2), card(c, 0, UPPER + STEP, 2), card(d, 2, UPPER + STEP, 2), back)
     private fun five(a: Choice, b: Choice, c: Choice, d: Choice, e: Choice) = listOf(card(a, 0, ROW, 2), card(b, 2, ROW, 2), card(c, 0, ROW + STEP, 2), card(d, 2, ROW + STEP, 2),
         card(e, 0, ROW + 2 * STEP, 4), Card(null, null, Item.BACK, 0.0, ROW + 3 * STEP - 40, Menu.W / 2, 57.0))
-    private fun six(a: Choice, b: Choice, c: Choice, d: Choice, e: Choice, f: Choice) = five(a, b, c, d, e).let { it.take(4) + card(e, 0, ROW + 2 * STEP, 2) + card(f, 2, ROW + 2 * STEP, 2) + it.last() }
+    private fun wide(first: Choice, vararg six: Choice) = listOf(card(first, 0, ROW, 4)) + six.mapIndexed { i, c -> card(c, i % 2 * 2, ROW + (1 + i / 2) * STEP, 2) } + Card(null, null, Item.BACK, 0.0, ROW + 4 * STEP - 48, Menu.W / 2, 57.0)
     private val pages = mapOf(
         Page.MAIN to listOf(card(Item.LIGHT, 0, ROW, 2), card(Item.VOLUME, 2, ROW, 2),
             card(Choice.NIGHT, 0, ROW + STEP), card(Choice.REST, 1, ROW + STEP), card(Page.LOOK, 2, ROW + STEP), card(Page.WINDOWS, 3, ROW + STEP),
             card(Page.HANDS, 0, ROW + 2 * STEP), card(Page.SIGNS, 1, ROW + 2 * STEP), card(Page.FEEL, 2, ROW + 2 * STEP), card(Page.PRIVACY, 3, ROW + 2 * STEP),
             card(Page.CALLS, 0, ROW + 3 * STEP, 2), card(Item.FIT, 2, ROW + 3 * STEP), card(Item.WELCOME, 3, ROW + 3 * STEP),
             card(Item.UNDO, 0, ROW + 4 * STEP - 48, 2, 57.0), card(Item.RESET, 2, ROW + 4 * STEP - 48, 2, 57.0)),
-        Page.LOOK to listOf(card(Choice.STYLE, 0, ROW, 4)) + listOf(Choice.COLOUR, Choice.GLASS, Choice.GLOW, Choice.DIM, Choice.SHARP, Choice.ZOOM).mapIndexed { i, c -> card(c, i % 2 * 2, ROW + (1 + i / 2) * STEP, 2) } +
-            Card(null, null, Item.BACK, 0.0, ROW + 4 * STEP - 48, Menu.W / 2, 57.0),
-        Page.WINDOWS to six(Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP, Choice.FOLLOW, Choice.OPENING),
+        Page.LOOK to wide(Choice.STYLE, Choice.COLOUR, Choice.GLASS, Choice.GLOW, Choice.DIM, Choice.SHARP, Choice.ZOOM),
+        Page.WINDOWS to wide(Choice.STAY, Choice.SIZE, Choice.FAR, Choice.SCROLL, Choice.KEEP, Choice.FOLLOW, Choice.OPENING),
         Page.HANDS to four(Choice.HAND, Choice.HAND_COLOUR, Choice.CURSOR, Choice.PINCH),
         Page.SIGNS to five(Choice.PALM, Choice.FIST, Choice.TWO, Choice.CROSS, Choice.WALK),
         Page.FEEL to listOf(card(Choice.SOUNDS, 0, UPPER, 4), card(Choice.BUZZ, 0, UPPER + STEP, 4), back),
@@ -106,8 +105,12 @@ class Panel(halfW: Double) {
     var cleared = false; private set
     fun sure(): Boolean { if (cleared) return false; if (asking > 0) { asking = 0; cleared = true; return true }; asking = 5000; return false }
 
+    /** What has no say now: the thin style has no light round its windows; what stays in the room doesn't follow. */
+    private fun idle(c: Choice?) = c == Choice.GLOW && now.thin || c == Choice.FOLLOW && roams && now.on(Choice.STAY)
+    /** It's known where you are in the room. */
+    var roams = false
     /** Can it be pressed now? */
-    fun ready(c: Card) = when (c.item) { Item.TEXT -> false; Item.UNDO -> changed; Item.CLEAR -> !cleared; Item.KEEP -> site?.run { kept || !full } == true; Item.RESET -> now != Settings(); else -> !(c.choice == Choice.GLOW && now.thin) }      // (the thin style has no light round its windows)
+    fun ready(c: Card) = when (c.item) { Item.TEXT -> false; Item.UNDO -> changed; Item.CLEAR -> !cleared; Item.KEEP -> site?.run { kept || !full } == true; Item.RESET -> now != Settings(); else -> !idle(c.choice) }      // (the thin style has no light round its windows)
     /** True: something is different now. */
     fun press(c: Card): Boolean {
         val was = now
@@ -133,7 +136,7 @@ class Panel(halfW: Double) {
     val full get() = ((light.x - DARKEST) / (1 - DARKEST)).coerceIn(0.0, 1.0)
 
     /** Filled with its colour: what can be off, and isn't; and the two colours, to show them. */
-    fun on(c: Card) = c.item == Item.CLEAR && asking > 0 || c.item == Item.KEEP && site?.kept == true || c.item == Item.DESKTOP && site?.desktop == true || c.choice != null && (if (c.choice == Choice.GLOW && now.thin) false else if (c.choice.off) now.on(c.choice) else c.choice == Choice.COLOUR || c.choice == Choice.HAND_COLOUR)
+    fun on(c: Card) = c.item == Item.CLEAR && asking > 0 || c.item == Item.KEEP && site?.kept == true || c.item == Item.DESKTOP && site?.desktop == true || c.choice != null && (if (idle(c.choice)) false else if (c.choice.off) now.on(c.choice) else c.choice == Choice.COLOUR || c.choice == Choice.HAND_COLOUR)
 
     fun find(x: Double, y: Double): Card? {
         var best: Card? = null; var far = 14.0

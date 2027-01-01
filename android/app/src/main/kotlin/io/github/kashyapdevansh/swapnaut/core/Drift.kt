@@ -34,6 +34,9 @@ class Drift {
         restFor = if (tremble < TREMBLE && sqrt(m) < SLOW) restFor + dt else 0.0
     }
 
+    /** Somebody knows better: so much further to the left. */
+    fun nudge(a: Double) { taken -= a }
+
     /** q: how the phone is turned (y is up), as the sensor says; becomes how it's really turned. */
     fun correct(t: Long, q: DoubleArray) {
         val dt = (t - time) / 1e9

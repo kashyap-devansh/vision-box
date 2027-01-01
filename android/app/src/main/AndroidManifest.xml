@@ -50,6 +50,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Swapnaut">
 
+        <!-- Walking around the windows: with Google Play Services for AR where there is one, without it everywhere else -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
+
         <!-- The hand model's library would tell Google how it is used. Without these three it has no way to: nothing is kept or sent. -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
         <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove" />

@@ -26,7 +26,7 @@ import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import kotlin.math.abs
 
 /** The back camera, into a texture. Opened again by itself when another app gives it back. */
-class RoomCamera(context: Context, private val onState: (State) -> Unit) {
+class RoomCamera(private val context: Context, private val onState: (State) -> Unit) {
     enum class State { RUNNING, NONE, BUSY, BLOCKED, FAILED }
 
     private val manager = context.getSystemService(CameraManager::class.java)
@@ -38,13 +38,25 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     private var hands: Surface? = null
     private var opening = false
     private var texture: SurfaceTexture? = null
+    /** Says where the phone is in the room; null: nobody does. The camera is shared with it, and it then gives the small pictures for the hands. */
+    @Volatile var track: RoomTrack? = null; private set
+    @Volatile private var wanted = false; private var refused = false
+    /** This phone can't give the hands a picture of their own beside the tracking: they get the tracking's. */
+    private var tight = false; private var came: () -> Long = { 1 }
+    private fun tighter(why: String) { Log.w(TAG, "Hands: the tracking's picture ($why)"); tight = true; again() }
+    fun walks(on: Boolean) { if (on == wanted) return; wanted = on; handler?.post { if (on != (track != null)) again() } }
+    /** Closed and opened anew, with or without it. */
+    private fun again() { leave(); handler?.post { choice?.id?.let(::open) } }
+    private fun leave() { track?.end(); track = null; device?.close(); device = null; opening = false }
+    /** It doesn't work on this phone: on without it. */
+    private fun without(why: String) { Log.w(TAG, "Tracking off: $why"); refused = true; again() }
     /** How sharp the picture is: 0 as usual, 1 sharper, 2 4K. */
     @Volatile private var level = 0
     fun sharp(n: Int) {
         if (n == level) return
         level = n
         // On from the camera that is open, with pictures of the other size
-        handler?.post { resize(); val d = device; val to = target; if (d != null && to != null) try { session(d, to) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { failed(e) } }
+        handler?.post { resize(); if (track != null) return@post again(); val d = device; val to = target; if (d != null && to != null) try { session(d, to) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { failed(e) } }
     }
     private fun resize() { val s = choice?.sizes?.get(level) ?: return; texture?.setDefaultBufferSize(s.width, s.height); Log.i(TAG, "Room picture ${s.width} x ${s.height}") }
 
@@ -85,7 +97,8 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
         return CameraAngle.of(fx, fx, w / 2, h / 2, w, h, turned, shape)
     }
 
-    @Synchronized fun start(texture: SurfaceTexture, forHands: Surface?) {
+    @Synchronized fun start(texture: SurfaceTexture, forHands: Surface?, came: () -> Long = { 1 }) {
+        this.came = came
         if (choice == null) return onState(State.NONE)
         if (thread != null) return
         val t = HandlerThread("camera").also { it.start(); thread = it }
@@ -101,7 +114,7 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     @Synchronized fun stop() {
         val t = thread ?: return
         manager.unregisterAvailabilityCallback(available)
-        handler?.post { device?.close(); device = null; opening = false; target?.release(); target = null; hands = null; texture = null }
+        handler?.post { leave(); target?.release(); target = null; hands = null; texture = null }
         t.quitSafely(); t.join(1500)
         thread = null; handler = null
     }
@@ -115,7 +128,8 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
     private fun open(id: String) {
         if (device != null || opening || target == null) return
         opening = true
-        try { manager.openCamera(id, opened, handler) } catch (e: CameraAccessException) { failed(e) } catch (e: SecurityException) { opening = false; onState(State.BLOCKED); Log.w(TAG, e) }
+        if (wanted && !refused && track == null) track = choice?.let { RoomTrack.make(context, id, it.small) }
+        try { val t = track; manager.openCamera(id, if (t != null) t.camera.createARDeviceStateCallback(opened, handler) else opened, handler) } catch (e: CameraAccessException) { failed(e) } catch (e: SecurityException) { opening = false; onState(State.BLOCKED); Log.w(TAG, e) }
     }
 
     private fun failed(e: Exception) { opening = false; Log.w(TAG, "Camera", e); onState(State.FAILED) }
@@ -127,14 +141,15 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
             device = d
             try { session(d, to) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { failed(e) }
         }
-        override fun onDisconnected(d: CameraDevice) { opening = false; d.close(); device = null; onState(State.BUSY) }
+        override fun onDisconnected(d: CameraDevice) { opening = false; track?.end(); track = null; d.close(); device = null; onState(State.BUSY) }
         override fun onError(d: CameraDevice, error: Int) {
-            opening = false; d.close(); device = null; Log.w(TAG, "Camera error $error")
+            opening = false; d.close(); device = null; Log.w(TAG, "Camera error $error"); if (track != null && error != ERROR_CAMERA_IN_USE && error != ERROR_CAMERA_DISABLED) return without("error $error"); track?.end(); track = null
             onState(when (error) { ERROR_CAMERA_IN_USE, ERROR_MAX_CAMERAS_IN_USE -> State.BUSY; ERROR_CAMERA_DISABLED -> State.BLOCKED; else -> State.FAILED })
         }
     }
 
     private fun session(d: CameraDevice, to: Surface) {
+        track?.let { return shared(d, to, it) }
         val outs = listOfNotNull(to, hands).map { OutputConfiguration(it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) for (o in outs) o.timestampBase = OutputConfiguration.TIMESTAMP_BASE_SENSOR   // the same clock as the motion sensors
         val h = handler ?: return
@@ -151,11 +166,35 @@ class RoomCamera(context: Context, private val onState: (State) -> Unit) {
         }))
     }
 
-    private fun request(d: CameraDevice, to: Surface): CaptureRequest {
+    /** Its surfaces and ours in one. Once it runs the camera is its to lead; our picture of the room comes along. */
+    private fun shared(d: CameraDevice, to: Surface, t: RoomTrack) {
+        val h = handler ?: return; val id = d.id
+        try {
+            val small = hands.takeIf { !tight }; t.lends = small == null; val own = listOfNotNull(to, small); t.camera.setAppSurfaces(id, own); val all = t.camera.arCoreSurfaces + own
+            val outs = all.map { OutputConfiguration(it) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) for (o in outs.takeLast(own.size)) o.timestampBase = OutputConfiguration.TIMESTAMP_BASE_SENSOR
+            val states = t.camera.createARSessionStateCallback(object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(s: CameraCaptureSession) {
+                    if (device !== d || track !== t) return
+                    try { s.setRepeatingRequest(request(d, all), times, h) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { Log.i(TAG, "Closed while starting", e) }
+                }
+                override fun onActive(s: CameraCaptureSession) {
+                    if (device !== d || track !== t) return
+                    if (!t.begin()) return without("not resumed"); t.camera.setCaptureCallback(times, h); onState(State.RUNNING)
+                    if (small != null) { val n = came(); h.postDelayed({ if (track === t) if (came() == n) tighter("none came") else Log.i(TAG, "Hands: a picture of their own") }, 2500) }
+                }
+                override fun onConfigureFailed(s: CameraCaptureSession) { if (track === t) if (small != null) tighter("too many streams") else if (level > 0) sharp(level - 1) else without("streams refused") }
+            }, h)
+            d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, { h.post(it) }, states))
+        } catch (e: IllegalArgumentException) { Log.w(TAG, e); without("surfaces") }
+    }
+
+    private fun request(d: CameraDevice, to: Surface) = request(d, listOfNotNull(to, hands))
+    private fun request(d: CameraDevice, all: List<Surface>): CaptureRequest {
         val c = manager.getCameraCharacteristics(d.id)
         fun has(k: CameraCharacteristics.Key<IntArray>, v: Int) = c[k]?.contains(v) == true
         return d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-            addTarget(to); hands?.let(::addTarget)
+            all.forEach(::addTarget)
             set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate(c[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]))
             if (has(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
             // (Off altogether was tried: not a millisecond sooner.) Making the picture prettier takes time, and it is shown small and through lenses

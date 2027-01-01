@@ -48,6 +48,11 @@ FrequencyWords by Hermit Dave (the keyboard's words, from OpenSubtitles 2018; sh
 CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/ - https://github.com/hermitdave/FrequencyWords
 The changed lists (words_en.txt, words_hi.txt) are under the same licence.
 
+ARCore SDK
+Copyright Google LLC
+ARCore Additional Terms of Service: https://developers.google.com/ar/develop/terms
+This application runs on Google Play Services for AR (ARCore), which is provided by Google LLC and governed by the Google Privacy Policy: https://policies.google.com/privacy
+
 Protocol Buffers
 Copyright Google Inc.
 BSD 3-Clause License: https://github.com/protocolbuffers/protobuf/blob/main/LICENSE

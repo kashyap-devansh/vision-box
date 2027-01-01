@@ -126,4 +126,12 @@ class CinemaTest {
     @Test fun theMenuHasIt() {
         val r = Room(); r.desk.open(1); r.go(1500); val m = r.desk.menu; assertSame(m.film, m.find(m.film.x, m.film.y)); assertTrue(m.film.x - m.film.halfW > -Menu.LEFT)
     }
+
+    /** In the cinema the sign for walking shows your room too, and the film waits; the same again: back in your seat. */
+    @Test fun walkingOutOfTheCinema() {
+        val r = Room(); r.desk.open(1); r.go(1500); r.desk.toggleCinema(); r.go(12_000); r.told.clear(); r.sign("horns"); r.go(600)
+        assertTrue(r.desk.cinema.on && r.desk.peeking && r.desk.walking); assertEquals(1, r.desk.room); assertEquals(listOf("waits 1"), r.told)
+        r.sign("horns"); r.go(600); assertTrue(r.desk.cinema.on); assertFalse(r.desk.peeking || r.desk.walking)
+        r.sign("horns"); r.sign("two"); r.go(600); assertFalse("two fingers: back as well", r.desk.peeking || r.desk.walking)
+    }
 }

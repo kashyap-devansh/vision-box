@@ -84,7 +84,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun seat(n: Int) { hall(n) }
         override fun again() { post { this@RoomView.sound(desk.panel.now.on(Choice.SOUNDS), Cinema.SEAT) } }
         override fun open(app: App) { post { pages.open(app) } }
-        override fun changed(s: Settings) { roomCamera.sharp(sharpness(s)); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
+        override fun changed(s: Settings) { roomCamera.sharp(sharpness(s)); roomCamera.walks(s.on(Choice.STAY) && !still); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
         override fun again(i: Panel.Item) { post { pages.again(i == Panel.Item.FIT) } }
         override fun rest() { tick.thud(); restDrawn = false; if (desk.panel.now.on(Choice.SOUNDS)) post { MediaPlayer.create(context, R.raw.first_land)?.apply { setOnCompletionListener { it.release() }; start() } } }
         override fun full() = say(R.string.full)
@@ -202,6 +202,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     fun open(id: Int, app: String?, place: Desk.Place? = null) { gl.post { desk.open(id, place, app); layer(id) } }
     /** For tests: how sharp the room is, without changing the setting. */
     var tried: Int? = null
+    /** For tests: nobody says where you are. */
+    var still = false
     /** In the box the smallest picture already has more points than the screen shows of it; a larger one only makes the hand later (4K: by 30 ms). */
     private fun sharpness(s: Settings) = if (vr) 0 else s[Choice.SHARP]
     /** For tests: as if the dot was pinched. */
@@ -339,6 +341,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private fun greeted() = welcome?.takeIf { it.step != Welcome.Step.DONE }
     /** A finger on the screen, in pixels: it presses what it's on; beside the window it brings everything back in front. */
     fun finger(e: HandPointer.Event?, x: Float, y: Float) { gl.post { if (!desk.hands) { if (e == HandPointer.Event.UP) greeted()?.next(); return@post }; view?.let { val t = DoubleArray(2); it.tangents(0, 2.0 * x / width - 1, 2.0 * y / height - 1, t); desk.finger(e, t[0], t[1]) } } }
+    /** The camera knows better which way you look: turn by so much. */
+    @Volatile var nudge: (Double) -> Unit = {}
     /** For the numbers: what the motion sensors say. */
     @Volatile var motion: () -> String = { "" }
     fun setTurned(degrees: Int) { turned = degrees }
@@ -379,7 +383,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             if (!pattern) {
                 if (camera != null) hands = HandModel(context, camera, useGpu) { ok -> handsFail = !ok }
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
-                roomCamera.sharp(tried ?: sharpness(desk.panel.now)); roomCamera.start(r.camera, hands?.surface)
+                roomCamera.sharp(tried ?: sharpness(desk.panel.now)); roomCamera.walks(desk.panel.now.on(Choice.STAY) && !still); val h = hands; roomCamera.start(r.camera, h?.surface) { h?.came ?: 1 }
             }
             if (!ticking) { ticking = true; next() }
         } catch (e: IllegalStateException) { Log.e(TAG, "Drawing can't start", e); close(); post(onFail) }
@@ -417,6 +421,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         hands?.let { it.both = desk.wantsBoth; it.rotation = turned; it.toMiddle = roomCamera.toMiddle }
         if (since == 0L || t0 - since > SECOND) report(r, t0)
         drawFit(r); drawSay(r); drawBars(r); drawMenus(r); drawKeys(r)
+        r.track(roomCamera.track, { i, t -> hands?.give(i, t) ?: i.close() }, nudge)
         val look = hands?.latest?.getAndSet(null)
         live(r); r.draw(seen + SystemClock.elapsedRealtimeNanos() - t0, fresh.getAndSet(false), look)
         if (look != null && fit == null && desk.hand.visible) { pinches.append(' ').append((desk.hand.gap * 1000).toInt()); if (desk.hand.gap < 0.06) pinches.append('/').append((desk.hand.flat * 100).toInt()) }
@@ -480,6 +485,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             Log.i(TAG, "fps %.1f late %d camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s%s page %.1f (%d of %d) heat %d state %s %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
                 looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " size ${desk.room} " + desk.hand.report() + (if (notes.isEmpty()) "" else " did$notes") + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
         }
+        roomCamera.track?.let { k -> val g = r.stroll; val w = desk.front; Log.i(TAG, "walk %s %.2f %.2f %.2f off %.2f lost %d looks %d %.2f ms window %.2f m era %d lean %.2f creep %.2f pins %s".format(java.util.Locale.ROOT, if (g.sure) "sure" else "lost", g.you[0], g.you[1], g.you[2], Math.toDegrees(g.off), g.losses, k.looks, k.spent / maxOf(1L, k.looks), w?.away ?: 0.0, g.era, Math.toDegrees(g.lean), Math.toDegrees(g.creep), desk.windows.joinToString(" ") { x -> x.stay.run { (if (pinned) "" else "-") + "%.3f".format(java.util.Locale.ROOT, kotlin.math.hypot(shift[0], shift[2])) } })) }
         pinches.setLength(0); notes = ""; since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
     }
 

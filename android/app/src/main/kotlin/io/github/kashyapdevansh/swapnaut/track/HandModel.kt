@@ -4,8 +4,10 @@ import android.content.Context
 import android.graphics.ImageFormat
 import android.media.Image
 import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PerformanceHintManager
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -53,6 +55,7 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
     private val spare = ConcurrentLinkedQueue<Shot>(); private val waiting = AtomicReference<Shot?>()
     // Below: only on the pictures' thread
     private val painter = HandlerThread("pictures", Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
+    private val given = Handler(painter.looper)
     private val colours = IntArray(camera.small.width * camera.small.height)
 
     // Below: only on the hands' thread
@@ -65,11 +68,16 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
         handler.post { if (!load(gpuFirst) && !(gpuFirst && load(false))) onState(false) }
         handler.post(::loadPair)
         repeat(3) { spare.add(Shot(w * h)) }
-        reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use(::take) }, Handler(painter.looper))
+        reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { came++; take(it, it.timestamp) } }, Handler(painter.looper))
     }
 
+    /** A picture from somebody else who has the camera (see RoomTrack). It's closed here. */
+    fun give(image: Image, t: Long) { if (image.width != w || image.height != h || !given.post { image.use { take(it, t) } }) image.close() }
+    /** So many pictures of its own it has had. */
+    @Volatile var came = 0L; private set
+
     private fun load(gpu: Boolean): Boolean = try {
-        model = make(gpu, 1)
+        val before = threads(); model = make(gpu, 1); hurry(threads() - before)
         chip = if (gpu) "gpu" else "cpu"; errors = 0; onState(true); true
     } catch (e: RuntimeException) { failed(gpu, e) } catch (e: LinkageError) { failed(gpu, e) }     // (its C++ part or a class is missing)
 
@@ -81,6 +89,16 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
         Log.i(TAG, "two hands ready: %.0f ms".format(java.util.Locale.ROOT, (System.nanoTime() - t) / 1e6))
     }
 
+    // Android is told that a hand has to be found within a camera picture's time, and how long it took: it then keeps these threads on quick cores
+    // while the tracking works beside them. The model's own threads are those that came with it
+    private var hint: AutoCloseable? = null; private var told: ((Long) -> Unit)? = null
+    private fun threads() = java.io.File("/proc/self/task").list()?.mapNotNull { it.toIntOrNull() }?.toSet().orEmpty()
+    private fun hurry(new: Set<Int>) {
+        if (!hurried || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hint != null) return
+        val m = context.getSystemService(PerformanceHintManager::class.java) ?: return; val ids = (new + Process.myTid()).take(30).toIntArray()
+        try { val s = m.createHintSession(ids, NEEDS) ?: return; told = { s.reportActualWorkDuration(it) }; hint = AutoCloseable { s.close() }; Log.i(TAG, "hands: ${ids.size} threads hurried") } catch (e: RuntimeException) { Log.w(TAG, "No hints", e) }
+    }
+
     private fun make(gpu: Boolean, hands: Int): HandLandmarker {
         val base = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(if (gpu) Delegate.GPU else Delegate.CPU).build()
         return HandLandmarker.createFromOptions(context, HandLandmarker.HandLandmarkerOptions.builder().setBaseOptions(base).setRunningMode(RunningMode.VIDEO)
@@ -89,10 +107,11 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
 
     private fun failed(gpu: Boolean, e: Throwable): Boolean { Log.w(TAG, "Hand model on ${if (gpu) "GPU" else "CPU"}", e); return false }
 
-    private fun take(image: Image) {
+    /** stamp: when it was taken, by the camera's clock. */
+    private fun take(image: Image, stamp: Long) {
         if (model == null) return
         val shot = spare.poll() ?: return; val t0 = System.nanoTime()
-        shot.taken = Clock.toReal(image.timestamp, SystemClock.elapsedRealtimeNanos(), t0) + toMiddle
+        shot.taken = Clock.toReal(stamp, SystemClock.elapsedRealtimeNanos(), t0) + toMiddle
         waited += (SystemClock.elapsedRealtimeNanos() - shot.taken) / 1e6
         shot.rotation = rotation; shot.over = (camera.orientation - shot.rotation + 360) % 360 == 180      // upside down for the model otherwise
         convert(image, shot.over, shot.rgba); changed += (System.nanoTime() - t0) / 1e6; painted++
@@ -113,7 +132,7 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
         var first: HandLook? = null
         for (n in r.landmarks().indices.reversed()) hand(r.landmarks()[n], r.worldLandmarks().getOrNull(n), taken, turned, over, first, r.handedness().getOrNull(n)?.firstOrNull()?.categoryName() == "Left")?.let { first = it }
         latest.set(first ?: HandLook(taken, null, null, turned))
-        results++; spent += (System.nanoTime() - t0) / 1e6
+        results++; val ns = System.nanoTime() - t0; spent += ns / 1e6; told?.invoke(maxOf(1L, ns))
     }
 
     /** left: as the model says. (Its papers speak of pictures in a mirror; tried on the phone, its "Left" is a left hand here.) */
@@ -155,9 +174,12 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
     /** The camera must have stopped writing before. */
     fun close() {
         reader.setOnImageAvailableListener(null, null); painter.quitSafely(); painter.join(1000)
-        handler.post { reader.close(); for (m in listOf(model, pair)) try { m?.close() } catch (e: RuntimeException) { Log.w(TAG, e) }; model = null; pair = null }
+        handler.post { told = null; hint?.close(); hint = null; reader.close(); for (m in listOf(model, pair)) try { m?.close() } catch (e: RuntimeException) { Log.w(TAG, e) }; model = null; pair = null }
         thread.quitSafely(); thread.join(2000)
     }
 
-    private companion object { const val TAG = "Swapnaut"; const val EDGE = 0.015 }
+    private companion object { const val TAG = "Swapnaut"; const val EDGE = 0.015; const val NEEDS = 20_000_000L }
+    /** For tests: off, to compare. */
+    object Test { @Volatile var hurried = true }
+    private val hurried get() = Test.hurried
 }

@@ -291,9 +291,11 @@ class DeskTest {
 
     @Test fun aSignForWalkingAndBack() {
         val r = Room(); r.desk.panel.set(Settings().with(Choice.ZOOM, 4)); assertEquals(4, r.desk.room)
-        r.sign("horns"); assertEquals("a bit bigger", 2, r.desk.room); assertFalse(r.desk.hidden); assertFalse(r.desk.menu.open); assertEquals("nothing closed or pressed: ${r.log}", 0, r.log.size)
-        for (other in listOf("two", "two", "fist", "crossed")) { r.sign(other); assertEquals(other, 2, r.desk.room) }
-        r.sign("horns"); assertEquals("as chosen", 4, r.desk.room); r.sign("horns", 10); assertEquals("only in passing", 4, r.desk.room)
+        r.sign("horns"); assertEquals("as large as it is", 1, r.desk.room); assertTrue(r.desk.walking); repeat(90) { r.frame() }; assertEquals("windows only faintly", 0.2, r.desk.faint, 0.01); assertFalse(r.desk.hidden); assertFalse(r.desk.menu.open); assertEquals("nothing closed or pressed: ${r.log}", 0, r.log.size)
+        r.go(12, "point", onPage.first, onPage.second); r.go(8, "pinch", onPage.first, onPage.second); r.go(8, "point", onPage.first, onPage.second); assertTrue("nothing there to press: ${r.log}", r.log.isEmpty())
+        for (other in listOf("two", "two", "fist", "crossed")) { r.sign(other); assertEquals(other, 1, r.desk.room) }
+        r.sign("horns"); assertEquals("as chosen", 4, r.desk.room); repeat(90) { r.frame() }; assertEquals(1.0, r.desk.faint, 0.01); r.sign("horns", 5); assertEquals("only in passing", 4, r.desk.room)
+        r.sign("horns"); r.desk.open(7); assertFalse("who opens a window wants to see it", r.desk.walking)
         r.desk.panel.set(Settings().with(Choice.WALK, 0)); r.sign("horns"); assertEquals("switched off", 4, r.desk.room)
     }
 

@@ -80,9 +80,12 @@ object Hand {
     /** Index, middle and ring finger up, the little one bent, wherever the thumb is: the cinema's controls. */
     fun three(w: DoubleArray) = stretch(w, 8) > 1.10 && stretch(w, 12) > 1.10 && stretch(w, 16) > 1.09 && stretch(w, 20) < 1.04
 
-    /** Index and little finger up, the two between them bent, wherever the thumb is: the size for walking.
-     *  (Not recorded from a real hand yet: the ring finger seldom bends all the way beside a stretched little one) */
-    fun horns(w: DoubleArray) = stretch(w, 8) > 1.10 && stretch(w, 20) > 1.10 && stretch(w, 12) < 1.03 && stretch(w, 16) < 1.07 && PinchGate.gap(w, 8, 20) > 0.045
+    /** Index and little finger up, the two between them bent, wherever the thumb is: your room as it is, for walking.
+     *  The user's in the box (1 January 2027): 1.27 0.64 0.59 1.29. What counts is how far the two stand out above the others: no finger bends all the way beside a stretched one */
+    fun horns(w: DoubleArray): Boolean {
+        val up = minOf(stretch(w, 8), stretch(w, 20)); val bent = maxOf(stretch(w, 12), stretch(w, 16))
+        return up > 1.06 && bent < 1.08 && up - bent > 0.12 && PinchGate.gap(w, 8, 20) > 0.04
+    }
 
     /** How far the middle finger's tip is on its own side of the index's (m): about 0.02 side by side, 0.05 apart, under 0 crossed. */
     fun side(w: DoubleArray): Double {
@@ -112,7 +115,7 @@ object Hand {
 
 /* A sign made with the hand: it counts once, when it was held long enough and still (a hand on its way somewhere doesn't mean
    it); then not again until it was gone. */
-class Sign(private val hold: Long) {
+class Sign(private val hold: Long, private val still: Double = 0.08) {
     private var since = 0L; private var seen = 0L; private var done = false; private val from = DoubleArray(3)
     /** Seen just now, or a moment ago. */
     fun on(now: Long) = since != 0L && now - seen <= GONE
@@ -120,7 +123,7 @@ class Sign(private val hold: Long) {
     fun step(shown: Boolean, at: DoubleArray, now: Long): Boolean {
         if (!shown) { if (now - seen > GONE) lost(); return false }
         seen = now
-        if (since == 0L || !done && hypot(at[0] - from[0], at[1] - from[1]) > 0.08) { since = now; at.copyInto(from) }
+        if (since == 0L || !done && hypot(at[0] - from[0], at[1] - from[1]) > still) { since = now; at.copyInto(from) }
         if (done || now - since < hold) return false
         done = true; return true
     }
@@ -194,7 +197,7 @@ class HandPointer {
     fun hornsTaken() { hornsHeld = false }
     fun twoTaken() { twoHeld = false }
     fun crossTaken() { crossHeld = false }
-    private val palmSign = Sign(PALM_HELD); private val twoSign = Sign(TWO_HELD); private val hornsSign = Sign(TWO_HELD); private val threeSign = Sign(TWO_HELD); private val crossSign = Votes(CROSS_CLEAR, CROSS_HELD)
+    private val palmSign = Sign(PALM_HELD); private val twoSign = Sign(TWO_HELD); private val hornsSign = Sign(HORNS_HELD, 0.25); private val threeSign = Sign(TWO_HELD); private val crossSign = Votes(CROSS_CLEAR, CROSS_HELD)
     /** Too near the camera to tell a pinch. */
     var tooClose = false; private set
     /** Until when the cursor is held still after a pinch (ms). */
@@ -389,7 +392,8 @@ class HandPointer {
         const val MEANT = 14.0
         private val PALM = intArrayOf(0, 5, 9, 13, 17)
         const val SURE = 3; const val JUMP = 0.25; const val CLOSE = 0.6
-        const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val CARRY = 1400L; const val FIST = 1000L; const val PALM_HELD = 500L; const val TWO_HELD = 500L; const val CROSS_CLEAR = 230L; const val CROSS_HELD = 450L; const val OPENING = 200L
+        const val KEEP = 150L; const val OTHER = 350L; const val HOLD = 700L; const val CARRY = 1400L; const val FIST = 1000L; const val PALM_HELD = 500L; const val TWO_HELD = 500L; const val HORNS_HELD = 280L;      // (made while walking too, and the user's was seen for a third of a second)
+         const val CROSS_CLEAR = 230L; const val CROSS_HELD = 450L; const val OPENING = 200L
         const val BACK = 120L; const val LOCK = 120L;
         private const val TRAIL = 40; private const val LOOKS = 16; private const val SHAKE = 8.0
         private const val ROUND = 2 * PI * POINTS

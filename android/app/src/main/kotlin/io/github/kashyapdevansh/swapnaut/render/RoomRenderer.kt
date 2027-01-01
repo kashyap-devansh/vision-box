@@ -4,6 +4,8 @@ import android.graphics.SurfaceTexture
 import android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES
 import android.opengl.GLES30.*
 import android.os.SystemClock
+import io.github.kashyapdevansh.swapnaut.core.Stroll
+import io.github.kashyapdevansh.swapnaut.track.RoomTrack
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Booth
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
@@ -386,6 +388,16 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
 
     private val middle = DoubleArray(3); private val a = DoubleArray(3); private val b = DoubleArray(3); private val from = Quat.identity()
     private var pictureTime = 0L
+    private val eyes = Quat.identity(); private val ours = Quat.identity(); private val theirs = DoubleArray(4); private val trackTexture = newTexture(GL_TEXTURE_EXTERNAL_OES); private var trackedBy: RoomTrack? = null
+    val stroll = Stroll(NECK_FORWARD + if (view.vr) CameraAngle.BEHIND else 0.0).also { desk.you.copyInto(it.you) }      // (drawing begins anew, you are where you were)
+    /** Where you are in the room, from who knows it: before draw(). image: see RoomTrack; nudge: so far our direction is to be turned. */
+    fun track(by: RoomTrack?, image: (android.media.Image, Long) -> Unit, nudge: (Double) -> Unit) {
+        if (by !== trackedBy) { trackedBy = by; stroll.anew(); stroll.pins = by?.let { b -> { p -> b.pin(p) } } }; if (by == null) return
+        glActiveTexture(GL_TEXTURE0); val t = by.look(trackTexture, image); if (t == 0L) return; if (t < 0) { val n = stroll.blind(SystemClock.elapsedRealtimeNanos()); if (n != 0.0) nudge(n); return }
+        val at = Clock.toReal(t, SystemClock.elapsedRealtimeNanos(), System.nanoTime()) + toMiddle; if (!head.at(at, ours)) return
+        Quat.axis(0.0, 0.0, 1.0, -rotation * PI / 180, eyes); Quat.mul(ours, eyes, eyes); for (i in 0..3) theirs[i] = by.turn[i].toDouble()
+        val n = stroll.look(at, by.place[0].toDouble(), by.place[1].toDouble(), by.place[2].toDouble(), theirs, ours, eyes); if (n != 0.0) nudge(n)
+    }
     var pictures = 0L; private set
     /** How old the shown picture was when its frame will be seen, in ns. */
     var pictureAge = 0L; private set
@@ -433,14 +445,15 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         fit?.let { drawFit(it); return }
         // The eyes sit in front of and above the neck, so turning moves them a little too
         Quat.rotate(now, 0.0, NECK_UP, -NECK_FORWARD, middle); middle[1] -= NECK_UP
-        desk.frame(SystemClock.elapsedRealtime(), now, middle, look, from, pictureTime / 1_000_000)
+        stroll.hold = desk.cinema.on || desk.inPlace || desk.around || !chosen.on(Choice.STAY); stroll.frame(pictureTime, SystemClock.elapsedRealtime())
+        desk.ground = stroll; desk.frame(SystemClock.elapsedRealtime(), now, middle, look, from, pictureTime / 1_000_000, stroll.you)
         welcome?.frame(SystemClock.elapsedRealtime(), now)
         reel(); place?.prepare(); if (placed > 0) life?.let { place?.pose(it) }
         // Windows you can't see cost nothing: their websites draw, but nobody fetches it
         Quat.rotate(now, 0.0, 0.0, -1.0, p); val half = atan(hypot(view.tanX, view.tanY)) + 0.1
         for (i in desk.windows.indices) {
             val w = desk.windows[i]; val m = w.middle
-            w.seen = w.seated || desk.view.x > 0.01 && (desk.cinema.dark < 0.99 || w === desk.cinema.film) && acos(((m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / w.far).coerceIn(-1.0, 1.0)) < half + hypot(w.right, w.tall / 2)
+            w.seen = w.seated || desk.view.x > 0.01 && (desk.cinema.dark < 0.99 || w === desk.cinema.film) && acos(((m[0] * p[0] + m[1] * p[1] + m[2] * p[2]) / w.away).coerceIn(-1.0, 1.0)) < half + hypot(w.right, w.tall / 2) || w.walked && w.away < 2 && w.clear > 0
             val l = layers[w.id]; if (w.seen && l != null && l.fresh.getAndSet(false)) l.take()
         }
 
@@ -449,7 +462,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         if (shown) {
             glViewport(0, 0, BACK, bh); glBindFramebuffer(GL_FRAMEBUFFER, backFrame[0]); glClear(GL_COLOR_BUFFER_BIT); if (maxOf(dark, round, placed) < 0.999) drawRoom(0.0)
             middle.copyInto(eye); drawPlaceFar(); drawHall(); drawDome(false)
-            if (thin) { glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9); glDisable(GL_BLEND) }
+            if (thin) { glEnable(GL_BLEND); darken(dusk); glDisable(GL_BLEND) }
             glBindTexture(GL_TEXTURE_2D, backTexture); glGenerateMipmap(GL_TEXTURE_2D)
             if (thin) { glUseProgram(soften.id); glUniform1i(soften["t"], 0); glUniformMatrix4fv(soften["m"], 1, false, same, 0)
                 for (i in 0..1) { glBindFramebuffer(GL_FRAMEBUFFER, softFrames[i]); glBindTexture(GL_TEXTURE_2D, if (i == 0) backTexture else softTextures[0]); glUniform2f(soften["way"], if (i == 0) 1f / BACK else 0f, if (i == 0) 0f else 1f / bh); square.draw() } }
@@ -460,13 +473,13 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             if (shown && maxOf(dark, round, placed) < 0.999) drawRoom(if (view.eyes == 1) 0.0 else (0.5 - e) * EYES / view.zoom / ROOM_FAR)
             Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES / view.zoom, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
             // (how bright your room is says nothing about a film)
-            glEnable(GL_BLEND); darken((1 - desk.panel.light.x) * 0.9); drawPlace(.2f); drawHall(); drawDome(e == 1); glEnable(GL_BLEND)
+            glEnable(GL_BLEND); darken(dusk); drawPlace(.2f); drawHall(); drawDome(e == 1); glEnable(GL_BLEND)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
-            for (pass in 0..1) for (i in desk.windows.indices) { val win = desk.windows[i]; if (!covered && win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it, e == 1) } }
+            for (pass in 0..1) for (i in desk.drawn.indices) { val win = desk.drawn[i]; if (!covered && win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it, e == 1) } }
             gather()
             if (!covered) drawBooth(); drawGate(); if (!desk.searching) drawKeys(); drawMenu(); drawPanel(); drawDial(); if (desk.searching) drawKeys(); drawRest(); drawCall()
             val win = desk.at
-            if (desk.hand.visible) { drawHand((win?.far ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.far ?: 2.0) * 0.97, desk.hand.otherRoom) }
+            if (desk.hand.visible) { drawHand((win?.away ?: 2.0) * 0.97, desk.hand.room); if (desk.hand.other) drawHand((win?.away ?: 2.0) * 0.97, desk.hand.otherRoom) }
             if (win != null && desk.finds.x > 0.01) {
                 val x = (desk.u - WebWindow.W / 2).toFloat(); val y = (desk.v - WebWindow.H / 2).toFloat()
                 on(ring, win, x, y, 60f * big, 60f * big, desk.finds.x); glUniform1f(ring["big"], big); three(ring["tint"], BRIGHT[chosen[Choice.COLOUR]]); glUniform2f(ring["at"], x, y); glUniform1f(ring["near"], desk.near.x.toFloat()); glUniform1f(ring["down"], desk.press.x.toFloat()); sheet.draw()
@@ -491,6 +504,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         }
     }
 
+    /** The room as dark as chosen; never while you walk. */
+    private val dusk get() = (1 - desk.panel.light.x) * 0.9 * (1 - desk.road.x.coerceIn(0.0, 1.0))
     private fun darken(k: Double) { if (k <= 0.004) return; glUseProgram(dim.id); glUniformMatrix4fv(dim["m"], 1, false, same, 0); glUniform1f(dim["show"], k.coerceIn(0.0, 1.0).toFloat()); square.draw() }
     /** A light at a place in the room, always facing you. half: metres; turned: how its rays stand. */
     private fun light(x: Double, y: Double, z: Double, half: Double, show: Double, rays: Float, warm: Float) {
@@ -597,9 +612,10 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         val a = angle ?: DEFAULT; val full = view.filling(minOf(-a.left, a.right)); val t = SystemClock.elapsedRealtime(); val before = zoom.x
         // (the cinema fills all the box shows by itself: nothing has to be made larger)
         val how = if (fit != null || welcome != null || !desk.peeking && (desk.around || desk.inPlace && placed > .5 || desk.cinema.run { on && !leaving && dark > 0.6 })) 1 else desk.room
-        zoom.to = when (how) { 0 -> USUAL; 1 -> 1.0; 4 -> full.pow(0.85); else -> full.pow((how - 1) / 4.0) }
+        fun size(n: Int) = when (n) { 0 -> USUAL; 1 -> 1.0; 4 -> full.pow(0.85); else -> full.pow((n - 1) / 4.0) }
+        zoom.to = size(how); val own = size(chosen[Choice.ZOOM])
         val first = zoomAt == 0L; if (first) zoom.set(zoom.to) else zoom.step((t - zoomAt).coerceAtMost(100)); zoomAt = t
-        if (first || zoom.x != before) { view.zoom = zoom.x; desk.larger(zoom.x) }
+        if (first || zoom.x != before) { view.zoom = zoom.x; desk.larger(zoom.x, if (fit != null || welcome != null) zoom.x else own) }
     }
     private fun reshape(l: Lens) { view.lens = l; screens.forEach { it.close() }; screens = List(view.eyes) { view.mesh(it).let { m -> Mesh(m.vertices, m.indices, 2, 2) } } }
     /** Stays before your eyes however you turn: it's about the box, not the room. */
@@ -644,13 +660,13 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     }
 
     private fun drawWindow(win: WebWindow, l: Layer, right: Boolean) {
-        val c = desk.cinema; val show = win.shown.x * desk.view.x * (if (!c.on) 1.0 else if (win === c.film) c.shown * (1 - c.veil) else 1 - c.dark) * (welcome?.reveal(win.id) ?: 1.0) * (if (c.on || desk.reel?.id == win.id && desk.around) 1 - desk.peek.x.coerceIn(0.0, 1.0) else 1.0) * (if (win.playing) 1.0 else 1 - desk.aside.x.coerceIn(0.0, 1.0)) * (if (desk.reel?.id == win.id) 1.0 else 1 - round) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        val c = desk.cinema; val show = win.shown.x * win.clear * desk.faint * desk.view.x * (if (!c.on) 1.0 else if (win === c.film) c.shown * (1 - c.veil) else 1 - c.dark) * (welcome?.reveal(win.id) ?: 1.0) * (if (c.on || desk.reel?.id == win.id && desk.around) 1 - desk.peek.x.coerceIn(0.0, 1.0) else 1.0) * (if (win.playing) 1.0 else 1 - desk.aside.x.coerceIn(0.0, 1.0)) * (if (desk.reel?.id == win.id) 1.0 else 1 - round) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
         if (show <= 0.002) return
         val corner = if (win.seated) 3f else if (thin) 48f else 36f; val round = if (thin) 48f else 60f
         glBindTexture(GL_TEXTURE_2D, pageOf(win))
         val high = (c.high * (if (win.seated) c.open else 1.0)).toFloat(); val broad = (c.broad * (if (win.seated) c.wide else 1.0)).toFloat()
         if (!win.seated && win.bare.x > 0.004 && (win !== c.film || c.high > 0.99)) {
-        val bare = win.bare.x.coerceIn(0.0, 1.0)
+        val bare = if (win.rear) 0.0 else win.bare.x.coerceIn(0.0, 1.0)
         val out = if (thin) 0f else 24f; on(glow, win, 0f, 20f, w2 + 300, h2 + 300, show * bare * (if (thin) 0.45 else 1.0)); glUniform2f(glow["area"], w2 + out, h2 + out); glUniform1f(glow["corner"], round); glUniform1f(glow["edge"], if (thin) 0f else edge); sheet.draw()
 
         val glass = if (thin) slim else glass; if (thin) { on(glass, win, 0f, 44f, w2 + 8, h2 + 160, show * bare); glUniform1f(glass["tools"], win.tools.x.toFloat()); glUniform1f(glass["pill"], l.pill) } else on(glass, win, 40f, 40f, w2 + 100, h2 + 128, show * bare); glUniform1i(glass["ink"], 1); glUniform1i(glass["room"], 2)
@@ -662,12 +678,12 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         }
 
         // A 3D video: each eye its own. (While the cinema opens it's still a picture as any other)
-        val reel = desk.reel; val m = moving; if (reel != null && reel.id == win.id && m != null && m.there && (!win.seated || c.calm || reel.cut.around)) {
+        val reel = desk.reel; val m = moving; if (reel != null && reel.id == win.id && m != null && m.there && (!win.seated || c.calm || reel.cut.around) && !win.rear) {
             on(reelLook, win, 0f, 0f, w2 + 4, h2 + 4, show); reeled(reelLook, m, reel.cut, right, l.texture, !reel.cut.around); glUniform2f(reelLook["area"], w2, h2); glUniform1f(reelLook["corner"], corner); glUniform1f(reelLook["lamp"], 1f); sheet.draw(); return
         }
         on(paper, win, 0f, if (win === c.film && win.seated) (c.low * h2).toFloat() else 0f, (w2 + 4) * (if (win === c.film) broad else 1f), (h2 + 4) * (if (win === c.film) high else 1f), show); glUniform2f(paper["area"], w2, h2); glUniform1f(paper["warm"], (if (win === c.film && win.seated) c.warmth else 0.0).toFloat()); glUniform1f(paper["corner"], corner); glUniform1i(paper["room"], 2); glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, blurred); glActiveTexture(GL_TEXTURE0); glUniform2f(paper["size"], pw.toFloat(), ph.toFloat()); glUniform1f(paper["see"], if (win.seated) 0f else chosen.see.toFloat()); fun s(at: Long) = (at - Cinema.SPARK) / 1000f
         if (win === c.film && win.seated && c.piecing) glUniform3f(paper["built"], c.gathering / 1000f, s(Cinema.LANDS), s(Cinema.GROWN)) else glUniform3f(paper["built"], 0f, 0f, 0f)
-        glUniform1f(paper["ready"], if (l.pages > 0) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
+        glUniform1f(paper["ready"], if (l.pages > 0 && !win.rear) 1f else 0f); glUniform1f(paper["lamp"], (if (chosen.on(Choice.DIM)) 0.72 + 0.28 * win.front.x else 1.0).toFloat())
         val age = ((time - win.touchAt) / 380f).coerceIn(0f, 1f)       // a ripple where you touched
         glUniform4f(paper["touched"], win.touchU.toFloat() - w2, win.touchV.toFloat() - h2, 20 + 80 * (1 - (1 - age) * (1 - age)), 1 - age); sheet.draw()
     }

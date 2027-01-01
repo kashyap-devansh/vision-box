@@ -51,6 +51,9 @@ class Store(context: Context) {
     var askedOver: Boolean
         get() = prefs.getBoolean("asked over", false)
         set(v) { prefs.edit().putBoolean("asked over", v).apply() }
+    var askedWalks: Boolean
+        get() = prefs.getBoolean("asked walks", false)
+        set(v) { prefs.edit().putBoolean("asked walks", v).apply() }
     var askedHush: Boolean
         get() = prefs.getBoolean("asked hush", false)
         set(v) { prefs.edit().putBoolean("asked hush", v).apply() }

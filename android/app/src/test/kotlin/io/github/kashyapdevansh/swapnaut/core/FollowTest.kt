@@ -56,7 +56,7 @@ class FollowTest {
     @Test fun theOthersStayWhereTheyAre() {
         val r = Room(); val a = r.desk.windows[0]; val b = r.desk.open(2); r.go(1500); r.desk.open(3); r.go(1500); val was = b.yaw
         assertTrue(abs(a.yaw) > 0.3); r.button(a, WebWindow.Part.FOLLOW); assertTrue(a.follow); val aside = a.yaw; assertEquals("where it was", aside, a.yaw, 0.02)
-        r.look(1.5); r.go(1500); assertEquals(was, b.yaw, 0.02); assertEquals("beside you, as before", 1.5 + aside, a.yaw, 0.05); assertTrue("nearer", a.far < b.far)
+        r.look(1.5); r.go(1500); assertEquals(was, b.yaw, 0.02); assertEquals("beside you, as before", 1.5 + aside, a.yaw, 0.05); assertEquals("no nearer than before", b.far, a.far, 0.01)
         r.look(0.0); r.go(1500); assertEquals(aside, a.yaw, 0.05)
     }
 

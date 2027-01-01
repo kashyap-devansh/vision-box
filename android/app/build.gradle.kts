@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.kashyapdevansh.swapnaut"
         minSdk = 28
         targetSdk = 37
-        versionCode = 105
-        versionName = "0.33.0"
+        versionCode = 113
+        versionName = "0.34.7"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "COMMIT", "\"${commit.get()}\"")
     }
@@ -71,6 +71,7 @@ dependencies {
         // For models that come later from the Play Store; ours is in the app. They'd start with the phone and add permissions
         exclude(group = "com.google.android.play"); exclude(group = "androidx.work")
     }
+    implementation(libs.arcore)      // where you are in the room; does nothing where the phone can't
     implementation(libs.media3)      // plays the user's own videos
     testImplementation(libs.junit)
 }

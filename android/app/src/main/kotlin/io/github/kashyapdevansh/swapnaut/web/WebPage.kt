@@ -27,6 +27,7 @@ import android.view.WindowManager
 import android.webkit.ValueCallback
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -226,6 +227,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
                 if (full != null) { done.onCustomViewHidden(); return }
                 full = v; fullDone = done; web?.visibility = View.INVISIBLE; box.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
             }
+            /** Copy-protected music: Spotify plays no whole songs without it. Nothing else, and nobody else. */
+            override fun onPermissionRequest(r: PermissionRequest) { val p = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID; if (p in r.resources && r.origin.scheme == "https" && r.origin.host == "open.spotify.com") r.grant(arrayOf(p)) else r.deny() }
             override fun onReceivedIcon(v: WebView, icon: Bitmap?) { val u = v.url; if (icon != null && u != null) out.sign(u, icon) }
             override fun onShowFileChooser(v: WebView, chosen: ValueCallback<Array<Uri>>, params: FileChooserParams) = out.choose(params, chosen)
             override fun onReceivedTitle(v: WebView, t: String?) { title = t ?: ""; tell() }

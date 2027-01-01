@@ -15,7 +15,7 @@ class App(val id: String, val name: String, val url: String, val color: Int) {
             App("cinema", "Cinema", "swapnaut:cinema", 0xffb36b),
             App("dinosaurs", "Dinosaur world", "swapnaut:dinosaurs", 0x9fc48a),
             App("browser", "Browser", "https://www.google.com/", 0x5ab0ff),
-            App("spotify", "Spotify", "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M", 0x1ed760),
+            App("spotify", "Spotify", "https://open.spotify.com/", 0x1ed760),
             App("whatsapp", "WhatsApp", "https://web.whatsapp.com/", 0x25d366),
             App("instagram", "Instagram", "https://www.instagram.com/", 0xff5f8f),
             App("music", "YouTube Music", "https://music.youtube.com/", 0xff5a5a),
@@ -23,7 +23,7 @@ class App(val id: String, val name: String, val url: String, val color: Int) {
             App("cricinfo", "Cricinfo", "https://www.espncricinfo.com/", 0x3ba7e8),
             App("wikipedia", "Wikipedia", "https://en.m.wikipedia.org/wiki/Main_Page", 0xe8e8ee),
             App("imdb", "IMDb", "https://m.imdb.com/", 0xf5c518),
-            App("maps", "Maps", "https://www.openstreetmap.org/", 0x8fd17f),
+            App(MAPS, "Google Maps", "https://www.google.com/maps", 0x8fd17f),
             App("amazon", "Amazon", "https://www.amazon.in/", 0xff9d2e),
             App("flipkart", "Flipkart", "https://www.flipkart.com/", 0xffd53b),
             App("ndtv", "NDTV", "https://www.ndtv.com/", 0xff5a5a),
@@ -31,7 +31,7 @@ class App(val id: String, val name: String, val url: String, val color: Int) {
             App("excalidraw", "Excalidraw", "https://excalidraw.com/", 0x8f8bff),
             App("photopea", "Photopea", "https://www.photopea.com/", 0x1fcdb8),
         )
-        const val YOUTUBE = "youtube"; const val GALLERY = "gallery"; const val CINEMA = "cinema"; const val DINOSAURS = "dinosaurs"
+        const val YOUTUBE = "youtube"; const val MAPS = "maps"; const val GALLERY = "gallery"; const val CINEMA = "cinema"; const val DINOSAURS = "dinosaurs"
         /** Of this one there may be several. */
         const val BROWSER = "browser"
         /** A website the user keeps in the menu. */

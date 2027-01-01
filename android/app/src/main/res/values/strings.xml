@@ -61,14 +61,14 @@
     <string name="set_welcome_do">Watch it again</string>
     <string name="set_undo">Back to how it was</string>
     <string name="privacy_camera">Camera</string>
-    <string name="privacy_camera_is">Its pictures show your room and find your hand. They never leave your phone and are never saved.</string>
+    <string name="privacy_camera_is">Its pictures show your room and find your hand. They never leave your phone and are never saved. Where you are in the room is found by Google Play Services for AR, on your phone too; the setting “Windows stay in the room” switches that off.</string>
     <string name="privacy_net">Internet</string>
     <string name="privacy_net_is">Only the websites you open. They see what they would see in any browser. Android’s own browser part may ask Google whether a website is dangerous.</string>
     <string name="privacy_kept">Kept on this phone</string>
     <string name="privacy_kept_is">Your open windows, your own websites, the last video, where your own videos stopped, how often you open which app, what websites remember, your VR box and these settings. The gallery only shows your photos and videos: nothing is copied or sent.</string>
     <string name="privacy_count">Swapnaut itself</string>
     <string name="privacy_count_is">No account, no ads of its own, and nobody counts what you do.</string>
-    <string name="about_safe_is">Sit down while the box is on. Stop if you feel unwell. Not for young children, and never while walking outside.</string>
+    <string name="about_safe_is">Sit while the box is on, or walk slowly in a room where nothing can trip you. Stop if you feel unwell. Not for young children, and never while walking outside.</string>
     <string name="rest_title">Time for a short break</string>
     <string name="rest_do">%1$d min have passed. Take the box off and look into the distance</string>
     <string name="set_privacy_do">What leaves your phone</string>
@@ -95,6 +95,11 @@
     <string name="set_glow_do">In the colours of the page</string>
     <string name="set_dim">Dim the other windows</string>
     <string name="set_dim_do">The one you use stays bright</string>
+    <string name="set_stay">Windows stay in the room</string>
+    <string name="set_stay_do">Walk around them and through them</string>
+    <string name="walk_ask">Walk around your windows?</string>
+    <string name="walk_ask_why">Then windows stay at their place in the room while you walk. This needs “Google Play Services for AR” from the Play Store. It works on your phone and uses the camera.</string>
+    <string name="walk_ask_yes">Get it</string>
     <string name="set_size">Window size</string>
     <string name="set_size_do">Open and new windows</string>
     <string name="set_far">Distance</string>
@@ -244,7 +249,7 @@
     <string name="hush_ask_why">Otherwise it covers the room when somebody calls. The phone\'s settings open now: choose Swapnaut, switch it on, come back and tap VR box again.\n\nWhile you are in the room, Swapnaut shows the call and rings, and other banners stay away too. As soon as you leave, everything is as before.</string>
     <string name="hush_ask_yes">Open settings</string>
     <string name="sign_walk">Index and little finger up</string>
-    <string name="sign_walk_do">Room size for walking, and back</string>
+    <string name="sign_walk_do">See your real room to walk, and back</string>
     <string name="set_calls_look">Choose how they look</string>
     <string name="set_calls_in">Calls in the box</string>
     <string name="call_sample">Asha Verma</string>

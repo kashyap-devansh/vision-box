@@ -30,6 +30,10 @@ class HeadSensor(context: Context, private val track: HeadTrack) : SensorEventLi
     private val raw = FloatArray(4)
     private val upright = doubleArrayOf(-sqrt(0.5), 0.0, 0.0, sqrt(0.5))   // the sensors' world has z up, ours y
 
+    /** Turned so far to the left, because the camera says so (radians). */
+    fun nudge(a: Double) { synchronized(this) { nudged += a } }
+    private var nudged = 0.0
+
     val available get() = gravity != null && gyro != null
 
     fun start() {
@@ -56,7 +60,7 @@ class HeadSensor(context: Context, private val track: HeadTrack) : SensorEventLi
             Sensor.TYPE_ACCELEROMETER -> fusion.gravity(t, x, y, z)
             Sensor.TYPE_GYROSCOPE -> {
                 drift.gyro(t, x, y, z); fusion.gyro(t, x, y, z); track.gyro(t, x, y, z)
-                if (fusion.ready) { fusion.q.copyInto(q); said = Quat.yaw(q); drift.correct(t, q); track.add(t, q) }
+                if (fusion.ready) { fusion.q.copyInto(q); said = Quat.yaw(q); synchronized(this) { drift.nudge(nudged); nudged = 0.0 }; drift.correct(t, q); track.add(t, q) }
             }
             else -> {
                 SensorManager.getQuaternionFromVector(raw, e.values)   // w first

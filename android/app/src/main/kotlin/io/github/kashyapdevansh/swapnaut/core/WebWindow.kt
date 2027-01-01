@@ -2,6 +2,7 @@ package io.github.kashyapdevansh.swapnaut.core
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
@@ -46,7 +47,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     var size = 1.0; private set(v) { field = v; if (!seated) scale = usual * v }
     val turn = Quat.identity(); val middle = DoubleArray(3)
     /** How round it is: usually it bends around you. Bent more, it's a slice of a smaller cylinder, whose middle is here. */
-    private val round = bend; val bend get() = if (round != null) round * less else far; val axis = DoubleArray(3)
+    private val round = bend; val bend get() = if (round != null) round * less else far + (bent - far) * twist.x; val axis = DoubleArray(3)
     var u = 0.0; private set; var v = 0.0; private set
     private val q = Quat.identity(); private val d = DoubleArray(3); private val o = DoubleArray(3); private val undo = Quat.identity()
 
@@ -71,25 +72,83 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     private val toYaw = Spring(0.0, 0.45, 0.85); private val toPitch = Spring(0.0, 0.45, 0.85); private val toFar = Spring(far, 0.45)
     private val hurryYaw = Spring(0.0, 0.09); private val hurryPitch = Spring(0.0, 0.09); private var gliding = false; private var hurry = false
 
+    // It stays where it is in the room, while you walk (see Stroll). off: from you to where you stood when it got its place;
+    // all else, its directions and distance too, is still told from there. Gone to by hand or called before you, it gets a new place:
+    // then it turns to face you (twist: 1 as it stood, 0 done) and takes on the roundness for its new distance
+    private val off = DoubleArray(3); private val stood = DoubleArray(3); private val you = DoubleArray(3)
+    private val twist = Spring(0.0, 0.5); private val held = Quat.identity(); private var bent = far
+    /** You've walked since it got its place. */
+    var walked = false; private set
+    /** You're somewhere else now than when it got its place (also while it's the cinema's). */
+    val strolled get() = hypot(hypot(stood[0] - you[0], stood[1] - you[1]), stood[2] - you[2]) > 0.01
+    /** You've really gone somewhere else since: nobody but your hand or your fist moves it any more. */
+    val rooted get() = !follow && !seated && hypot(hypot(stood[0] - you[0], stood[1] - you[1]), stood[2] - you[2]) > ROOTED
+    /** Pinned or unpinned: as far from you as it is, whatever back is from now on. */
+    fun settle(back: Double) { val w = walked; home(); val d = if (w) far else toFar.to; goalFar = d / back; this.back = back; toFar.to = d }
+    /** How far its middle is from you now. */
+    val away get() = if (walked) sqrt(middle[0] * middle[0] + middle[1] * middle[1] + middle[2] * middle[2]) else far
+    /** So much of it is to be seen: right before your face it fades away, and you walk through it. */
+    var clear = 1.0; private set
+    /** You stand behind it. */
+    var rear = false; private set
+    /** What holds it to the room; where it stands by its own numbers. */
+    val stay = Stay()
+    fun stands(out: DoubleArray) { for (i in 0..2) out[i] = you[i] + middle[i] }
+    /** Every frame: where you are in the room. along: it comes with you. */
+    fun keep(at: DoubleArray, along: Boolean) {
+        at.copyInto(you); if (seated) return
+        if (along) { if (walked) home(); at.copyInto(stood); return }
+        var new = false; var far = 0.0
+        for (i in 0..2) { val o = stood[i] - at[i]; if (abs(o - off[i]) > 1e-6) new = true; off[i] = o; far += o * o }
+        if (new) { walked = far > 1e-8; if (!walked) off.fill(0.0); put(yaw, pitch, true) }
+    }
+    /** From now on its place is told from where you are now. It stays where it is, but turns to you. */
+    fun home() {
+        if (!walked) return
+        val m = away; turn.copyInto(held); bent = bend
+        if (m > 0.05) { yaw = atan2(-middle[0], -middle[2]); pitch = asin((middle[1] / m).coerceIn(-1.0, 1.0)).coerceIn(-steep, steep) }
+        far = m.coerceAtLeast(0.05); val to = toFar.to; toFar.set(far); toFar.to = to
+        off.fill(0.0); you.copyInto(stood); walked = false; gliding = false; twist.set(1.0); twist.to = 0.0; put(yaw, pitch, true)
+    }
+    /** In your hand: as far as it is now, that's how far it's meant to be. */
+    fun take() { if (!walked) return; home(); back = 1.0; distance(far) }
+    private val goal = DoubleArray(3)
+    /** Where it's going, or is, as seen from where you are now. */
+    private fun ahead() { val y = told; val p = toldPitch; val f = toFar.to; goal[0] = off[0] - sin(y) * cos(p) * f; goal[1] = off[1] + sin(p) * f; goal[2] = off[2] - cos(y) * cos(p) * f }
+    private fun goalAway(): Double { ahead(); return sqrt(goal[0] * goal[0] + goal[1] * goal[1] + goal[2] * goal[2]).coerceAtLeast(0.3) }
+    private val told get() = if (gliding) (if (hurry) hurryYaw else toYaw).to else yaw
+    private val toldPitch get() = if (gliding) (if (hurry) hurryPitch else toPitch).to else pitch
+    /** How near you are to its sheet, and on which side. eye: as in meet(). */
+    fun near(eye: DoubleArray) {
+        if (!walked) { clear = 1.0; rear = false; return }
+        undo[0] = -turn[0]; undo[1] = -turn[1]; undo[2] = -turn[2]; undo[3] = turn[3]
+        Quat.rotate(undo, eye[0] - axis[0], eye[1] - axis[1], eye[2] - axis[2], o); val bend = bend; val r = hypot(o[0], o[2])
+        val a = atan2(o[0], -o[2]); rear = r > bend && abs(a) < PI / 2
+        val w = a.coerceIn(-W / 2 * scale / bend, W / 2 * scale / bend); val h = o[1].coerceIn(-H / 2 * scale, H / 2 * scale)
+        val x = o[0] - sin(w) * bend; val y = o[1] - h; val z = o[2] + cos(w) * bend; val k = ((sqrt(x * x + y * y + z * z) - GONE) / (WHOLE - GONE)).coerceIn(0.0, 1.0)
+        clear = k * k * (3 - 2 * k)
+    }
+
     init { put(0.0, 0.0) }
 
     /** It's the cinema's screen now: it has its place there, and nothing moves it, until stand(). */
     var seated = false; private set
     /** shift: from you to the middle its curve goes round (right, up, back), if that isn't you. */
-    fun sit(far: Double, wide: Double, yaw: Double, pitch: Double, shift: DoubleArray? = null) { seated = true; this.shift = shift; this.far = far; scale = wide / W; put(yaw, pitch) }
-    fun stand() { if (!seated) return; seated = false; shift = null; axis.fill(0.0); far = toFar.x; scale = usual * size; put(yaw, pitch) }
+    fun sit(far: Double, wide: Double, yaw: Double, pitch: Double, shift: DoubleArray? = null) { if (!seated) { keptYaw = this.yaw; keptPitch = this.pitch; off.fill(0.0); walked = false; twist.set(0.0) }; seated = true; this.shift = shift; this.far = far; scale = wide / W; put(yaw, pitch) }
+    fun stand() { if (!seated) return; seated = false; shift = null; axis.fill(0.0); far = toFar.x; scale = usual * size; put(keptYaw, keptPitch, true) }
+    private var keptYaw = 0.0; private var keptPitch = 0.0
 
     private var shift: DoubleArray? = null
 
     /** Where it's going, or is. */
-    val goalYaw get() = if (gliding) (if (hurry) hurryYaw else toYaw).to else yaw
+    val goalYaw get() = if (!walked) told else { ahead(); atan2(-goal[0], -goal[2]) }
     /** How far it is by your own choice; in the upper row it stands a little further back (so many times as far). */
     var goalFar = far; private set
     var back = 1.0; set(v) { if (field != v) { field = v; toFar.to = goalFar * v } }
-    val goalPitch get() = if (gliding) (if (hurry) hurryPitch else toPitch).to else pitch
+    val goalPitch get() = if (!walked) toldPitch else { ahead(); atan2(goal[1], hypot(goal[0], goal[2])) }
     /** From the middle to its left and right ends, with what's beside it, as an angle. */
     // (tilted up or down, its corners reach further round than its middle)
-    private fun round(px: Double, pitch: Double): Double { val a = px * pixel; val p = abs(pitch); return atan2(sin(a), cos(a) * cos(p) - H / 2 * pixel * sin(p)) }
+    private fun round(px: Double, pitch: Double): Double { val a = (px * pixel).coerceAtMost(1.4); val p = abs(pitch); return atan2(sin(a), cos(a) * cos(p) - H / 2 * pixel * sin(p)) }
     val left get() = left(goalPitch)
     val right get() = right(goalPitch)
     fun left(pitch: Double) = round(W / 2 + 30.0, pitch)
@@ -97,12 +156,12 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     /** Its own place, from where all places are counted (see Desk). */
     var spotYaw = 0.0; var spotPitch = 0.0
     /** A pixel, as an angle. */
-    val pixel get() = usual * grow.to / toFar.to
-    val tall get() = (H + 200) * usual * grow.to / toFar.to
+    val pixel get() = usual * grow.to / (if (walked) goalAway() else toFar.to)
+    val tall get() = (H + 200) * pixel
 
     /** Goes there by itself. quick: it's in your hand. */
     fun glide(yaw: Double, pitch: Double, quick: Boolean = false) {
-        if (seated) return
+        if (seated) return; if (walked) home()
         val y = if (quick) hurryYaw else toYaw; val p = if (quick) hurryPitch else toPitch
         if (!gliding || hurry != quick) { y.set(this.yaw); p.set(this.pitch) }
         gliding = true; hurry = quick
@@ -114,6 +173,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         if (grow.x != grow.to) size = grow.step(dt)
         if (toFar.x != toFar.to) { val f = toFar.step(dt); if (!seated) { far = f; put(yaw, pitch, true) } }
         if (gliding && !seated) { val y = if (hurry) hurryYaw else toYaw; val p = if (hurry) hurryPitch else toPitch; put(y.step(dt), p.step(dt), true); gliding = y.x != y.to || p.x != p.to }
+        if (twist.x != twist.to) { twist.step(dt); if (!seated) put(yaw, pitch, true) }
         shown.step(dt); awake.step(dt); light.step(dt); grip.step(dt); front.step(dt); tools.step(dt); bare.step(dt)
     }
 
@@ -121,10 +181,15 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
     fun set(size: Double, far: Double) { grow.set(size.coerceIn(SMALLEST, BIGGEST)); this.size = grow.x; goalFar = far.coerceIn(NEAREST, FARTHEST); toFar.set(goalFar * back); this.far = toFar.x; put(yaw, pitch) }
 
     fun put(yaw: Double, pitch: Double, glides: Boolean = false) {
-        if (!glides) gliding = false
+        if (!glides) { gliding = false; if (!seated) { off.fill(0.0); you.copyInto(stood); walked = false; twist.set(0.0) } }
         this.yaw = yaw; this.pitch = pitch.coerceIn(-steep, steep)
         Quat.axis(0.0, 1.0, 0.0, this.yaw, turn); Quat.axis(1.0, 0.0, 0.0, this.pitch, q); Quat.mul(turn, q, turn)
         Quat.rotate(turn, 0.0, 0.0, -far, middle)
+        if (round == null) {
+            if (walked) for (i in 0..2) middle[i] += off[i]
+            if (twist.x > 0.0) Quat.slerp(turn, held, twist.x.coerceAtMost(1.0), turn)
+            if (walked || twist.x > 0.0) { Quat.rotate(turn, 0.0, 0.0, bend, axis); for (i in 0..2) axis[i] += middle[i] } else axis.fill(0.0)
+        }
         shift?.let { Quat.rotate(turn, it[0], it[1], it[2], axis); for (i in 0..2) middle[i] += axis[i] }
         // (leaning back, like a board on a desk)
         if (round != null) { Quat.axis(1.0, 0.0, 0.0, -tilt, q); Quat.mul(turn, q, turn); Quat.rotate(turn, 0.0, 0.0, bend, axis); for (i in 0..2) axis[i] += middle[i] }
@@ -136,7 +201,7 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         undo[0] = -turn[0]; undo[1] = -turn[1]; undo[2] = -turn[2]; undo[3] = turn[3]
         Quat.rotate(undo, dir[0], dir[1], dir[2], d); Quat.rotate(undo, eye[0] - axis[0], eye[1] - axis[1], eye[2] - axis[2], o); val bend = bend
         val a = d[0] * d[0] + d[2] * d[2]; val b = o[0] * d[0] + o[2] * d[2]; val c = o[0] * o[0] + o[2] * o[2] - bend * bend
-        if (a < 1e-4 || c >= 0 && (round == null || b > 0 || b * b < a * c)) return false      // straight up or down, or past the cylinder
+        if (a < 1e-4 || c >= 0 && (b > 0 || b * b < a * c)) return false      // straight up or down, or past the cylinder
         val t = (sqrt(b * b - a * c) - b) / a
         u = atan2(o[0] + d[0] * t, -(o[2] + d[2] * t)) * bend / scale + W / 2.0; v = H / 2.0 - (o[1] + d[1] * t) / scale
         return abs(v) < 4 * W
@@ -191,6 +256,8 @@ class WebWindow(halfW: Double, far: Double, val id: Int = 0, val app: String? = 
         const val SMALLEST = 0.6; const val BIGGEST = 1.5; const val STEP = 1.12
         /** From its middle down to below its handle. */
         const val BELOW = GRAB_Y + 38 - H / 2
+        /** From here (m) to its sheet it's whole, and gone. */
+        const val WHOLE = 0.5; const val GONE = 0.16; const val ROOTED = 0.3
         const val NEAREST = 1.0; const val FARTHEST = 4.0
     }
 }

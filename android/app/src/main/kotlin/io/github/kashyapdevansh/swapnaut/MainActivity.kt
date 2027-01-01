@@ -15,6 +15,8 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import com.google.ar.core.ArCoreApk
+import com.google.ar.core.exceptions.UnavailableException
 import io.github.kashyapdevansh.swapnaut.core.App
 import io.github.kashyapdevansh.swapnaut.core.Choice
 
@@ -25,7 +27,7 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        vr = state?.getBoolean(RoomActivity.VR) ?: true
+        vr = state?.getBoolean(RoomActivity.VR) ?: true; ArCoreApk.getInstance().checkAvailability(this)      // (the first answer takes a while)
         setContentView(R.layout.main)
         findViewById<TextView>(R.id.version).text = version()
         findViewById<View>(R.id.about).setOnClickListener { about() }
@@ -49,6 +51,7 @@ class MainActivity : Activity() {
 
     private fun enter(vr: Boolean) {
         this.vr = vr
+        if (vr && !fit && walks()) return
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open(vr, false)
         else requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA)
     }
@@ -98,6 +101,15 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.over_ask).setMessage(R.string.over_ask_why).setPositiveButton(R.string.hush_ask_yes) { _, _ -> store.askedOver = true
             try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null))) } catch (_: android.content.ActivityNotFoundException) { then() } }
             .setNegativeButton(R.string.call_ask_no) { _, _ -> store.askedOver = true; then() }.show()
+    }
+    /** Once: what tells the app where you are in the room comes from the Play Store, if it isn't there yet. True: the user is being asked. */
+    private fun walks(): Boolean {
+        if (store.askedWalks || !store.settings.on(Choice.STAY)) return false
+        val a = ArCoreApk.getInstance().checkAvailability(this); if (a != ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED && a != ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD) return false
+        fun on() { store.askedWalks = true; enter(vr) }
+        AlertDialog.Builder(this).setTitle(R.string.walk_ask).setMessage(R.string.walk_ask_why).setOnCancelListener { }.setNegativeButton(R.string.call_ask_no) { _, _ -> on() }
+            .setPositiveButton(R.string.walk_ask_yes) { _, _ -> store.askedWalks = true; try { if (ArCoreApk.getInstance().requestInstall(this, true) == ArCoreApk.InstallStatus.INSTALLED) enter(vr) } catch (_: UnavailableException) { enter(vr) } }.show()
+        return true
     }
     /** Here no room is on the screen: calls come as always, whatever happened before. */
     override fun onResume() { super.onResume(); Hush(this).off() }
