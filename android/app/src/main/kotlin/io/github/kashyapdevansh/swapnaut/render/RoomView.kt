@@ -367,8 +367,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     @Volatile var leaving: () -> Double? = { null }
     /** What lies before everything else: that you're about to leave, or that what you see of the room isn't now. */
     private fun notice(r: RoomRenderer, came: Boolean) {
-        val now = SystemClock.elapsedRealtime(); if (came) watch.came(now)
-        val was = watch.stale; val stale = (!pattern || frozen) && fit == null && (watch.frame(now) || stopped != null); r.stale = stale
+        val now = SystemClock.elapsedRealtime(); val was = watch.stale; if (came) watch.came(now)
+        val stale = (!pattern || frozen) && fit == null && (watch.frame(now) || stopped != null); r.stale = stale
         if (watch.stale != was) Log.i(TAG, if (was) "The camera's pictures come again" else "The camera's picture stands still")
         // (it says it runs, but nothing comes: opened anew, now and then)
         if (watch.stale && stopped == null && now - maxOf(watch.since, askedAgain) > 3000) { askedAgain = now + 4000; roomCamera.retry() }
@@ -467,7 +467,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         drawFit(r); drawSay(r); drawBars(r); drawMenus(r); drawKeys(r)
         r.track(roomCamera.track, { i, t -> hands?.give(i, t) ?: i.close() }, nudge)
         val look = hands?.latest?.getAndSet(null)
-        val came = fresh.getAndSet(false) && !frozen; notice(r, came)
+        val new = fresh.getAndSet(false); val came = new && !frozen; notice(r, came)
+        if (new && frozen) r.camera.updateTexImage()      // (taken and not shown: left lying, they'd keep the next ones from coming)
         live(r); r.draw(seen + ahead, came, look)
         if (look != null && fit == null && desk.hand.visible) { pinches.append(' ').append((desk.hand.gap * 1000).toInt()); if (desk.hand.gap < 0.06) pinches.append('/').append((desk.hand.flat * 100).toInt()) }
         val t1 = System.nanoTime(); work += t1 - t0; val shown = e.show(); val t2 = System.nanoTime(); swaps.add(t2 - t1); hurry?.took(t1 - t0, t2 - t1, beat.step)
