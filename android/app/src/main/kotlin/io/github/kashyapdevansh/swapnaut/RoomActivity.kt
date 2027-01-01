@@ -128,6 +128,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             override fun choose(params: WebChromeClient.FileChooserParams, chosen: ValueCallback<Array<Uri>>) = chooseFile(params, chosen)
             override fun field(f: Field?, n: Int, tapped: Boolean) = view.setField(id, f, n, tapped)
             override fun playing(on: Boolean) = view.setPlaying(id, on)
+            override fun nowhere() = view.say(R.string.page_nowhere)
         })
         pages[id]?.glass(see); apps[id] = app; view.open(id, app, place)
     }
@@ -220,15 +221,23 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     }
     /** Cookies, sign-ins and all that websites have kept. The user's own list, the box and the settings stay. */
     override fun clear() {
-        CookieManager.getInstance().run { removeAllCookies(null); flush() }; WebStorage.getInstance().deleteAllData(); WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
-        val webs = pages.values.filterIsInstance<WebPage>(); if (webs.isEmpty()) WebView(this).run { clearCache(true); destroy() } else webs.forEach { it.forget() }
-        store.forget()
+        // (in this order: no page may write anything while it's cleared, and none begins again before the cookies are really gone)
+        val webs = pages.values.filterIsInstance<WebPage>(); webs.forEach { it.halt() }; store.forget(); var done = false
+        fun begin() {
+            if (done || isDestroyed) return; done = true; val c = CookieManager.getInstance(); c.flush()
+            WebStorage.getInstance().deleteAllData(); WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+            if (webs.isEmpty()) WebView(this).run { clearCache(true); destroy() } else webs.forEach { it.forget() }
+            store.forget(); if (c.hasCookies()) Log.w("Swapnaut", "Cookies left after clearing")
+        }
+        CookieManager.getInstance().removeAllCookies { begin() }; view.postDelayed(::begin, 3000)
     }
 
     // A website wants to keep a file on the phone: the user is asked, each time
     private var saving: DownloadManager.Request? = null
     private fun wantsToSave(url: String, agent: String, about: String?, kind: String?, size: Long) {
         if (!url.startsWith("https://")) return view.say(R.string.save_not)
+        // (one question at a time: an answer must never be meant for another file)
+        if (saving != null) return Log.i("Swapnaut", "A second file while asking: not now").let { }
         val name = URLUtil.guessFileName(url, about, kind); val host = WebPage.site(url)
         saving = DownloadManager.Request(Uri.parse(url)).setTitle(name).setMimeType(kind).addRequestHeader("User-Agent", agent).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).apply {
             CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
@@ -254,7 +263,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
         if (code == WORDS) { val to = wordsTo; wordsTo = null; val u = data?.data; if (result == RESULT_OK && u != null && to != null) { try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }; to(u) } }
-        if (code == FILE) { chosen?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); chosen = null }
+        // (only what another app hands over, never a path, nor anything of our own)
+        if (code == FILE) { val to = chosen; chosen = null; to?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)?.filter { it.scheme == "content" && it.authority?.startsWith(packageName) == false }?.takeIf { it.isNotEmpty() }?.toTypedArray()) }
     }
 
     // Speaking in place of typing: only with the recognizer that works on the phone itself, so no voice goes anywhere
@@ -325,7 +335,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
 
     override fun onResume() { super.onResume(); front = true; calls.front = true; hush(); view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
     override fun onPause() { super.onPause(); front = false; calls.front = false; hush(); if (ear.busy) { ear.end(); view.heard(null) }; view.finger(HandPointer.Event.CANCEL, 0f, 0f); view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
-    override fun onDestroy() { super.onDestroy(); calls.end(); people.end(); pages.values.forEach { it.close() }; view.end() }
+    override fun onDestroy() { super.onDestroy(); chosen?.onReceiveValue(null); chosen = null; wordsTo = null; saving = null; calls.end(); people.end(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
     private fun turned() {

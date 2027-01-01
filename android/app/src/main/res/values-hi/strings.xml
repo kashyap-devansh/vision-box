@@ -182,6 +182,10 @@
     <string name="clear_all">सब कुछ मिटाएँ</string>
     <string name="clear_sure">फिर चुटकी लें: हर जगह से साइन आउट</string>
     <string name="clear_done">सब मिट गया</string>
+    <string name="page_gone">यह पेज बंद हो गया</string>
+    <string name="page_gone_why">%1$s लगातार दो बार बंद हो गई। शायद यह इस फ़ोन के लिए बहुत भारी है।</string>
+    <string name="page_again">फिर कोशिश करें</string>
+    <string name="page_nowhere">अभी इस पेज के लिए जगह नहीं है। कोई दूसरी विंडो बंद करें और इसे फिर खोलें</string>
     <string name="save_ask">%1$s एक फ़ाइल सहेजना चाहती है</string>
     <string name="save_on">आपके डाउनलोड में सहेज रहा है</string>
     <string name="save_not">यह फ़ाइल यहाँ सहेजी नहीं जा सकती</string>

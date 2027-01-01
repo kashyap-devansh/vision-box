@@ -57,21 +57,21 @@ class Ear(private val activity: Activity, private val test: File? = null, privat
         fun on() { if (mine == attempt) next(hindi, all, n + 1, 0) }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return start(e, how, mine, ::on)
         var told = false      // (some say it twice)
-        main.postDelayed({ if (mine == attempt && !told) { Log.i(TAG, "voice: $n no answer"); on() } }, 4000)
+        main.postDelayed({ if (mine == attempt && !told) { Tests.note(TAG, "voice: $n no answer"); on() } }, 4000)
         e.checkRecognitionSupport(how, activity.mainExecutor, object : RecognitionSupportCallback {
             override fun onSupportResult(s: RecognitionSupport) {
                 if (told || mine != attempt) return
                 told = true
                 fun best(l: List<String>) = l.firstOrNull { it.equals(want, true) } ?: l.firstOrNull { it.startsWith(want.take(2), true) }
                 val have = best(s.installedOnDeviceLanguages); val soon = best(s.pendingOnDeviceLanguages); val could = best(s.supportedOnDeviceLanguages)
-                Log.i(TAG, "voice: $n has $have could $could soon $soon")
+                Tests.note(TAG, "voice: $n has $have could $could soon $soon")
                 if (have != null) start(e, how.putExtra(RecognizerIntent.EXTRA_LANGUAGE, have), mine, ::on)
                 else if (soon != null || could != null) { if (soon == null) e.triggerModelDownload(how.putExtra(RecognizerIntent.EXTRA_LANGUAGE, could)); hears = false; attempt++; out(null, R.string.voice_load) }
                 else on()
             }
             override fun onError(code: Int) {
                 if (told || mine != attempt) return
-                told = true; Log.i(TAG, "voice: $n can't say ($code)")
+                told = true; Tests.note(TAG, "voice: $n can't say ($code)")
                 // (just woken it may not know yet)
                 if (again < 2) main.postDelayed({ if (mine == attempt) next(hindi, all, n, again + 1) }, 500) else on()
             }
@@ -79,13 +79,13 @@ class Ear(private val activity: Activity, private val test: File? = null, privat
     }
 
     private fun start(e: SpeechRecognizer, how: Intent, mine: Int, on: () -> Unit) {
-        hears = true; if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) sound = Sound(test, how) { if (mine == attempt) { Log.i(TAG, "voice: you stopped"); ear?.stopListening() } }
+        hears = true; if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) sound = Sound(test, how) { if (mine == attempt) { Tests.note(TAG, "voice: you stopped"); ear?.stopListening() } }
         e.setRecognitionListener(object : RecognitionListener {
             // (with our own sound the last answer may be empty: then what came before it counts)
             private var done = ""; private var now = ""
             private fun text(r: Bundle?) = r?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
             private fun finish(last: String) {
-                val t = last.ifEmpty { "$done $now".trim() }; Log.i(TAG, "voice: ${t.length} letters (last ${last.length}, before ${done.length} + ${now.length})${if (test != null) ": $t" else ""}, loudest ${sound?.loudest}")
+                val t = last.ifEmpty { "$done $now".trim() }; Tests.note(TAG, "voice: ${t.length} letters (last ${last.length}, before ${done.length} + ${now.length})${if (test != null) ": $t" else ""}, loudest ${sound?.loudest}")
                 if (t.isEmpty()) say(null, R.string.voice_not) else say(t)
             }
             override fun onPartialResults(r: Bundle?) { if (mine == attempt) text(r).let { if (it.isNotEmpty()) now = it } }
@@ -94,11 +94,11 @@ class Ear(private val activity: Activity, private val test: File? = null, privat
             override fun onResults(r: Bundle?) { if (mine == attempt) finish(text(r)) }
             override fun onError(code: Int) {
                 if (mine != attempt) return
-                Log.i(TAG, "voice: error $code, loudest ${sound?.loudest}")
+                Tests.note(TAG, "voice: error $code, loudest ${sound?.loudest}")
                 if (code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) finish("") else on()
             }
-            override fun onReadyForSpeech(b: Bundle?) { Log.i(TAG, "voice: ready") }
-            override fun onBeginningOfSpeech() { Log.i(TAG, "voice: speech") }
+            override fun onReadyForSpeech(b: Bundle?) { Tests.note(TAG, "voice: ready") }
+            override fun onBeginningOfSpeech() { Tests.note(TAG, "voice: speech") }
             override fun onRmsChanged(v: Float) = Unit
             override fun onBufferReceived(b: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit

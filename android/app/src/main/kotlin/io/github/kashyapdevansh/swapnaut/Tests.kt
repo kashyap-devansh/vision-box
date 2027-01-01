@@ -6,4 +6,6 @@ import android.util.Log
    move, where the windows are, how each pinch went. Only after this on a computer the phone trusts, until the phone restarts:
    adb shell setprop log.tag.Swapnaut VERBOSE
    No other app can do that: for them, and for everybody else, none of it is there. */
-object Tests { val on get() = Log.isLoggable("Swapnaut", Log.VERBOSE) }
+object Tests { val on get() = Log.isLoggable("Swapnaut", Log.VERBOSE)     /** What calls, speech and the sensors do is nobody's business in an ordinary log. */
+    fun note(tag: String, text: String) { if (on) Log.i(tag, text) }
+}

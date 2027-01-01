@@ -11,7 +11,7 @@ import kotlin.math.cos
 
 class PanelTest {
     private class Room {
-        val told = ArrayList<Settings>(); val again = ArrayList<Panel.Item>(); var rests = 0; var opened = 0; val volumes = ArrayList<Double>(); var dones = 0
+        val told = ArrayList<Settings>(); val answers = ArrayList<Boolean>(); val again = ArrayList<Panel.Item>(); var rests = 0; var opened = 0; val volumes = ArrayList<Double>(); var dones = 0
         val desk = Desk(object : Desk.Out {
             override fun page(w: WebWindow, a: PageTouch.Action, u: Double, v: Double, t: Long) { throw AssertionError("a page behind it was touched") }
             override fun back(w: WebWindow) = Unit
@@ -24,6 +24,7 @@ class PanelTest {
             override fun changed(s: Settings) { told.add(s) }
             override fun again(i: Panel.Item) { again.add(i) }
             override fun rest() { rests++ }
+            override fun answer(yes: Boolean) { answers.add(yes) }
             override fun volume(v: Double, done: Boolean) { volumes.add(v); if (done) dones++ }
         }, 0.64, 2.0).also { it.open(1) }
         val head = Quat.identity(); private val eye = DoubleArray(3); var t = 1000L
@@ -43,6 +44,14 @@ class PanelTest {
         val r = Room(); r.desk.showMenu(); r.go(600); val g = r.desk.menu.gear; r.tap(r.desk.menu.sheet, g.x, g.y)
         assertTrue(r.desk.panel.open); assertFalse(r.desk.menu.open); assertEquals("as large as the menu", r.desk.menu.sheet.scale, r.desk.panel.sheet.scale, 0.0); assertEquals(0, r.opened)
         r.go(600); r.tap(r.desk.panel.sheet, 0.0, 740.0); assertFalse("beside it: away", r.desk.panel.open)
+    }
+
+    /** Every question gets exactly one answer, also when it's only put away (audit S03). */
+    @Test fun everyQuestionIsAnsweredOnce() {
+        Room().let { r -> r.desk.ask("a", "b"); r.go(600); assertTrue(r.answers.isEmpty()); r.tap(r.card(Panel.Item.YES)); r.go(600); assertEquals(listOf(true), r.answers) }
+        Room().let { r -> r.desk.ask("a", "b"); r.go(600); r.tap(r.card(Panel.Item.NO)); r.go(600); assertEquals(listOf(false), r.answers) }
+        Room().let { r -> r.desk.ask("a", "b"); r.go(600); r.tap(r.desk.panel.sheet, 0.0, 740.0); r.go(600); assertFalse(r.desk.panel.open); assertEquals("put away: no", listOf(false), r.answers)
+            r.desk.ask("c", "d"); r.go(600); r.tap(r.card(Panel.Item.YES)); r.go(600); assertEquals("and the next one is its own", listOf(false, true), r.answers) }
     }
 
     @Test fun cardsSwitchAndEverythingGoesBack() {

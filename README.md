@@ -16,7 +16,7 @@ There are two versions in this repository:
 
 ## The Android app
 
-Version 0.34.7, still being built and tested on one phone (OPPO K13 Turbo) in one box (IRUSU Monster VR). Other phones and boxes
+Version 0.35.0, still being built and tested on one phone (OPPO K13 Turbo) in one box (IRUSU Monster VR). Other phones and boxes
 may need the lens setup in the settings, or may not work well yet.
 
 ### What it does

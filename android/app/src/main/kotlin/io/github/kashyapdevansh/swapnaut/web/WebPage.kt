@@ -33,6 +33,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import io.github.kashyapdevansh.swapnaut.R
 import io.github.kashyapdevansh.swapnaut.core.Field
 import io.github.kashyapdevansh.swapnaut.core.Keyboard
 import io.github.kashyapdevansh.swapnaut.core.PageTouch
@@ -52,6 +53,8 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         fun field(f: Field?, n: Int, tapped: Boolean)
         /** A video large enough to be watched is running, or has stopped. */
         fun playing(on: Boolean)
+        /** There's no place to draw it. */
+        fun nowhere()
     }
     private var display: VirtualDisplay? = null
     private var show: Screen? = null
@@ -65,7 +68,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         if (d != null) { d.surface = surface; return }
         if (surface == null) return
         val made = activity.getSystemService(DisplayManager::class.java).createVirtualDisplay("Swapnaut page", w, h, DENSITY, surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
-        if (made == null) { Log.w(TAG, "No virtual display"); return }
+        if (made == null) { Log.w(TAG, "No virtual display"); loading = false; tell(); out.nowhere(); return }
         display = made
         show = Screen(activity, made.display).also { it.show(); it.open(start) }
         if (!asleep) look()
@@ -134,7 +137,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     private fun rest() { still = true; eyes.removeCallbacksAndMessages(null); plays(false) }
 
     /** Where it is now, for the next time. */
-    override val url get() = show?.web?.url?.takeIf { it.startsWith("https://") } ?: start
+    override val url get() = show?.web?.url?.takeIf { it.startsWith("https://") } ?: if (halted) home else start
     override val name get() = title
     override fun back() { show?.back() }
     override fun hold(on: Boolean) { show?.web?.evaluateJavascript(if (on) HOLD else GO_ON, null) }
@@ -151,8 +154,11 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
         fitLetters(v, v.url ?: start); v.settings.useWideViewPort = desktop; v.settings.loadWithOverviewMode = desktop
     }
     fun home() { show?.open(home) }
+    private var halted = false
+    /** Empty and still, until forget(). */
+    fun halt() { halted = true; show?.web?.let { it.stopLoading(); it.loadUrl("about:blank") } }
     /** All it remembers is gone: it begins again. */
-    fun forget() { forgetting = true; show?.web?.let { it.stopLoading(); it.clearCache(true); it.loadUrl(home) } }
+    fun forget() { forgetting = true; halted = true; show?.web?.let { it.stopLoading(); it.clearCache(true); it.loadUrl(home) } }
     private var forgetting = false
     override fun pause() { rest(); show?.web?.onPause() }
     override fun resume() { asleep = false; still = false; show?.web?.onResume(); look() }
@@ -198,9 +204,17 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
 
         fun open(url: String) { web?.let { it.loadUrl(url); drawnSoon(it, AT_MOST) } }
         fun back() { if (full != null) leaveFull() else web?.run { if (canGoBack()) goBack() else if (url != null && url != home) loadUrl(home) } }
-        fun end() { leaveFull(); web?.destroy(); web = null; dismiss() }
+        fun end() { leaveFull(); web?.let { box.removeView(it); it.destroy() }; web = null; dismiss() }
 
         private fun leaveFull() { val f = full ?: return; full = null; box.removeView(f); web?.visibility = View.VISIBLE; fullDone?.onCustomViewHidden(); fullDone = null }
+
+        private var goneAt = 0L
+        /** In place of a page that won't stay: why, and a way to try again. Home and Close are on the window as always. */
+        private fun excuse(v: WebView, url: String) {
+            fun safe(s: String) = android.text.TextUtils.htmlEncode(s)
+            loading = false; title = context.getString(R.string.page_gone); tell()
+            v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#16161c;color:#f2f2f2;font:20px sans-serif;text-align:center'><p style='max-width:30em'>${safe(context.getString(R.string.page_gone_why, site(url).ifEmpty { url.take(40) }))}</p><a href='${safe(url)}' style='padding:.8em 2em;border-radius:2em;background:#f2f2f2;color:#16161c;text-decoration:none'>${safe(context.getString(R.string.page_again))}</a>", "text/html", "utf-8", null); drawnSoon(v, PAINTS)
+        }
 
         private val client = object : WebViewClient() {
             /** Only websites. Links into other apps go nowhere; an unprotected address is asked for the protected way. */
@@ -212,12 +226,14 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
             }
             override fun doUpdateVisitedHistory(v: WebView, url: String?, isReload: Boolean) { fitLetters(v, url ?: start); val s = site(url); if (s != site) title = ""; site = s; tell() }
             override fun onPageCommitVisible(v: WebView, url: String?) = clear(v)
-            override fun onPageFinished(v: WebView, url: String?) { if (forgetting) { forgetting = false; v.clearHistory() } }
+            override fun onPageFinished(v: WebView, url: String?) { if (forgetting && url?.startsWith("https://") == true) { forgetting = false; v.clearHistory() } }
             /** The page crashed. Without this the whole app would go with it. */
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
                 Log.w(TAG, "Page gone, crashed: ${d.didCrash()}")
                 val url = v.url ?: home
-                leaveFull(); box.removeView(v); v.destroy(); make(); open(url)
+                leaveFull(); box.removeView(v); v.destroy(); make()
+                // (once it's tried again by itself; a page that ends its own browser each time would do so for ever)
+                val now = SystemClock.elapsedRealtime(); val again = goneAt == 0L || now - goneAt > 60_000; goneAt = now; if (again) open(url) else web?.let { excuse(it, url) }
                 return true
             }
         }

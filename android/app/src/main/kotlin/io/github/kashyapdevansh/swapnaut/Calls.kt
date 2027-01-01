@@ -55,7 +55,7 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
     val on get() = listening
     /** Is our room what's on the screen? */
     var front = false
-        set(v) { val was = field; field = v; if (v && !was && SystemClock.elapsedRealtime() < homing) Log.i(TAG, "call: in the room again") else if (!v && was) main.postDelayed(::back, 300) }
+        set(v) { val was = field; field = v; if (v && !was && SystemClock.elapsedRealtime() < homing) Tests.note(TAG, "call: in the room again") else if (!v && was) main.postDelayed(::back, 300) }
     /** Until then the phone's own call screen may come before ours because of what was pressed here, and we go back. Later it's the user who wants it. */
     private var homing = 0L
     val allowed get() = allowed(activity)
@@ -85,7 +85,7 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
 
     private fun now(s: Call.State, n: String?) {
         val was = state; state = s
-        if (s != was) Log.i(TAG, "call: $s front $front")
+        if (s != was) Tests.note(TAG, "call: $s front $front")
         if (s == Call.State.NONE) { number = null; answered = false; dialled = null; quiet() }
         if (s != was) { if (s == Call.State.RINGING) { dialled = null; answered = false; rung = false; main.postDelayed({ sound(null) }, 900) } else still(); if (s == Call.State.RINGING || made) out.face(null); out.call(s, dialled?.second, dialled?.first); if (s == Call.State.TALKING) { out.voice(audio.isMicrophoneMute); dialled?.first?.let { number = it; who(it) } } }
         if (n != null && n != number && !made) { number = n; if (s == Call.State.RINGING) sound(n); who(n) }
@@ -113,13 +113,13 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
         if (b == Call.Button.DECLINE) still()
         if (activity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) return false
         return try {
-            if (b == Call.Button.ANSWER) { answered = true; home(10_000); telecom.acceptRingingCall(); true } else telecom.endCall().also { Log.i(TAG, "call: $b $it") }
+            if (b == Call.Button.ANSWER) { answered = true; home(10_000); telecom.acceptRingingCall(); true } else telecom.endCall().also { Tests.note(TAG, "call: $b $it") }
         } catch (e: SecurityException) { Log.w(TAG, "call: $b", e); false }
     }
 
     /** Calls somebody. 0: it's on its way; else what to tell the user. */
     @SuppressLint("MissingPermission")
-    fun place(to: String, name: String?, sim: Int): Int = start(to, name, sim).also { if (it != 0) Log.i(TAG, "call: not made, ${activity.resources.getResourceEntryName(it)}") }
+    fun place(to: String, name: String?, sim: Int): Int = start(to, name, sim).also { if (it != 0) Tests.note(TAG, "call: not made, ${activity.resources.getResourceEntryName(it)}") }
     /** The SIMs to choose from, by their names; empty: there's nothing to choose. (Asking telecom for the names would need one more permission) */
     @SuppressLint("MissingPermission")
     fun sims(): List<String> = try {
@@ -148,8 +148,8 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
             if (vr && by == null && telecom.getDefaultOutgoingPhoneAccount("tel") == null && telecom.callCapablePhoneAccounts.size > 1) return R.string.dial_sim
             // (as after answering: the phone's own screen comes before ours, and we come back)
             answered = true; dialled = to to name; home(10_000)
-            telecom.placeCall(Uri.fromParts("tel", to, null), Bundle().apply { if (by != null) putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, by); if (vr && !ears) putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true) }); Log.i(TAG, "call: placed")
-            main.postDelayed({ if (state == Call.State.NONE && dialled != null) { dialled = null; answered = false; Log.i(TAG, "call: never began"); back(); out.not(R.string.dial_not) } }, 10_000); 0
+            telecom.placeCall(Uri.fromParts("tel", to, null), Bundle().apply { if (by != null) putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, by); if (vr && !ears) putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true) }); Tests.note(TAG, "call: placed")
+            main.postDelayed({ if (state == Call.State.NONE && dialled != null) { dialled = null; answered = false; Tests.note(TAG, "call: never began"); back(); out.not(R.string.dial_not) } }, 10_000); 0
         } catch (e: RuntimeException) { answered = false; dialled = null; Log.w(TAG, "call: not placed (${e.javaClass.simpleName})"); R.string.dial_not }
     }
     /** Did the user make this call? */
@@ -175,15 +175,15 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
     } catch (e: RuntimeException) { Log.w(TAG, "call: no way back", e) }
     /** (test over the cable, without a call: which way back does this phone allow? 1, 2: as we are; 3, 4: with the dot) */
     fun testBack(way: Int) {
-        main.postDelayed({ if (way > 2) dot(true); main.postDelayed({ Log.i(TAG, "back: way $way, before $front, may ${Settings.canDrawOverlays(activity)}, dot ${dot != null}"); come(way % 2 == 0)
-            main.postDelayed({ Log.i(TAG, "back: way $way, after $front"); dot(false) }, 1500) }, 600) }, 6000)
+        main.postDelayed({ if (way > 2) dot(true); main.postDelayed({ Tests.note(TAG, "back: way $way, before $front, may ${Settings.canDrawOverlays(activity)}, dot ${dot != null}"); come(way % 2 == 0)
+            main.postDelayed({ Tests.note(TAG, "back: way $way, after $front"); dot(false) }, 1500) }, 600) }, 6000)
     }
     /** The phone's own call screen may have come before ours. Only after a call answered or made here. Android lets us only if the user
      *  has allowed "display over other apps" (seen on the K13: "Background activity launch blocked"). */
     private fun back() {
         if (front || SystemClock.elapsedRealtime() > homing || state == Call.State.NONE && dialled == null) return
         dot(true); tries++
-        Log.i(TAG, "call: back to the room, try $tries, may ${Settings.canDrawOverlays(activity)}, dot ${dot != null}"); come(tries % 2 == 0)
+        Tests.note(TAG, "call: back to the room, try $tries, may ${Settings.canDrawOverlays(activity)}, dot ${dot != null}"); come(tries % 2 == 0)
     }
     private var tries = 0
     /** From here on the phone's call screen may come: be ready to go back, and afterwards take the dot away. */
@@ -196,24 +196,24 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
     private fun speak() {
         if (!vr || ears) return
         if (!audio.isSpeakerphoneOn) { audio.isSpeakerphoneOn = true; loud = true }
-        main.postDelayed({ Log.i(TAG, "call: loud ${audio.isSpeakerphoneOn} mode ${audio.mode}") }, 500)
+        main.postDelayed({ Tests.note(TAG, "call: loud ${audio.isSpeakerphoneOn} mode ${audio.mode}") }, 500)
     }
     @Suppress("DEPRECATION")
     private fun quiet() { if (loud) { loud = false; audio.isSpeakerphoneOn = false }; if (muted) { muted = false; audio.isMicrophoneMute = false } }
     /** Asks the phone, then looks whether it did it: not every phone lets an app. */
     private fun mute() {
         val want = !audio.isMicrophoneMute; audio.isMicrophoneMute = want; muted = want
-        main.postDelayed({ if (state == Call.State.TALKING) { val did = audio.isMicrophoneMute == want; Log.i(TAG, "call: mute $want did $did"); out.voice(audio.isMicrophoneMute); if (!did) out.not(R.string.call_voice_not) } }, 250)
+        main.postDelayed({ if (state == Call.State.TALKING) { val did = audio.isMicrophoneMute == want; Tests.note(TAG, "call: mute $want did $did"); out.voice(audio.isMicrophoneMute); if (!did) out.not(R.string.call_voice_not) } }, 250)
     }
 
     /** With the phone's own banner its ringing is gone too: then we ring, with the user's own tone, unless the phone is silent. */
     private fun sound(from: String?) {
         if (rung || state != Call.State.RINGING || !hush.active || !hush.rings) return
-        rung = true; if (from != null && hush.passes(from)) { Log.i(TAG, "call: the phone rings itself"); return }
+        rung = true; if (from != null && hush.passes(from)) { Tests.note(TAG, "call: the phone rings itself"); return }
         ring = try { RingtoneManager.getRingtone(activity, RingtoneManager.getActualDefaultRingtoneUri(activity, RingtoneManager.TYPE_RINGTONE) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)) } catch (e: RuntimeException) { Log.w(TAG, "call: no tone (${e.javaClass.simpleName})"); null }
         // (as music: ringing is what the phone holds back now)
         ring?.run { audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(); isLooping = true; volume = 0.7f; play() }
-        Log.i(TAG, "call: rings ${ring != null}")
+        Tests.note(TAG, "call: rings ${ring != null}")
     }
     private fun still() { ring?.stop(); ring = null }
 

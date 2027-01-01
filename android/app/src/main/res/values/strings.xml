@@ -184,6 +184,10 @@
     <string name="clear_all">Clear everything</string>
     <string name="clear_sure">Pinch again: signs you out everywhere</string>
     <string name="clear_done">All cleared</string>
+    <string name="page_gone">This page stopped</string>
+    <string name="page_gone_why">%1$s stopped twice in a row. It may need more than this phone can give.</string>
+    <string name="page_again">Try again</string>
+    <string name="page_nowhere">There\'s no room for this page now. Close another window and open it again</string>
     <string name="save_ask">%1$s wants to save a file</string>
     <string name="save_on">Saving it to your Downloads</string>
     <string name="save_not">This file can\'t be saved here</string>

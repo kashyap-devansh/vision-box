@@ -275,7 +275,10 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     fun showDial() { endTyping(); input.cancel(); held = null; hideMenu(); panel.hide(); booth.hide(); dial.show(); dial.sheet.put(Quat.yaw(gaze), Quat.pitch(gaze) - 0.02); out.people() }
     /** The page of cards about a window's website; and a question, answered with a card. */
     fun showSite(s: Panel.Site) { showPanel(); panel.about(s) }
-    fun ask(title: String, text: String) { showPanel(); panel.ask(title, text) }
+    fun ask(title: String, text: String) { showPanel(); panel.ask(title, text); pending = true }
+    /** A question waits for its answer. Put away in whatever way, that's a no. */
+    private var pending = false
+    private fun unanswered() { if (pending && !(panel.open && panel.page == Panel.Page.ASK)) { pending = false; out.answer(false) } }
     fun hideMenu() { menu.sheet.shown.to = 0.0; menu.hot = null }
     fun finger(e: HandPointer.Event?, x: Double, y: Double) = touches.add(e, x, y)
 
@@ -523,6 +526,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (!finger && (moving != null || input.state == Input.State.RESIZE)) input.resize(hand.apart, moving)
         input.step(now, closed)
         if (!input.active) held = null
+        unanswered()
         if (finger && (e == HandPointer.Event.UP || e == HandPointer.Event.CANCEL)) finger = false
         stir(now, e)
         // What the eye sees of it
@@ -680,7 +684,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
             Panel.Item.FIT, Panel.Item.WELCOME -> { panel.hide(); out.again(i) }
             Panel.Item.KEEP, Panel.Item.DESKTOP -> panel.site?.let { out.site(i, it.id) }
             Panel.Item.HOME -> { panel.hide(); panel.site?.let { out.site(i, it.id) } }
-            Panel.Item.YES, Panel.Item.NO -> { panel.hide(); out.answer(i == Panel.Item.YES) }
+            Panel.Item.YES, Panel.Item.NO -> { pending = false; panel.hide(); out.answer(i == Panel.Item.YES) }
             Panel.Item.CLEAR -> if (panel.sure()) out.clear()
             else -> if (i == Panel.Item.BACK && panel.page == Panel.Page.SITE) panel.hide() else if (panel.press(c)) { follow(was, panel.now); out.changed(panel.now) }
         }

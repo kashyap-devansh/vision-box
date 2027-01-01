@@ -90,7 +90,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun open(app: App) { post { pages.open(app) } }
         override fun changed(s: Settings) { roomCamera.sharp(sharpness(s)); roomCamera.walks(s.on(Choice.STAY) && !still); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
         override fun again(i: Panel.Item) { post { pages.again(i == Panel.Item.FIT) } }
-        override fun rest() { tick.thud(); restDrawn = false; if (desk.panel.now.on(Choice.SOUNDS)) post { MediaPlayer.create(context, R.raw.first_land)?.apply { setOnCompletionListener { it.release() }; start() } } }
+        override fun rest() { tick.thud(); restDrawn = false; if (desk.panel.now.on(Choice.SOUNDS)) post { if (muffled) return@post; cue?.release(); cue = MediaPlayer.create(context, R.raw.first_land)?.apply { setOnCompletionListener { it.release(); if (cue === it) cue = null }; start() } } }
         override fun full() = say(R.string.full)
         override fun more(w: WebWindow) { if (w.id > 0) post { pages.about(w.id)?.let { s -> gl.post { if (desk.windows.any { it.id == s.id && !it.closing }) desk.showSite(s) } } } }
         override fun site(i: Panel.Item, id: Int) { post { pages.site(i, id); if (i != Panel.Item.HOME) pages.about(id)?.let { s -> gl.post { if (desk.panel.page == Panel.Page.SITE) desk.panel.about(s) } } } }
@@ -251,7 +251,9 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     /** For tests: the reminder in a few seconds. */
     fun restSoon() { gl.post { desk.rest.soon(desk.panel.now.rest) } }
     /** (main thread) The hall's files are read as it opens, and only kept while you're in it. */
-    private var opening: MediaPlayer? = null
+    private var opening: MediaPlayer? = null; private var cue: MediaPlayer? = null; private var muffled = false
+    /** Away, or a call: these are over then. (Going on later they'd no longer fit what's seen.) */
+    private fun hushed() { opening?.release(); opening = null; cue?.release(); cue = null }
     private fun cinema(on: Boolean, sound: Boolean) {
         sound(on && sound)
         if (!on) { gl.post { renderer?.let { r -> r.setHall(emptyList(), null); for (i in SMALL.indices) r.setSmall(i, emptyList(), null) } }; return }
@@ -260,7 +262,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     /** From so far on (ms): when it's played again the window is a screen already. */
     private fun sound(on: Boolean, from: Long = 0) {
         opening?.release(); opening = null
-        if (on) opening = MediaPlayer.create(context, OPENINGS[desk.cinema.hall.number])?.apply { setOnCompletionListener { it.release(); if (opening === it) opening = null }; if (from > 0) seekTo(from, MediaPlayer.SEEK_CLOSEST); start() }
+        if (on && !muffled) opening = MediaPlayer.create(context, OPENINGS[desk.cinema.hall.number])?.apply { setOnCompletionListener { it.release(); if (opening === it) opening = null }; if (from > 0) seekTo(from, MediaPlayer.SEEK_CLOSEST); start() }
     }
     /** The hall as it's seen from this seat. */
     private fun hall(n: Int, at: Hall = desk.cinema.hall) = Thread({
@@ -320,7 +322,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         films.remove(id)?.release(); if (!on.isValid) return
         MediaPlayer.create(context, FILMS[-id].first, null, AudioManager.AUDIO_SESSION_ID_GENERATE)?.apply { films[id] = this; setSurface(on); isLooping = true; setVolume(0f, 0f); start() }
     }
-    fun quiet(on: Boolean) { gl.post { sounds?.quiet(on); around?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
+    fun quiet(on: Boolean) { muffled = on; if (on) hushed(); gl.post { sounds?.quiet(on); around?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
     private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var menuLast: String? = null; private var awake = emptySet<Int>()
     private var battery = ""; private var batteryAt = 0L
     /** A YouTube window on its way out: what it shows is kept for the menu. */
@@ -366,7 +368,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val done = CountDownLatch(1); gl.post { close { done.countDown() } }; if (!done.await(2, TimeUnit.SECONDS)) Log.w(TAG, "Drawing takes long to stop")
     }
 
-    fun end() { roomCamera.end(); opening?.release(); opening = null; gl.post { sounds?.end(); around?.close(); around = null }; thread.quitSafely() }
+    fun end() { roomCamera.end(); hushed(); gl.post { sounds?.end(); around?.close(); around = null }; thread.quitSafely() }
 
     private fun open(surface: Surface, w: Int, h: Int) {
         close()
