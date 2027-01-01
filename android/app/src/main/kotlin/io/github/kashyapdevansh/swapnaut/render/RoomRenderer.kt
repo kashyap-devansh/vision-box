@@ -139,7 +139,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val sheet = strip(48)
     internal val square = Mesh(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f), shortArrayOf(0, 1, 2, 2, 1, 3), 2)
     private var screens = List(view.eyes) { view.mesh(it).let { m -> Mesh(m.vertices, m.indices, 2, 2) } }
-    private val room = Program(FLAT, if (pattern) PATTERN else ROOM)
+    private val room = Program(FLAT, if (pattern) PATTERN else if (view.vr) ROOM_NEAR else ROOM)
     private val glow = Program(WindowLook.SHEET, WindowLook.GLOW); private val glass = Program(WindowLook.SHEET, WindowLook.GLASS)
     private val paper = Program(WindowLook.SHEET, WindowLook.PAGE); private val ring = Program(WindowLook.SHEET, WindowLook.RING)
     private val cardLook = Program(WindowLook.SHEET, WindowLook.CARD); private val ink = Program(WindowLook.SHEET, WindowLook.INK); private val dim = Program(FLAT, DIM)
@@ -469,11 +469,12 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         }
         glViewport(0, 0, pw, ph)
         for (e in 0 until view.eyes) {
-            glBindFramebuffer(GL_FRAMEBUFFER, frames[e]); glClear(GL_COLOR_BUFFER_BIT)
-            if (shown && maxOf(dark, round, placed) < 0.999) drawRoom(if (view.eyes == 1) 0.0 else (0.5 - e) * EYES / view.zoom / ROOM_FAR)
+            glBindFramebuffer(GL_FRAMEBUFFER, frames[e]); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
             Quat.rotate(now, if (view.eyes == 1) 0.0 else (e - 0.5) * EYES / view.zoom, 0.0, 0.0, eye); for (i in 0..2) eye[i] += middle[i]
+            cover()
+            if (shown && maxOf(dark, round, placed) < 0.999) drawRoom(if (view.eyes == 1) 0.0 else (0.5 - e) * EYES / view.zoom / ROOM_FAR)
             // (how bright your room is says nothing about a film)
-            glEnable(GL_BLEND); darken(dusk); drawPlace(.2f); drawHall(); drawDome(e == 1); glEnable(GL_BLEND)
+            glEnable(GL_BLEND); darken(dusk); uncovered(); drawPlace(.2f); drawHall(); drawDome(e == 1); glEnable(GL_BLEND)
             welcome?.let { darken(it.dark.x); drawMotes(it) }
             for (pass in 0..1) for (i in desk.drawn.indices) { val win = desk.drawn[i]; if (!covered && win.follow == (pass == 1) && win.seen && (welcome?.reveal(win.id) ?: 1.0) > 0.004) layers[win.id]?.let { drawWindow(win, it, e == 1) } }
             gather()
@@ -659,8 +660,19 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         glUniform1f(with["show"], show.coerceIn(0.0, 1.0).toFloat())
     }
 
+    /** So much of a window is to be seen. */
+    private fun show(win: WebWindow): Double { val c = desk.cinema; return win.shown.x * win.clear * desk.faint * desk.view.x * (if (!c.on) 1.0 else if (win === c.film) c.shown * (1 - c.veil) else 1 - c.dark) * (welcome?.reveal(win.id) ?: 1.0) * (if (c.on || desk.reel?.id == win.id && desk.around) 1 - desk.peek.x.coerceIn(0.0, 1.0) else 1.0) * (if (win.playing) 1.0 else 1 - desk.aside.x.coerceIn(0.0, 1.0)) * (if (desk.reel?.id == win.id) 1.0 else 1 - round) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)) }
+    /** Where solid pages will lie nobody sees the room: it isn't drawn there (and needn't be: its picture is the most expensive thing behind them). Before the room; uncovered() after it. */
+    private fun cover() {
+        if (covered) return; glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(true); glColorMask(false, false, false, false)
+        for (i in desk.drawn.indices) { val win = desk.drawn[i]; if (win.seen && !win.seated && !win.rear && win !== desk.cinema.film && desk.reel?.id != win.id && layers[win.id] != null && show(win) > .9995) { on(core, win, 0f, 0f, WebWindow.W / 2f - 50, WebWindow.H / 2f - 50, 1.0); sheet.draw() } }
+        glColorMask(true, true, true, true); glDepthMask(false); glDepthFunc(GL_LESS)
+    }
+    private fun uncovered() { glDisable(GL_DEPTH_TEST); glDepthMask(true); glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, DEEP, 0) }
+    private val core = Program(WindowLook.SHEET, CORE)
+
     private fun drawWindow(win: WebWindow, l: Layer, right: Boolean) {
-        val c = desk.cinema; val show = win.shown.x * win.clear * desk.faint * desk.view.x * (if (!c.on) 1.0 else if (win === c.film) c.shown * (1 - c.veil) else 1 - c.dark) * (welcome?.reveal(win.id) ?: 1.0) * (if (c.on || desk.reel?.id == win.id && desk.around) 1 - desk.peek.x.coerceIn(0.0, 1.0) else 1.0) * (if (win.playing) 1.0 else 1 - desk.aside.x.coerceIn(0.0, 1.0)) * (if (desk.reel?.id == win.id) 1.0 else 1 - round) * (1 - 0.88 * desk.call.hush.x.coerceIn(0.0, 1.0)); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
+        val c = desk.cinema; val show = show(win); val w2 = WebWindow.W / 2f; val h2 = WebWindow.H / 2f; val time = SystemClock.elapsedRealtime()
         if (show <= 0.002) return
         val corner = if (win.seated) 3f else if (thin) 48f else 36f; val round = if (thin) 48f else 60f
         glBindTexture(GL_TEXTURE_2D, pageOf(win))
@@ -822,6 +834,8 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             #extension GL_OES_EGL_image_external_essl3 : require
             precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; out vec4 o;
             void main() { o = vec4(texture(t, (uv * vec4(v, 0., 1.)).xy).rgb, 1.); }"""
+        private const val CORE = """#version 300 es
+            precision mediump float; out vec4 o; void main() { o = vec4(0.); }"""
         private const val DIM = """#version 300 es
             precision mediump float; in vec2 v; uniform float show; uniform vec3 c; out vec4 o;
             void main() { o = vec4(c, show); }"""
@@ -832,12 +846,16 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         private const val FADE = "vec2 e = smoothstep(vec2(0.), vec2(.05), v) * smoothstep(vec2(0.), vec2(.05), 1. - v);"
         // Without most of its colours, and flatter
         private const val GREY = "c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * vec3(.92, .97, 1.08) * .85, dull * .85);"
-        private const val ROOM = """#version 300 es
+        private val ROOM = room("""// Four looks for each point of the screen: a sharper picture than the screen would shimmer with one
+              vec2 x = dFdx(p) * .25; vec2 y = dFdy(p) * .25;
+              vec3 c = (texture(t, p + x + y).rgb + texture(t, p + x - y).rgb + texture(t, p - x + y).rgb + texture(t, p - x - y).rgb) * .25;""")
+        /** In the box it's shown larger than it was taken: one look sees all there is, and three more would take a third of the graphics chip's time (1 January 2027). */
+        private val ROOM_NEAR = room("vec3 c = texture(t, p).rgb;")
+        private fun room(look: String) = """#version 300 es
             #extension GL_OES_EGL_image_external_essl3 : require
             precision highp float; in vec2 v; uniform samplerExternalOES t; uniform mat4 uv; uniform float dull; out vec4 o;
-            // Four looks for each point of the screen: a sharper picture than the screen would shimmer with one
-            void main() { $FADE vec2 p = (uv * vec4(v, 0., 1.)).xy; vec2 x = dFdx(p) * .25; vec2 y = dFdy(p) * .25;
-              vec3 c = (texture(t, p + x + y).rgb + texture(t, p + x - y).rgb + texture(t, p - x + y).rgb + texture(t, p - x - y).rgb) * .25; $GREY o = vec4(c * e.x * e.y, 1.); }"""
+            void main() { $FADE vec2 p = (uv * vec4(v, 0., 1.)).xy; $look
+              $GREY o = vec4(c * e.x * e.y, 1.); }"""
         // For tests: a grid in place of the camera (so a screenshot shows nobody's room)
         private const val PATTERN = """#version 300 es
             precision highp float; in vec2 v; uniform float dull; out vec4 o;

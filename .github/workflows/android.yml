@@ -4,9 +4,9 @@ on:
   push:
     branches: ['**']
     tags: ['app-v*']
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'vendor/mediapipe/hand_landmarker.task', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'vendor/mediapipe/hand_landmarker.task', '.github/workflows/android.yml']
 permissions:
   contents: read
 jobs:

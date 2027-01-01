@@ -53,6 +53,8 @@ object Clock {
         if (awake - t in 0..SENSIBLE) return t + (real - awake)
         return real - USUAL
     }
+    /** So far the clock that counts sleep is ahead of the other. real was read between the two looks at the other one (before, after). */
+    fun ahead(before: Long, real: Long, after: Long) = real - (before + (after - before) / 2)
     private const val SENSIBLE = 1_000_000_000L
     private const val USUAL = 60_000_000L
 }

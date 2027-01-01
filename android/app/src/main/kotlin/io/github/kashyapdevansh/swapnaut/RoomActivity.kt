@@ -77,7 +77,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             Toast.makeText(this, R.string.cant_draw, Toast.LENGTH_LONG).show(); finish()
         }
         sites = store.sites; view.setSites(sites); view.setUses(store.uses); if (!intent.hasExtra(OPEN)) view.placeKeys(store.keys(vr))
-        if (intent.getStringExtra(CALL) == "still") view.still = true      // (without the tracking, to compare)
+        if (intent.getStringExtra(CALL)?.startsWith("still") == true) view.still = true      // (without the tracking, to compare; still-idle: and Android isn't told to hurry)
+        io.github.kashyapdevansh.swapnaut.render.Hurry.wanted = intent.getStringExtra(CALL)?.endsWith("idle") != true
         io.github.kashyapdevansh.swapnaut.track.HandModel.Test.hurried = intent.getStringExtra(CALL) != "calm"
         if (intent.getStringExtra(CALL) == "slip") view.postDelayed({ sensor.nudge(Math.toRadians(4.0)) }, 12_000)      // (our direction is wrong all at once: is it put right?)
         if (intent.hasExtra(SHARP)) view.tried = intent.getIntExtra(SHARP, 0)
@@ -85,7 +86,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         view.motion = sensor::report; view.nudge = sensor::nudge
         setContentView(view)
         if (intent.getBooleanExtra(REST, false)) view.restSoon()
-        val test = intent.getStringExtra(CALL)?.takeIf { it != "still" && it != "calm" && it != "slip" }; if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true || pretends || test?.startsWith("menu") == true || test?.startsWith("dino") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
+        val test = intent.getStringExtra(CALL)?.takeIf { !it.startsWith("still") && it != "calm" && it != "slip" }; if (test?.startsWith("page") == true || testDial || test == "hear" || test == "sims" || test?.startsWith("back") == true || test?.startsWith("cinema") == true || pretends || test?.startsWith("menu") == true || test?.startsWith("dino") == true) Unit else if (test != null) { view.setCall(if (test.startsWith("talk")) Call.State.TALKING else Call.State.RINGING, "Asha Verma", "+91 98765 43210"); if (test.endsWith("face")) view.setFace(testFace()) } else if (store.settings.on(Choice.CALLS) && calls.allowed) calls.start()
         // For tests over the cable: several at once
         val urls = intent.getStringArrayExtra(OPEN)
         if (urls != null) urls.forEach { open(it, it, null) }
@@ -184,7 +185,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         // (with the phone in the hand it can be allowed now)
         val missing = Calls.NEEDS.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }; if (missing && !vr && !intent.getBooleanExtra(PATTERN, false)) requestPermissions(Calls.NEEDS, PEOPLE)
         val refused = checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED
-        people.later { val all = people.all(); val recents = people.recents(); val sims = calls.sims(); Log.i("Swapnaut", "call: ${all.size} people, ${recents.size} calls, ${sims.size} SIMs to choose from"); view.setPeople(all, recents, refused, sims) }
+        people.later { val all = people.all(); val recents = people.recents(); val sims = calls.sims(); view.setPeople(all, recents, refused, sims) }
     }
     // The phone's own volume: of what's playing, or of the voice while you talk
     private val audio by lazy { getSystemService(AudioManager::class.java) }; private var talking = false

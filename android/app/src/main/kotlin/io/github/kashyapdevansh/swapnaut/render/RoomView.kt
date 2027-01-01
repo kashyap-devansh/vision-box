@@ -20,10 +20,14 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.annotation.RequiresApi
 import io.github.kashyapdevansh.swapnaut.R
+import io.github.kashyapdevansh.swapnaut.Tests
 import io.github.kashyapdevansh.swapnaut.core.App
+import io.github.kashyapdevansh.swapnaut.core.Beat
 import io.github.kashyapdevansh.swapnaut.core.Booth
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
 import io.github.kashyapdevansh.swapnaut.core.Call
+import io.github.kashyapdevansh.swapnaut.core.Clock
+import io.github.kashyapdevansh.swapnaut.core.Pace
 import io.github.kashyapdevansh.swapnaut.core.Choice
 import io.github.kashyapdevansh.swapnaut.core.Desk
 import io.github.kashyapdevansh.swapnaut.core.Dinosaurs
@@ -144,7 +148,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private var handWait = 0.0; private var handChange = 0.0; private var handPainted = 0L; private var handResults = 0L; private var handSpent = 0.0; private var pageCount = 0L
     private val pinches = StringBuilder()     // for the numbers: the gap between the tips at each look in mm; [ closed, ] opened, and how many ms after it happened
     private var ticking = false
-    private var last = 0L
+    private val beat = Beat(); private val gaps = Pace(); private val swaps = Pace(); private var last = 0L; private var hurry: Hurry? = null
     private var frames = 0; private var late = 0; private var ages = 0L; private var work = 0L; private var since = 0L; private var pictures = 0L
 
     @Volatile private var note: String? = null
@@ -385,6 +389,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
                 handResults = 0; handSpent = 0.0; handWait = 0.0; handChange = 0.0; handPainted = 0L
                 roomCamera.sharp(tried ?: sharpness(desk.panel.now)); roomCamera.walks(desk.panel.now.on(Choice.STAY) && !still); val h = hands; roomCamera.start(r.camera, h?.surface) { h?.came ?: 1 }
             }
+            beat.anew(); last = 0; gaps.clear(); swaps.clear(); if (hurry == null) hurry = Hurry.make(context)
             if (!ticking) { ticking = true; next() }
         } catch (e: IllegalStateException) { Log.e(TAG, "Drawing can't start", e); close(); post(onFail) }
     }
@@ -393,13 +398,13 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         desk.windows.lastOrNull { it.app == App.YOUTUBE }?.let(::keep)
         roomCamera.stop()
         hands?.close(); hands = null
-        papers.values.forEach { it.release() }; papers.clear()
+        papers.values.forEach { it.release() }; papers.clear(); hurry?.close(); hurry = null
         renderer?.close(); renderer = null; view = null
         egl?.close(); egl = null
     }
 
     private fun next() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Exact.next(this) else Choreographer.getInstance().postFrameCallback { t -> tick(t, t + 2 * REFRESH) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Exact.next(this) else Choreographer.getInstance().postFrameCallback { t -> tick(t, t + 2 * beat.period) }
     }
 
     /** Android 13 and newer say when a frame will really be seen. */
@@ -413,20 +418,20 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val r = renderer; val e = egl
         if (r == null || e == null) { ticking = false; return }
         next()
-        if (frame - last < REFRESH * 3 / 4) return       // a screen of 90 or 120: every second one is enough, and cooler
-        if (last != 0L && frame - last > REFRESH * 3 / 2) late++
-        last = frame
-        val t0 = System.nanoTime()
+        if (!beat.call(frame)) return
+        late += beat.missed; if (last != 0L && frame - last < SECOND) gaps.add(frame - last, beat.missed); last = frame
+        // (both clocks at once: what's done before drawing mustn't move the moment the picture is seen)
+        val t0 = System.nanoTime(); val real = SystemClock.elapsedRealtimeNanos(); val ahead = Clock.ahead(t0, real, System.nanoTime())
         r.rotation = turned; r.toMiddle = roomCamera.toMiddle
         hands?.let { it.both = desk.wantsBoth; it.rotation = turned; it.toMiddle = roomCamera.toMiddle }
         if (since == 0L || t0 - since > SECOND) report(r, t0)
         drawFit(r); drawSay(r); drawBars(r); drawMenus(r); drawKeys(r)
         r.track(roomCamera.track, { i, t -> hands?.give(i, t) ?: i.close() }, nudge)
         val look = hands?.latest?.getAndSet(null)
-        live(r); r.draw(seen + SystemClock.elapsedRealtimeNanos() - t0, fresh.getAndSet(false), look)
+        live(r); r.draw(seen + ahead, fresh.getAndSet(false), look)
         if (look != null && fit == null && desk.hand.visible) { pinches.append(' ').append((desk.hand.gap * 1000).toInt()); if (desk.hand.gap < 0.06) pinches.append('/').append((desk.hand.flat * 100).toInt()) }
-        work += System.nanoTime() - t0
-        if (!e.show()) { Log.w(TAG, "Drawing lost: starting again"); val s = holder.surface; val w = width; val h = height; gl.post { open(s, w, h) } }
+        val t1 = System.nanoTime(); work += t1 - t0; val shown = e.show(); val t2 = System.nanoTime(); swaps.add(t2 - t1); hurry?.took(t1 - t0, t2 - t1, beat.step)
+        if (!shown) { Log.w(TAG, "Drawing lost: starting again"); val s = holder.surface; val w = width; val h = height; gl.post { open(s, w, h) } }
         frames++; ages += r.pictureAge
     }
 
@@ -478,15 +483,15 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private fun report(r: RoomRenderer, t: Long) {
         val s = (t - since) / 1e9
         val m = hands; val found = m?.results ?: 0L; val spent = m?.spent ?: 0.0
-        if (since != 0L && frames > 0) {
+        if (since != 0L && frames > 0 && Tests.on) {
             val shots = maxOf(1L, (m?.painted ?: 0L) - handPainted)
             val fps = frames / s; val looks = found - handResults; val each = if (looks > 0) (spent - handSpent) / looks else 0.0
             val heat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power.currentThermalStatus else 0
-            Log.i(TAG, "fps %.1f late %d camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s%s page %.1f (%d of %d) heat %d state %s %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
+            Log.i(TAG, "fps %.1f late %d gap %.1f/%.1f/%.1f swap %.1f/%.1f of %.1f camera %.1f age %.0f ms cpu %.2f ms hands %.1f/s %.1f ms (picture %.0f, colours %.1f) %s%s page %.1f (%d of %d) heat %d state %s %s %s gaps%s".format(java.util.Locale.ROOT, fps, late, gaps.at(.5) / 1e6, gaps.at(.95) / 1e6, gaps.at(1.0) / 1e6, swaps.at(.5) / 1e6, swaps.at(.95) / 1e6, beat.step / 1e6, (r.pictures - pictures) / s, ages / frames / 1e6, work / frames / 1e6,
                 looks / s, each, ((m?.waited ?: 0.0) - handWait) / shots, ((m?.changed ?: 0.0) - handChange) / shots, m?.chip ?: "-", if (desk.hand.other) " two hands" + (desk.hand.apart?.let { " %.2f m".format(java.util.Locale.ROOT, it) } ?: "") else "", (r.allPages - pageCount) / s, desk.windows.count { it.seen }, desk.windows.size, heat, if (desk.cursor) if (desk.closed) "closed" else "open" else "none", desk.over, motion() + " size ${desk.room} " + desk.hand.report() + (if (notes.isEmpty()) "" else " did$notes") + desk.windows.joinToString("", " windows") { " %d:%.0f".format(java.util.Locale.ROOT, it.id, Math.toDegrees(it.yaw)) } + (if (desk.wantsBoth) " held" else ""), pinches))
         }
-        roomCamera.track?.let { k -> val g = r.stroll; val w = desk.front; Log.i(TAG, "walk %s %.2f %.2f %.2f off %.2f lost %d looks %d %.2f ms window %.2f m era %d lean %.2f creep %.2f pins %s".format(java.util.Locale.ROOT, if (g.sure) "sure" else "lost", g.you[0], g.you[1], g.you[2], Math.toDegrees(g.off), g.losses, k.looks, k.spent / maxOf(1L, k.looks), w?.away ?: 0.0, g.era, Math.toDegrees(g.lean), Math.toDegrees(g.creep), desk.windows.joinToString(" ") { x -> x.stay.run { (if (pinned) "" else "-") + "%.3f".format(java.util.Locale.ROOT, kotlin.math.hypot(shift[0], shift[2])) } })) }
-        pinches.setLength(0); notes = ""; since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
+        if (Tests.on) roomCamera.track?.let { k -> val g = r.stroll; val w = desk.front; Log.i(TAG, "walk %s %.2f %.2f %.2f off %.2f lost %d looks %d %.2f ms window %.2f m era %d lean %.2f creep %.2f pins %s".format(java.util.Locale.ROOT, if (g.sure) "sure" else "lost", g.you[0], g.you[1], g.you[2], Math.toDegrees(g.off), g.losses, k.looks, k.spent / maxOf(1L, k.looks), w?.away ?: 0.0, g.era, Math.toDegrees(g.lean), Math.toDegrees(g.creep), desk.windows.joinToString(" ") { x -> x.stay.run { (if (pinned) "" else "-") + "%.3f".format(java.util.Locale.ROOT, kotlin.math.hypot(shift[0], shift[2])) } })) }
+        pinches.setLength(0); notes = ""; gaps.clear(); swaps.clear(); since = t; frames = 0; late = 0; ages = 0; work = 0; pictures = r.pictures; pageCount = r.allPages; handResults = found; handSpent = spent; handWait = m?.waited ?: 0.0; handChange = m?.changed ?: 0.0; handPainted = m?.painted ?: 0L
     }
 
     private companion object {
@@ -524,7 +529,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val SMALL = listOf(listOf(R.drawable.small_black_top, R.drawable.small_black_lamps, R.drawable.small_black_film, R.drawable.small_black_marks) to R.raw.small_black, listOf(R.drawable.gate_top, R.drawable.gate_out, R.drawable.gate_marks) to R.raw.gate,
             listOf(R.drawable.small_giant_top, R.drawable.small_giant_lamps, R.drawable.small_giant_film, R.drawable.small_giant_marks) to R.raw.small_giant, listOf(R.drawable.small_biggest_top, R.drawable.small_biggest_lamps, R.drawable.small_biggest_film, R.drawable.small_biggest_marks) to R.raw.small_biggest,
             listOf(R.drawable.small_red_top, R.drawable.small_red_lamps, R.drawable.small_red_film, R.drawable.small_red_marks) to R.raw.small_red)
-        const val AWAKE = 3; const val TAG = "Swapnaut"; const val REFRESH = 16_666_667L; const val SECOND = 1_000_000_000L
+        const val AWAKE = 3; const val TAG = "Swapnaut"; const val SECOND = 1_000_000_000L
         const val HAND = 0.92      // in the hand a bit less than the whole camera picture is shown: spare edge for turning
     }
 }

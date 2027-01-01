@@ -40,7 +40,9 @@ object WindowLook {
         vec3 frost(vec2 s) { vec3 c = vec3(0.); for (int i = 0; i < 9; i++) c += textureLod(room, s + (vec2(float(i % 3), float(i / 3)) - 1.) * vec2(.022, .045), 1.).rgb / 9.;
           return max(mix(vec3(dot(c, vec3(.3, .6, .1))), c, 1.5), 0.); }
         void main() {
-          float d = away(q, area + 24., 60.); float page = away(q, area, 36.); float y = area.y + 84.;
+          // (under the page: nothing of it is seen)
+          float page = away(q, area, 36.); o = vec4(0.); if (page < -12.) return;
+          float d = away(q, area + 24., 60.); float y = area.y + 84.;
           float name = away(q - vec2(48., y), vec2(262., 42.), 42.); float left = min(min(away(q - vec2(-318., y), vec2(90., 42.), 42.), length(q - vec2(366., y)) - 42.), length(vec2(abs(q.x) - 464., q.y - y)) - 42.);
           vec2 r = vec2(q.x - area.x - 92., abs(q.y) - 50.); float side = length(r) - 40.; float piece = min(min(name, left), side); float grab = away(q - vec2(0., area.y + 152.), vec2(120. + 12. * grip, 6.5 + 2. * grip), 6.5 + 2. * grip);
           float a = cover(d); float rim = cover(abs(d + 1.2) - 1.); float light = cover(abs(d + 2.2) - 2.); float b = cover(piece); float brim = cover(abs(piece + 1.3) - 1.1); float g = cover(grab) * (.8 + .2 * grip);
@@ -85,7 +87,7 @@ object WindowLook {
         uniform vec4 spot; uniform float grip; uniform float busy; uniform vec2 thick; uniform float show; out vec4 o;
         $ROUND
         $THIN
-        void main() { float page = away(q, area, 48.); float low = area.y + 50. + 130. * tools; vec2 at = vec2(-160., low); float on_ = spot.z * step(length(spot.xy - at), 8.);
+        void main() { float page = away(q, area, 48.); o = vec4(0.); if (page < -12.) return; float low = area.y + 50. + 130. * tools; vec2 at = vec2(-160., low); float on_ = spot.z * step(length(spot.xy - at), 8.);
           float grab = away(q - vec2(60., low), vec2(134. + 10. * grip, 6. + 2. * grip), 6. + 2. * grip); float bead = length(q - at) - 11. - 6. * on_; if (grip < -1.) bead = 100.;
           float x = clamp(floor(q.x / 123. + .5), -3., 3.) * 123.; float t = clamp(tools * 1.6 - .6 * abs(x + 160.) / 529., 0., 1.); float z = mix(.55, 1., t); float hot = spot.z * step(length(spot.xy - vec2(x, area.y + 96.)), 3.);
           vec2 p = (q - vec2(x, area.y + 96. - 34. * (1. - t))) / z / (1. + .06 * hot - .07 * hot * spot.w); float d = length(p) - 50.; vec2 n = vec2(q.x, q.y + area.y + 72.); float name = pill > 0. ? away(n, vec2(pill, 38.), 38.) : 1000.;

@@ -37,7 +37,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.fit).setOnClickListener { fit = true; enter(true) }
         findViewById<View>(R.id.choose).setOnClickListener { choose = true; fit = false; welcome = false; enter(false) }
         findViewById<View>(R.id.hand).setOnClickListener { fit = false; enter(false) }
-        // For tests over the cable: straight in, with a drawn grid in place of the camera
+        // For tests over the cable: straight in, with a drawn grid in place of the camera. Anybody can start this page: what comes with it only counts then
+        if (!Tests.on) intent.replaceExtras(null as Bundle?)
         fit = intent.getBooleanExtra(RoomActivity.FIT, false); welcome = intent.getBooleanExtra(RoomActivity.WELCOME, false); choose = intent.getBooleanExtra(RoomActivity.SETTINGS, false)
         if (state == null && intent.getBooleanExtra(TEST, false)) enter(intent.getBooleanExtra(RoomActivity.VR, true))
         if (state == null && intent.hasExtra(RoomActivity.PATTERN)) open(intent.getBooleanExtra(RoomActivity.VR, true), true)
