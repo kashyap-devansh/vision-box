@@ -158,7 +158,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     /** What's below the page counts too: in front of you is the middle of it all. */
     private fun lift(w: WebWindow) = 80 * w.scale / w.far
     // A finger on the screen, for the phone in the hand: it points where it touches. A quick tap can begin and end in one frame
-    private var finger = false; private var fingerEvent: HandPointer.Event? = null; private var fingerNext: HandPointer.Event? = null; private var fx = 0.0; private var fy = 0.0
+    private var finger = false; private val touches = Touches(); private var fx = 0.0; private var fy = 0.0
 
     /** Everything back before you, as it stands: the window you use in the middle. */
     fun toFront() { if (!hidden) asked = true }
@@ -277,7 +277,7 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     fun showSite(s: Panel.Site) { showPanel(); panel.about(s) }
     fun ask(title: String, text: String) { showPanel(); panel.ask(title, text) }
     fun hideMenu() { menu.sheet.shown.to = 0.0; menu.hot = null }
-    fun finger(e: HandPointer.Event?, x: Double, y: Double) { if (e != null) { if (fingerEvent == null) fingerEvent = e else fingerNext = e }; fx = x; fy = y }
+    fun finger(e: HandPointer.Event?, x: Double, y: Double) = touches.add(e, x, y)
 
     /** A new window, before you; what's there goes aside. place: how it was; then it only takes the next place around you. */
     fun open(id: Int, place: Place? = null, app: String? = null): WebWindow {
@@ -488,11 +488,11 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         if (hand.hornsHeld) { hand.hornsTaken(); if (!input.active && allow == Allow.ALL && s.on(Choice.WALK)) { walk(!walking); out.note(if (walking) "WALK" else "SIT"); out.buzz() } }
         if (hand.threeHeld) { hand.threeTaken(); if (!input.active && allow == Allow.ALL && cinema.on && (above == null || booth.open)) { out.note(if (booth.open) "BOOTH OFF" else "BOOTH"); out.buzz(); toggleBooth() } }
         view.step(dt)
-        val touch = fingerEvent
+        val touch = touches.next(finger)
         if (touch != null || finger) {
             // (if a hand was pressing: let go of that)
             if (!finger) { input.cancel(); held = null }
-            finger = true; e = touch; fingerEvent = fingerNext; fingerNext = null
+            finger = true; e = touch?.event; if (touch != null) { fx = touch.x; fy = touch.y }
             Quat.rotate(head, fx, -fy, -1.0, dir)
             hand.pointer.x = HandPointer.around(atan2(dir[0], -dir[2]) * HandPointer.POINTS, hand.pointer.x)
             hand.pointer.y = -atan2(dir[1], hypot(dir[0], dir[2])) * HandPointer.POINTS

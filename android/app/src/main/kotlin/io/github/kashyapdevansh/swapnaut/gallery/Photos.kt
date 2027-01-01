@@ -12,9 +12,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.util.LruCache
 import android.util.Size
 import io.github.kashyapdevansh.swapnaut.R
+import io.github.kashyapdevansh.swapnaut.core.Asked
 import io.github.kashyapdevansh.swapnaut.core.Shelf
 import io.github.kashyapdevansh.swapnaut.core.Shot
 import java.io.IOException
@@ -27,7 +29,7 @@ class Photos(private val context: Context, val pretend: Boolean) {
     private val main = Handler(Looper.getMainLooper()); private val finder = Executors.newSingleThreadExecutor(); private val painters = Executors.newFixedThreadPool(3)
     private val smalls = object : LruCache<String, Bitmap>(72 shl 20) { override fun sizeOf(k: String, b: Bitmap) = b.allocationByteCount }
     private val larges = object : LruCache<String, Bitmap>(48 shl 20) { override fun sizeOf(k: String, b: Bitmap) = b.allocationByteCount }
-    private val asked = HashMap<String, Long>(); private val failed = HashSet<String>()
+    private val asked = Asked(); private val failed = HashSet<String>(); private var round = 0
     private var strips: Array<Bitmap?> = arrayOfNulls(STRIP); @Volatile private var stripOf = ""; @Volatile private var over = false
 
     private fun later(on: ExecutorService, work: () -> Unit) { if (!on.isShutdown) on.execute { try { work() } catch (_: SecurityException) { } } }
@@ -64,13 +66,18 @@ class Photos(private val context: Context, val pretend: Boolean) {
     private fun get(from: LruCache<String, Bitmap>, key: String, then: () -> Unit, make: () -> Bitmap?): Bitmap? {
         from.get(key)?.let { return it }; if (key in failed) return null
         // (asked for in every picture that needs it; what has scrolled away meanwhile isn't made any more)
-        val new = key !in asked; asked[key] = SystemClock.uptimeMillis(); if (!new || painters.isShutdown) return null
+        if (painters.isShutdown || !asked.ask(key, SystemClock.uptimeMillis())) return null; val mine = round
         later(painters) {
-            var wanted = true; val seen = java.util.concurrent.CountDownLatch(1); main.post { wanted = SystemClock.uptimeMillis() - (asked[key] ?: 0) < 1500; seen.countDown() }; seen.await()
-            val b = if (wanted && !over) make() else null; main.post { asked.remove(key); if (over) return@post; if (b != null) from.put(key, b) else if (wanted) failed.add(key); then() }
+            val wanted = !over && asked.wanted(key, SystemClock.uptimeMillis())
+            // (one that can't be read, or no longer may be, stays empty until the gallery looks again)
+            val b = if (wanted) try { make() } catch (e: RuntimeException) { if (!over) Log.w("Swapnaut", "A picture can't be made: ${e.javaClass.simpleName}"); null } else null
+            main.post { asked.done(key); if (over) return@post; if (mine == round) { if (b != null) from.put(key, b) else if (wanted) failed.add(key) }; then() }
         }
         return null
     }
+
+    /** The gallery has looked again: forgets the pictures of what's no longer there, and what failed may be tried again. */
+    fun keep(there: (uri: String) -> Boolean) { round++; failed.clear(); for (c in listOf(smalls, larges)) for (k in c.snapshot().keys) if (!there(k.substringBefore('@'))) c.remove(k) }
 
     /** Pictures from the whole video, to find a place by. */
     fun strip(s: Shot, then: () -> Unit) {

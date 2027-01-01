@@ -307,6 +307,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
 
     override fun onStart() {
         super.onStart()
+        // (away in the settings, or anywhere: other photos may be looked at now, and there may be new ones)
+        pages.values.forEach { (it as? GalleryPage)?.reload() }
         if (intent.getBooleanExtra(PATTERN, false) && intent.getBooleanExtra(UPRIGHT, false)) sensor.hold(90) else sensor.start()
         getSystemService(DisplayManager::class.java).registerDisplayListener(this, null); turned()
     }
@@ -318,7 +320,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     }
 
     override fun onResume() { super.onResume(); front = true; calls.front = true; hush(); view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
-    override fun onPause() { super.onPause(); front = false; calls.front = false; hush(); if (ear.busy) { ear.end(); view.heard(null) }; view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
+    override fun onPause() { super.onPause(); front = false; calls.front = false; hush(); if (ear.busy) { ear.end(); view.heard(null) }; view.finger(HandPointer.Event.CANCEL, 0f, 0f); view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
     override fun onDestroy() { super.onDestroy(); calls.end(); people.end(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
@@ -340,6 +342,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
             MotionEvent.ACTION_MOVE -> view.finger(null, e.x, e.y)
             MotionEvent.ACTION_UP -> view.finger(HandPointer.Event.UP, e.x, e.y)
             MotionEvent.ACTION_CANCEL -> view.finger(HandPointer.Event.CANCEL, e.x, e.y)
+            // (the first finger left, another is still there: that one isn't where the first was)
+            MotionEvent.ACTION_POINTER_UP -> if (e.actionIndex == 0) view.finger(HandPointer.Event.CANCEL, e.x, e.y)
         }
         return true
     }

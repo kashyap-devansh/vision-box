@@ -15,10 +15,15 @@ class Shelf(all: List<Shot>, videos: String, val seen: List<Seen> = emptyList())
     val rows: List<Album> = (if (films.isEmpty()) emptyList() else listOf(Album(videos, films, true))) + sorted.groupBy { it.album }.map { (n, s) -> Album(n, s) }.sortedByDescending { it.shots[0].at }
     /** On top: the video to go on with; else the newest one. */
     val first: Shot? = seen.firstNotNullOfOrNull { s -> films.find { it.id == s.id && goesOn(s.at, it.long) } } ?: films.firstOrNull()
+    /** This album, as it is now; null: it's gone. */
+    fun same(a: Album) = rows.find { it.name == a.name && it.videos == a.videos }
+    fun has(uri: String) = sorted.any { it.uri == uri }
     fun stopped(s: Shot): Long = seen.find { it.id == s.id }?.at?.takeIf { goesOn(it, s.long) } ?: 0
 
     companion object {
         const val KEPT = 60
+        /** Where this one is in it now; null: no longer. */
+        fun place(a: Album, s: Shot) = a.shots.indexOfFirst { it.uri == s.uri }.takeIf { it >= 0 }
         /** Hardly begun, or as good as over: then it starts from the beginning. */
         fun goesOn(at: Long, long: Long) = at >= 10_000 && at < long - maxOf(5_000, minOf(long / 20, 180_000))
         /** Remembered: this one first, the oldest forgotten. */

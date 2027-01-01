@@ -142,6 +142,22 @@ class DeskTest {
         }
     }
 
+    /** More than one thing within a single picture: each happens where it happened, in order (audit L03). */
+    private val down = HandPointer.Event.DOWN; private val up = HandPointer.Event.UP; private val off = HandPointer.Event.CANCEL; private val bx = -0.1726; private val by = 0.2635
+    @Test fun aQuickFingerPressesWhereItCameDown() {
+        val r = Room(); r.desk.finger(down, bx, by); r.desk.finger(null, 0.0, 0.0); r.desk.finger(off, 0.0, 0.0); r.frame(); assertEquals(WebWindow.Part.BACK, r.desk.pressed)
+        repeat(6) { r.frame() }; assertTrue("called off: nothing " + r.log, r.log.isEmpty()); assertEquals(WebWindow.Part.NONE, r.desk.pressed)
+    }
+    @Test fun aQuickFingerCalledOffAndBackAgain() {
+        val r = Room(); r.desk.finger(down, 0.0, 0.05); r.desk.finger(off, 0.0, 0.05); r.desk.finger(down, bx, by); r.desk.finger(up, bx, by); repeat(8) { r.frame() }
+        assertEquals("the second one counts, once: " + r.log, 1, r.log.count { it == "back" }); assertFalse("the first was called off: " + r.log, "UP" in r.log); assertEquals(WebWindow.Part.NONE, r.desk.pressed)
+    }
+    @Test fun twoQuickTapsAreTwo() { val r = Room(); repeat(2) { r.desk.finger(down, bx, by); r.desk.finger(up, bx, by) }; repeat(8) { r.frame() }; assertEquals(listOf("back", "back"), r.log) }
+    @Test fun farTooManyFingersLeaveNothingPressed() {
+        val r = Room(); repeat(40) { r.desk.finger(down, bx, by); r.desk.finger(up, bx, by) }; r.desk.finger(down, bx, by); repeat(90) { r.frame() }; r.desk.finger(up, bx, by); repeat(4) { r.frame() }; assertEquals(WebWindow.Part.NONE, r.desk.pressed); assertFalse(r.desk.closed)
+    }
+    @Test fun anEndWithoutABeginningIsNothing() { val r = Room(); r.desk.finger(up, bx, by); r.desk.finger(null, bx, by); repeat(4) { r.frame() }; assertTrue(r.log.isEmpty()); assertFalse(r.desk.closed) }
+
     @Test fun aFingerOnTheScreen() {
         val r = Room()
         r.desk.finger(HandPointer.Event.DOWN, 0.0, 0.05); r.desk.finger(HandPointer.Event.UP, 0.0, 0.05); repeat(4) { r.frame() }

@@ -73,7 +73,7 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
     private enum class Place { HOME, ALBUM, PHOTO, VIDEO }
 
     private var display: VirtualDisplay? = null; private var show: Screen? = null
-    private var shelf: Shelf? = null; private var loading = false
+    private var shelf: Shelf? = null; private var look = 0
     private var place = Place.HOME; private var album: Album? = null; private var at = 0; private var video: Shot? = null; private var from = Place.HOME
     private var film: Film? = null; private var cut = Cut(); private var chosen = false; private var filmW = 0; private var filmH = 0
     private var downAt = 0L; private var still = false; private var goesOn = false
@@ -96,9 +96,20 @@ class GalleryPage(private val activity: Activity, private val w: Int, private va
     }
     /** Looks again what there is. */
     override fun reload() {
-        if (!out.allowed && !photos.pretend) { shelf = null; draw(); return }
-        if (loading) return; loading = true; photos.all { all -> loading = false; shelf = Shelf(all, activity.getString(R.string.gallery_videos), out.seen); album = album?.let { a -> shelf?.rows?.find { it.name == a.name && it.videos == a.videos } }; if (place == Place.ALBUM && album == null) place = Place.HOME; draw() }
+        // (only the latest look counts: what may be looked at can change while one is under way)
+        val mine = ++look
+        if (!out.allowed && !photos.pretend) { if (shelf != null) { if (own) leave(); shelf = null; photos.keep { false } }; draw(); return }
+        photos.all { all -> if (mine != look) return@all
+            val s = Shelf(all, activity.getString(R.string.gallery_videos), out.seen); val was = album?.shots?.getOrNull(at); shelf = s; photos.keep(s::has); album = album?.let(s::same)
+            if (place == Place.PHOTO) { val now = album?.let { a -> was?.let { Shelf.place(a, it) } }; if (now != null) at = now else leave() }
+            else if (place == Place.VIDEO && own && video?.let { s.has(it.uri) } == false) leave() else if (place == Place.ALBUM && album == null) leave()
+            if (from == Place.ALBUM && album == null) from = Place.HOME
+            draw() }
     }
+    /** What's shown is from the phone's gallery (not a file of a test). */
+    private val own get() = video?.id != -1L
+    /** What was shown is no longer there: back to the beginning. */
+    private fun leave() { stop(); place = Place.HOME; from = Place.HOME; album = null; tell(); show?.wall?.come() }
     override fun back() { when (place) { Place.VIDEO -> { stop(); place = from }; Place.PHOTO -> place = from; Place.ALBUM -> { place = Place.HOME; album = null }; Place.HOME -> Unit }; tell(); show?.wall?.come(); draw() }
     override fun pause() { if (!still) { still = true; goesOn = film?.playing == true }; film?.pause(); remember() }
     override fun resume() { val was = still; still = false; if (was && goesOn) film?.play(); if (shelf == null) reload() }
