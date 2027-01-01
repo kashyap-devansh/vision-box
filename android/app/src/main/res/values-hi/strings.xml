@@ -60,7 +60,7 @@
     <string name="set_welcome_do">शुरुआत फिर से देखें</string>
     <string name="set_undo">पहले जैसा करें</string>
     <string name="privacy_camera">कैमरा</string>
-    <string name="privacy_camera_is">इसकी तस्वीरें आपका कमरा दिखाती हैं और हाथ पहचानती हैं। वे फ़ोन से बाहर नहीं जातीं और कभी सहेजी नहीं जातीं। आप कमरे में कहाँ हैं, यह Google Play Services for AR फ़ोन पर ही पता करता है; “विंडो कमरे में अपनी जगह रहें” सेटिंग से इसे बंद कर सकते हैं।</string>
+    <string name="privacy_camera_is">इसकी तस्वीरें आपका कमरा दिखाती हैं और हाथ पहचानती हैं। Swapnaut उन्हें न सहेजता है, न कहीं भेजता है। आप कमरे में कहाँ हैं, यह Google Play Services for AR फ़ोन पर ही पता करता है, और उस पर Google की निजता नीति लागू है; “विंडो कमरे में अपनी जगह रहें” सेटिंग से इसे बंद कर सकते हैं।</string>
     <string name="privacy_net">इंटरनेट</string>
     <string name="privacy_net_is">सिर्फ़ वे वेबसाइटें जो आप खोलते हैं। उन्हें वही दिखता है जो किसी भी ब्राउज़र में दिखता। Android का ब्राउज़र हिस्सा Google से पूछ सकता है कि कोई वेबसाइट ख़तरनाक तो नहीं।</string>
     <string name="privacy_kept">इस फ़ोन में रखा जाता है</string>
@@ -186,6 +186,17 @@
     <string name="page_gone_why">%1$s लगातार दो बार बंद हो गई। शायद यह इस फ़ोन के लिए बहुत भारी है।</string>
     <string name="page_again">फिर कोशिश करें</string>
     <string name="page_nowhere">अभी इस पेज के लिए जगह नहीं है। कोई दूसरी विंडो बंद करें और इसे फिर खोलें</string>
+    <string name="leave_hold">बाहर निकलने के लिए दबाए रखें</string>
+    <string name="leave_let_go">रुकना हो तो छोड़ दें</string>
+    <string name="stale">कैमरा रुका है। हिलें नहीं</string>
+    <string name="stale_wait">अपने आप फिर कोशिश हो रही है</string>
+    <string name="stale_leave">बाहर निकलने के लिए वॉल्यूम बटन दबाए रखें</string>
+    <string name="seat_not">वह जगह नहीं खुल सकी। आप अपनी पुरानी सीट पर ही हैं</string>
+    <string name="walk_told">कमरे में अपनी जगह रहने वाली विंडो</string>
+    <string name="walk_told_why">आपके हिलने पर भी विंडो अपनी जगह रहें, इसके लिए Swapnaut “Google Play Services for AR” इस्तेमाल करता है, जो आपके फ़ोन में पहले से है। यह कैमरा और मोशन सेंसर इस्तेमाल करता है। सेटिंग में “विंडो कमरे में अपनी जगह रहें” से इसे बंद कर सकते हैं।</string>
+    <string name="walk_told_yes">इस्तेमाल करें</string>
+    <string name="walk_told_no">इस्तेमाल न करें</string>
+    <string name="arcore_is">यह ऐप &lt;a href="https://play.google.com/store/apps/details?id=com.google.ar.core"&gt;Google Play Services for AR&lt;/a&gt; (ARCore) पर चलता है, जिसे Google देता है और जिस पर &lt;a href="https://policies.google.com/privacy"&gt;Google की निजता नीति&lt;/a&gt; लागू होती है।</string>
     <string name="save_ask">%1$s एक फ़ाइल सहेजना चाहती है</string>
     <string name="save_on">आपके डाउनलोड में सहेज रहा है</string>
     <string name="save_not">यह फ़ाइल यहाँ सहेजी नहीं जा सकती</string>
@@ -201,7 +212,7 @@
     <string name="safe_title">बॉक्स पहनने से पहले</string>
     <string name="safe_sit">बैठ जाएँ। पास में ऐसा कुछ न हो जिससे हाथ टकराए।</string>
     <string name="safe_room">बाहर चलते हुए, सीढ़ियों पर या सड़क पर कभी नहीं। कमरा थोड़ी देर से और छोटा दिखता है।</string>
-    <string name="safe_stop">बीच-बीच में आराम करें। चक्कर आए या तबीयत बिगड़े तो तुरंत रुकें।</string>
+    <string name="safe_stop">बीच-बीच में आराम करें। चक्कर आए या तबीयत बिगड़े तो तुरंत रुकें। कभी भी बाहर निकलने के लिए वॉल्यूम बटन दबाए रखें।</string>
     <string name="safe_child">छोटे बच्चों के लिए नहीं। चमकती तस्वीरों से कुछ लोगों को दौरा पड़ सकता है।</string>
     <string name="safe_ready">बैठ गए? शुरू करें</string>
     <string name="key_search">खोजें</string>
@@ -217,7 +228,7 @@
     <string name="voice_not">कुछ सुनाई नहीं दिया। फिर कोशिश करें</string>
     <string name="voice_refused">माइक्रोफ़ोन के बिना आप केवल टाइप कर सकते हैं</string>
     <string name="privacy_mic">माइक्रोफ़ोन</string>
-    <string name="privacy_mic_is">केवल तब, जब आप कीबोर्ड से बोलते हैं। फ़ोन ख़ुद उसे लिखता है: आपकी आवाज़ कहीं नहीं भेजी जाती।</string>
+    <string name="privacy_mic_is">केवल तब, जब आप कीबोर्ड से बोलते हैं। उसे आपके फ़ोन की या Google की बोली पहचानने वाली सेवा लिखती है। Swapnaut उससे बिना इंटरनेट के लिखने को कहता है, और कोई रिकॉर्डिंग नहीं रखता।</string>
     <string name="call_comes">कॉल आ रही है</string>
     <string name="call_unknown">अनजान नंबर</string>
     <string name="call_answer">उठाएँ</string>
@@ -248,7 +259,7 @@
     <string name="call_voice_not">फ़ोन ऐप को यह बदलने नहीं देता</string>
     <string name="hush_in_hand">इसे छिपाने के लिए फ़ोन हाथ में लेकर एक बार चालू करें</string>
     <string name="hush_ask">क्या फ़ोन का अपना कॉल बैनर छिपाना है?</string>
-    <string name="hush_ask_why">नहीं तो कॉल आने पर वह कमरे को ढक देता है। अब फ़ोन की सेटिंग खुलेगी: Swapnaut चुनें, उसे चालू करें, वापस आएँ और VR बॉक्स पर फिर टैप करें।\n\nजब तक आप कमरे में हैं, Swapnaut कॉल दिखाता है और घंटी बजाता है, और दूसरे बैनर भी नहीं आते। बाहर निकलते ही सब पहले जैसा हो जाता है।</string>
+    <string name="hush_ask_why">नहीं तो कॉल आने पर वह कमरे को ढक देता है। अब फ़ोन की सेटिंग खुलेगी: Swapnaut चुनें, उसे चालू करें, वापस आएँ और VR बॉक्स पर फिर टैप करें।\n\nजब तक आप कमरे में हैं, Swapnaut कॉल दिखाता है और घंटी बजाता है, और दूसरे बैनर भी नहीं आते। बाहर निकलते ही सब पहले जैसा हो जाता है। अगर कभी कॉल की घंटी न बजे, तो Swapnaut एक बार खोलें।</string>
     <string name="hush_ask_yes">सेटिंग खोलें</string>
     <string name="sign_walk">तर्जनी और छोटी उँगली ऊपर</string>
     <string name="sign_walk_do">चलने के लिए असली कमरा देखें, और वापस</string>

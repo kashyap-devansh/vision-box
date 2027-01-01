@@ -171,10 +171,13 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
     private val hallLook = Program(WindowLook.HALL_V, WindowLook.HALL); private val halo = Program(WindowLook.SHEET, WindowLook.HALO); private val swarm = Program(WindowLook.SWARM_V, WindowLook.SWARM); private val origin = DoubleArray(3)
     private val hallLight = IntArray(6) { newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR) }; private val waves = FloatArray(10); private val tops = FloatArray(8); private var hall: Mesh? = null
     /** The cinema's hall: its light (by its lamps; by the film's upper and lower half; its colours; how far everything is, point by point; what it's made of), and the same coarsely, for its shape (mm, HALL_W + 1 a row). Null: no more needed. */
-    fun setHall(light: List<android.graphics.Bitmap>, far: ShortArray?, flip: Boolean = false) {
+    /** False: it's not all there, or didn't fit. What was there before stays if nothing was wrong with the new one's measure only. */
+    fun setHall(light: List<android.graphics.Bitmap>, far: ShortArray?, flip: Boolean = false): Boolean {
+        if (far != null && (light.size < hallLight.size || far.size != (HALL_W + 1) * (HALL_H + 1))) return false
         hall?.close(); hall = null; mirrored = flip; val side = if (flip) -1 else 1
-        if (light.size < hallLight.size || far == null) { for (t in hallLight) { glBindTexture(GL_TEXTURE_2D, t); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, null) }; return }
-        for (i in hallLight.indices) upload(hallLight[i], light[i])
+        if (light.size < hallLight.size || far == null) { for (t in hallLight) { glBindTexture(GL_TEXTURE_2D, t); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, null) }; return true }
+        while (glGetError() != GL_NO_ERROR) Unit; for (i in hallLight.indices) upload(hallLight[i], light[i])
+        if (glGetError() != GL_NO_ERROR) return false
         val row = HALL_W + 1; val v = FloatArray(row * (HALL_H + 1) * 5); val i = IntArray(HALL_W * HALL_H * 6); var n = 0
         for (y in 0..HALL_H) for (x in 0..HALL_W) {
             // (finer in front, where you look: as in bake2.cpp)
@@ -182,7 +185,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             v[k] = (side * sin(az) * cos(el) * d).toFloat(); v[k + 1] = (sin(el) * d).toFloat(); v[k + 2] = (-cos(az) * cos(el) * d).toFloat(); v[k + 3] = x.toFloat() / HALL_W; v[k + 4] = y.toFloat() / HALL_H
         }
         for (y in 0 until HALL_H) for (x in 0 until HALL_W) { val a = y * row + x; for (c in intArrayOf(a, a + 1, a + row, a + row, a + 1, a + row + 1)) i[n++] = c }
-        hall = Mesh(v, i, 3, 2)
+        hall = Mesh(v, i, 3, 2); return true
     }
     private var mirrored = false
     /** The small halls in the cinema's controls: black, the way out, giant, biggest, red. Their light (from above, lamps, film, marks: those there are) and shape. */
@@ -438,7 +441,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         }
         Quat.axis(0.0, 0.0, 1.0, -rotation * PI / 180, screenTurn)
         head.predict(seen, now); Quat.mul(now, screenTurn, now)
-        val shown = pattern || (pictures > 0 && angle != null)
+        val shown = (pattern || pictures > 0 && angle != null) && (!stale || hidden)
         if (shown) { if (pattern) head.at(seen, taken) else { head.at(pictureTime, taken); pictureAge = seen - pictureTime } }
         if (look != null) { head.at(look.taken, from); Quat.axis(0.0, 0.0, 1.0, -look.rotation * PI / 180, rel); Quat.mul(from, rel, from) }
         larger(); fit?.let { if (it.frame(SystemClock.elapsedRealtime(), look, from, pictureTime / 1_000_000)) reshape(it.lens) }
@@ -486,12 +489,22 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
                 on(ring, win, x, y, 60f * big, 60f * big, desk.finds.x); glUniform1f(ring["big"], big); three(ring["tint"], BRIGHT[chosen[Choice.COLOUR]]); glUniform2f(ring["at"], x, y); glUniform1f(ring["near"], desk.near.x.toFloat()); glUniform1f(ring["down"], desk.press.x.toFloat()); sheet.draw()
             }
             welcome?.let { darken(it.veil.x); drawWave(it); drawGlobe(it); drawSay(it) }
-            glDisable(GL_BLEND)
+            drawNotice(e); glDisable(GL_BLEND)
         }
 
         // Late correction: where is the head now?
         head.predict(seen, later); Quat.mul(later, screenTurn, later)
         Quat.between(now, later, rel); Projection.turn(rel, tmp, turn); toScreen()
+    }
+    /** The camera's picture isn't now: the room is rather dark than wrong. hidden: it isn't seen anyway. */
+    var stale = false; val hidden get() = maxOf(dark, round, placed) >= 0.999
+    private val noticeInk = newTexture(GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR); private var haveNotice = false; private val plate by lazy { Program(FLAT, PLATE) }
+    fun setNotice(b: android.graphics.Bitmap?) { haveNotice = b != null; if (b != null) upload(noticeInk, b) }
+    /** Before your eyes wherever you look, two metres away. */
+    private fun drawNotice(e: Int) {
+        if (!haveNotice) return; glUseProgram(plate.id); glBindTexture(GL_TEXTURE_2D, noticeInk); glUniform1i(plate["t"], 0); val half = .6
+        matrix.fill(0f); matrix[0] = (half / 2 / view.tanX).toFloat(); matrix[5] = (half * NoticeDrawing.H / NoticeDrawing.W / 2 / view.tanY).toFloat(); matrix[12] = (if (view.eyes == 1) 0.0 else (.5 - e) * EYES / view.zoom / 2 / view.tanX).toFloat(); matrix[15] = 1f
+        glUniformMatrix4fv(plate["m"], 1, false, matrix, 0); square.draw()
     }
     private fun toScreen() {
         glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h); glClear(GL_COLOR_BUFFER_BIT)
@@ -836,6 +849,9 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
             void main() { o = vec4(texture(t, (uv * vec4(v, 0., 1.)).xy).rgb, 1.); }"""
         private const val CORE = """#version 300 es
             precision mediump float; out vec4 o; void main() { o = vec4(0.); }"""
+        private const val PLATE = """#version 300 es
+            precision mediump float; in vec2 v; uniform sampler2D t; out vec4 o;
+            void main() { o = texture(t, vec2(v.x, 1. - v.y)); }"""
         private const val DIM = """#version 300 es
             precision mediump float; in vec2 v; uniform float show; uniform vec3 c; out vec4 o;
             void main() { o = vec4(c, show); }"""

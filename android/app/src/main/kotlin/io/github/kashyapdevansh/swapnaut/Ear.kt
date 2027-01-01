@@ -66,7 +66,7 @@ class Ear(private val activity: Activity, private val test: File? = null, privat
                 val have = best(s.installedOnDeviceLanguages); val soon = best(s.pendingOnDeviceLanguages); val could = best(s.supportedOnDeviceLanguages)
                 Tests.note(TAG, "voice: $n has $have could $could soon $soon")
                 if (have != null) start(e, how.putExtra(RecognizerIntent.EXTRA_LANGUAGE, have), mine, ::on)
-                else if (soon != null || could != null) { if (soon == null) e.triggerModelDownload(how.putExtra(RecognizerIntent.EXTRA_LANGUAGE, could)); hears = false; attempt++; out(null, R.string.voice_load) }
+                else if (soon != null || could != null) { if (soon == null) e.triggerModelDownload(how.putExtra(RecognizerIntent.EXTRA_LANGUAGE, could)); ear = null; main.postDelayed({ e.destroy() }, 5000); say(null, R.string.voice_load) }
                 else on()
             }
             override fun onError(code: Int) {

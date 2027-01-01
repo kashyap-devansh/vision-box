@@ -37,7 +37,8 @@ class Hush(context: Context) {
             val id = prefs.getString(RULE, null)?.takeIf { notes.getAutomaticZenRule(it) != null } ?: notes.addAutomaticZenRule(rule())?.also { prefs.edit().putString(RULE, it).apply() } ?: return
             // (switched off by the user in the phone's settings: then it stays off)
             if (notes.getAutomaticZenRule(id)?.isEnabled != true) return
-            prefs.edit().putBoolean(ON, true).commit(); notes.setAutomaticZenRuleState(id, Condition(WHEN, app.getString(R.string.set_hush), Condition.STATE_TRUE)); active = true; there = true
+            if (!prefs.edit().putBoolean(ON, true).commit()) return Unit.also { Log.w("Swapnaut", "hush: can't be written down, so not switched on") }
+            notes.setAutomaticZenRuleState(id, Condition(WHEN, app.getString(R.string.set_hush), Condition.STATE_TRUE)); active = true; there = true
             app.getSystemService(AlarmManager::class.java).set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + LOOK, look())
         } catch (e: RuntimeException) { Log.w("Swapnaut", "hush", e) }
     }

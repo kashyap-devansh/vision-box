@@ -105,13 +105,21 @@ class MainActivity : Activity() {
     }
     /** Once: what tells the app where you are in the room comes from the Play Store, if it isn't there yet. True: the user is being asked. */
     private fun walks(): Boolean {
-        if (store.askedWalks || !store.settings.on(Choice.STAY)) return false
-        val a = ArCoreApk.getInstance().checkAvailability(this); if (a != ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED && a != ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD) return false
+        if (store.askedWalks && store.toldWalks || !store.settings.on(Choice.STAY)) return false
+        val a = ArCoreApk.getInstance().checkAvailability(this); 
+        // (already on the phone: then only what it is, once, before it's used)
+        if ((a == ArCoreApk.Availability.SUPPORTED_INSTALLED || a.isUnknown) && !store.toldWalks && !intent.hasExtra(TEST)) { links(AlertDialog.Builder(this).setTitle(R.string.walk_told).setMessage(arcore(R.string.walk_told_why)).setOnCancelListener { }
+            .setNegativeButton(R.string.walk_told_no) { _, _ -> store.toldWalks = true; store.settings = store.settings.with(Choice.STAY, 0); enter(vr) }.setPositiveButton(R.string.walk_told_yes) { _, _ -> store.toldWalks = true; enter(vr) }.show()); return true }
+        if (a != ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED && a != ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD) return false
         fun on() { store.askedWalks = true; enter(vr) }
-        AlertDialog.Builder(this).setTitle(R.string.walk_ask).setMessage(R.string.walk_ask_why).setOnCancelListener { }.setNegativeButton(R.string.call_ask_no) { _, _ -> on() }
-            .setPositiveButton(R.string.walk_ask_yes) { _, _ -> store.askedWalks = true; try { if (ArCoreApk.getInstance().requestInstall(this, true) == ArCoreApk.InstallStatus.INSTALLED) enter(vr) } catch (_: UnavailableException) { enter(vr) } }.show()
+        if (store.askedWalks) return false
+        links(AlertDialog.Builder(this).setTitle(R.string.walk_ask).setMessage(arcore(R.string.walk_ask_why)).setOnCancelListener { }.setNegativeButton(R.string.call_ask_no) { _, _ -> on() }
+            .setPositiveButton(R.string.walk_ask_yes) { _, _ -> store.askedWalks = true; store.toldWalks = true; try { if (ArCoreApk.getInstance().requestInstall(this, true) == ArCoreApk.InstallStatus.INSTALLED) enter(vr) } catch (_: UnavailableException) { enter(vr) } }.show())
         return true
     }
+    /** Google's own words about it, with the links that belong to them. */
+    private fun arcore(before: Int) = android.text.SpannableStringBuilder(getString(before)).append("\n\n").append(android.text.Html.fromHtml(getString(R.string.arcore_is), android.text.Html.FROM_HTML_MODE_COMPACT))
+    private fun links(d: AlertDialog) { d.findViewById<android.widget.TextView>(android.R.id.message)?.movementMethod = android.text.method.LinkMovementMethod.getInstance() }
     /** Here no room is on the screen: calls come as always, whatever happened before. */
     override fun onResume() { super.onResume(); Hush(this).off() }
 
@@ -133,11 +141,11 @@ class MainActivity : Activity() {
 
     private fun about() {
         val credits = assets.open("CREDITS.md").bufferedReader().use { it.readText() }
-        AlertDialog.Builder(this)
+        links(AlertDialog.Builder(this)
             .setTitle(R.string.about)
-            .setMessage(version() + "\n\n" + getString(R.string.about_safe_is) + "\n\n" + credits)
+            .setMessage(android.text.SpannableStringBuilder(version() + "\n\n" + getString(R.string.about_safe_is) + "\n\n").append(android.text.Html.fromHtml(getString(R.string.arcore_is), android.text.Html.FROM_HTML_MODE_COMPACT)).append("\n\n" + credits))
             .setPositiveButton(R.string.close, null)
-            .show()
+            .show())
     }
 
     private companion object { const val CAMERA = 1; const val CALLS = 2; const val TEST = "test" }

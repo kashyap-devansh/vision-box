@@ -30,6 +30,9 @@ class Cinema {
     var entered: () -> Unit = {}
     /** Every time with the opening. */
     var greets = true
+    /** The view never came: back where you were, which is still drawn. */
+    var lost: () -> Unit = {}
+    private var wasSeat = Seat.USUAL; private var wasHall = Hall.BLACK
     private var nextHall = Hall.BLACK; private var fresh = false
     private val line get() = hall === Hall.RED; private val rise get() = hall === Hall.GIANT; private val grow get() = hall === Hall.BIGGEST; private val wave get() = hall === Hall.BLACK
     private var next = -1; private var asked = false; private var movedAt = 0L; private var hereAt = Long.MIN_VALUE / 2
@@ -41,6 +44,11 @@ class Cinema {
     fun ready() {
         if (!asked) return; asked = false; next = -1; hereAt = time
         if (fresh) { fresh = false; if (greets) { began = time - SEAT; quick = false; entered() } }
+    }
+    /** What was asked for can't be shown. */
+    fun failed() {
+        val w = film; if (!asked || w == null) return; val was = aim; asked = false; next = -1; fresh = false; quick = true; seat = wasSeat; hall = wasHall; hereAt = time
+        w.sit(hall.far, hall.wide, w.yaw - was + aim, w.pitch, place.shift); lost()
     }
     /** 1: all dark, between two seats. */
     val veil get() = if (next >= 0) soft(movedAt, movedAt + AWAY, time) else 1 - soft(hereAt, hereAt + 600, time)
@@ -63,9 +71,8 @@ class Cinema {
         if (leaving && now - left >= OUT) { w.stand(); film = null; leaving = false; return true }
         if (!leaving && !w.seated && t >= SEAT) w.sit(hall.far, hall.wide, yaw + aim, 0.0, place.shift)
         if (next >= 0 && !leaving) {
-            if (!asked && now - movedAt >= AWAY) { val was = aim; seat = next; if (hall !== nextHall) { hall = nextHall; fresh = true; quick = true }; asked = true; movedAt = now - AWAY; w.sit(hall.far, hall.wide, w.yaw - was + aim, w.pitch, place.shift); arrive(seat) }
-            // (should the view never come: better the wrong one than the dark)
-            else if (asked && now - movedAt > AWAY + LATE) ready()
+            if (!asked && now - movedAt >= AWAY) { val was = aim; wasSeat = seat; wasHall = hall; seat = next; if (hall !== nextHall) { hall = nextHall; fresh = true; quick = true }; asked = true; movedAt = now - AWAY; w.sit(hall.far, hall.wide, w.yaw - was + aim, w.pitch, place.shift); arrive(seat) }
+            else if (asked && now - movedAt > AWAY + LATE) failed()
         }
         return false
     }

@@ -185,6 +185,21 @@ class FitDrawing(private val context: Context) {
     }
 }
 
+/** What must be read at once, whatever else is there: a title, lines below it, and how far something is (0 to 1). */
+class NoticeDrawing(context: Context) {
+    private val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); private val c = Canvas(bitmap); private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE }
+    private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL); private val plain = Typeface.create("sans-serif", Typeface.NORMAL); private val bar = context.getColor(R.color.text)
+    fun draw(title: String, more: String, far: Float?): Bitmap {
+        bitmap.eraseColor(Color.TRANSPARENT); fill.color = Color.argb(235, 18, 18, 22); c.drawRoundRect(0f, 0f, W.toFloat(), H.toFloat(), 64f, 64f, fill)
+        fun line(s: String, y: Float, size: Float) { text.textSize = size; val w = text.measureText(s); if (w > W - 120) text.textSize = size * (W - 120) / w; c.drawText(s, W / 2f, y, text) }
+        text.typeface = medium; line(title, 150f, 84f); text.typeface = plain; more.split('\n').forEachIndexed { i, s -> line(s, 250f + i * 78, 50f) }
+        if (far != null) { fill.color = Color.argb(70, 255, 255, 255); c.drawRoundRect(200f, 320f, W - 200f, 344f, 12f, 12f, fill); fill.color = bar; c.drawRoundRect(200f, 320f, 200f + (W - 400f) * far.coerceAtLeast(.03f), 344f, 12f, 12f, fill) }
+        return bitmap
+    }
+    companion object { const val W = 1200; const val H = 400 }
+}
+
 /** The few words of the first minute, large and quiet. */
 class SayDrawing(private val context: Context) {
     private val bitmap = Bitmap.createBitmap(1800, 420, Bitmap.Config.ARGB_8888); private val c = Canvas(bitmap)

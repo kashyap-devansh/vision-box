@@ -1,5 +1,7 @@
 package io.github.kashyapdevansh.swapnaut
 
+import io.github.kashyapdevansh.swapnaut.core.Hold
+import android.os.SystemClock
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -82,6 +84,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         io.github.kashyapdevansh.swapnaut.track.HandModel.Test.hurried = intent.getStringExtra(CALL) != "calm"
         if (intent.getStringExtra(CALL) == "slip") view.postDelayed({ sensor.nudge(Math.toRadians(4.0)) }, 12_000)      // (our direction is wrong all at once: is it put right?)
         if (intent.hasExtra(SHARP)) view.tried = intent.getIntExtra(SHARP, 0)
+        if (intent.getStringExtra(CALL) == "still-freeze") { view.postDelayed({ view.frozen = true }, 9000); view.postDelayed({ view.frozen = false }, 23_000) }
+        view.leaving = { hold.far(SystemClock.uptimeMillis()) }
         if (!sensor.available) view.setNote(getString(R.string.no_gyro))
         view.motion = sensor::report; view.nudge = sensor::nudge
         setContentView(view)
@@ -267,7 +271,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         if (code == FILE) { val to = chosen; chosen = null; to?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)?.filter { it.scheme == "content" && it.authority?.startsWith(packageName) == false }?.takeIf { it.isNotEmpty() }?.toTypedArray()) }
     }
 
-    // Speaking in place of typing: only with the recognizer that works on the phone itself, so no voice goes anywhere
+    // Speaking in place of typing: only with the recognizer that works on the phone itself, or with Google's, asked to do it without the internet
     private var wanted: Boolean? = null
     private val ear by lazy { Ear(this, if (intent.getStringExtra(CALL) == "hear") File("/data/local/tmp/swapnaut/say.pcm") else null) { text, why -> if (text != null) view.heard(text) else deaf(why) } }
     override fun listen(on: Boolean, hindi: Boolean) {
@@ -311,8 +315,8 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     override fun away() = pages.values.forEach { it.attach(null) }
 
     // (called from the camera's thread)
-    private fun cameraSays(s: RoomCamera.State) = view.setNote(when (s) {
-        RoomCamera.State.RUNNING -> if (sensor.available) null else getString(R.string.no_gyro)
+    private fun cameraSays(s: RoomCamera.State) = view.setStopped(when (s) {
+        RoomCamera.State.RUNNING -> null
         RoomCamera.State.NONE -> getString(R.string.camera_none)
         RoomCamera.State.BUSY -> getString(R.string.camera_busy)
         RoomCamera.State.BLOCKED -> getString(R.string.camera_blocked)
@@ -334,7 +338,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     }
 
     override fun onResume() { super.onResume(); front = true; calls.front = true; hush(); view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
-    override fun onPause() { super.onPause(); front = false; calls.front = false; hush(); if (ear.busy) { ear.end(); view.heard(null) }; view.finger(HandPointer.Event.CANCEL, 0f, 0f); view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
+    override fun onPause() { super.onPause(); front = false; hold.cancel(); view.removeCallbacks(leave); calls.front = false; hush(); if (ear.busy) { ear.end(); view.heard(null) }; view.finger(HandPointer.Event.CANCEL, 0f, 0f); view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
     override fun onDestroy() { super.onDestroy(); chosen?.onReceiveValue(null); chosen = null; wordsTo = null; saving = null; calls.end(); people.end(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
@@ -365,9 +369,17 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     // In the box nothing can tap the screen, but the volume buttons can be reached
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         if (!vr || (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN)) return super.onKeyDown(code, e)
-        if (e.repeatCount == 0) if (code == KeyEvent.KEYCODE_VOLUME_UP) view.toggleMenu() else view.toFront()
+        if (e.repeatCount == 0 && hold.down(code, SystemClock.uptimeMillis())) view.postDelayed(leave, Hold.LONG)
         return true
     }
+    // (shortly: as ever, but when it's let go; held: out of the room, without hands and without looking)
+    override fun onKeyUp(code: Int, e: KeyEvent): Boolean {
+        if (!vr || (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN)) return super.onKeyUp(code, e)
+        val short = hold.up(code, SystemClock.uptimeMillis()); if (hold.free) view.removeCallbacks(leave)
+        when (short) { KeyEvent.KEYCODE_VOLUME_UP -> view.toggleMenu(); KeyEvent.KEYCODE_VOLUME_DOWN -> view.toFront() }
+        return true
+    }
+    private val hold = Hold(); private val leave = Runnable { if (!hold.free) { hold.cancel(); Log.i("Swapnaut", "Left with a key"); finish() } }
 
     private class Fails(private val hush: Hush, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler { override fun uncaughtException(t: Thread, e: Throwable) { hush.off(); next?.uncaughtException(t, e) } }
 

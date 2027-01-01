@@ -26,6 +26,7 @@ class BoothTest {
             override fun volume(v: Double, done: Boolean) { heard.add(v to done) }
             override fun seat(n: Int) { asked.add(n) }
             override fun again() { told.add("again") }
+            override fun noSeat() { told.add("lost") }
         }, 0.64, 2.0)
         val booth get() = desk.booth; val cinema get() = desk.cinema
         val head = Quat.identity(); private val eye = DoubleArray(3); var t = 1000L
@@ -126,6 +127,14 @@ class BoothTest {
         // back again: without the opening it's simply there
         r.desk.set(r.desk.panel.now.with(Choice.OPENING, 0)); r.told.clear(); r.desk.toggleBooth(); r.go(700); assertTrue(r.booth.open); r.tap(r.booth.main, r.booth.main.x(Booth.Tab.HALLS), Booth.ROW_Y); r.tap(r.booth.main, -444.0, -150.0); r.go(600); c.ready(); r.go(900)
         assertTrue(c.hall === Hall.BLACK); assertTrue(r.told.isEmpty()); assertEquals(1.0, c.shown, 1e-9); assertTrue(c.calm); assertEquals(Hall.BLACK.wide, w.scale * WebWindow.W, 1e-9)
+    }
+    /** A view that never comes (audit A01): back where you were, and never as if it were there. */
+    @Test fun aLostViewLeavesYouWhereYouWere() {
+        val r = Room().shown(); val c = r.cinema; val w = c.film!!; val far = w.far; val wide = w.scale
+        r.tap(r.booth.main, r.booth.main.x(Booth.Tab.HALLS), Booth.ROW_Y); r.tap(r.booth.main, 444.0, -150.0); r.go(600); assertTrue(c.hall === Hall.RED); r.told.clear()
+        r.go(5000); assertEquals("told once", 1, r.told.count { it == "lost" }); assertTrue(c.hall === Hall.BLACK); assertEquals(Seat.USUAL, c.seat); assertFalse(c.moving); assertEquals(0.0, c.veil, 1e-9); assertEquals(far, w.far, 1e-9); assertEquals(wide, w.scale, 1e-9); assertEquals(0, r.desk.panel.now.hall)
+        assertTrue("no opening of a hall that isn't there", "again" !in r.told); c.ready(); assertTrue("too late", c.hall === Hall.BLACK); assertFalse(c.moving)
+        c.move(c.seat, Hall.RED); r.go(600); c.ready(); r.go(900); assertTrue("and once more it works", c.hall === Hall.RED)
     }
     @Test fun betweenThemNothingCloses() { val r = Room().shown(); r.tap(r.booth.main, 1080.0, 0.0); assertTrue(r.booth.open) }
     @Test fun besideItItCloses() { val r = Room().shown(); r.tap(r.booth.main, 0.0, -700.0); assertFalse(r.booth.open); assertTrue(r.pages.isEmpty()) }

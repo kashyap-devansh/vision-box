@@ -61,7 +61,7 @@
     <string name="set_welcome_do">Watch it again</string>
     <string name="set_undo">Back to how it was</string>
     <string name="privacy_camera">Camera</string>
-    <string name="privacy_camera_is">Its pictures show your room and find your hand. They never leave your phone and are never saved. Where you are in the room is found by Google Play Services for AR, on your phone too; the setting “Windows stay in the room” switches that off.</string>
+    <string name="privacy_camera_is">Its pictures show your room and find your hand. Swapnaut never saves or sends them. Where you are in the room is found by Google Play Services for AR, on your phone; for it Google’s privacy policy counts; the setting “Windows stay in the room” switches that off.</string>
     <string name="privacy_net">Internet</string>
     <string name="privacy_net_is">Only the websites you open. They see what they would see in any browser. Android’s own browser part may ask Google whether a website is dangerous.</string>
     <string name="privacy_kept">Kept on this phone</string>
@@ -188,6 +188,17 @@
     <string name="page_gone_why">%1$s stopped twice in a row. It may need more than this phone can give.</string>
     <string name="page_again">Try again</string>
     <string name="page_nowhere">There\'s no room for this page now. Close another window and open it again</string>
+    <string name="leave_hold">Keep holding to leave</string>
+    <string name="leave_let_go">Let go to stay</string>
+    <string name="stale">Camera paused. Stop moving</string>
+    <string name="stale_wait">Trying again by itself</string>
+    <string name="stale_leave">To leave, hold a volume key</string>
+    <string name="seat_not">That view couldn\'t be loaded. You\'re still in your seat</string>
+    <string name="walk_told">Windows that stay in your room</string>
+    <string name="walk_told_why">So that windows stay at their place while you move, Swapnaut uses “Google Play Services for AR”, which is already on your phone. It uses the camera and motion sensors. In the settings, “Windows stay in the room” switches it off.</string>
+    <string name="walk_told_yes">Use it</string>
+    <string name="walk_told_no">Don\'t use it</string>
+    <string name="arcore_is">This application runs on &lt;a href="https://play.google.com/store/apps/details?id=com.google.ar.core"&gt;Google Play Services for AR&lt;/a&gt; (ARCore), which is provided by Google and governed by the &lt;a href="https://policies.google.com/privacy"&gt;Google Privacy Policy&lt;/a&gt;.</string>
     <string name="save_ask">%1$s wants to save a file</string>
     <string name="save_on">Saving it to your Downloads</string>
     <string name="save_not">This file can\'t be saved here</string>
@@ -203,7 +214,7 @@
     <string name="safe_title">Before you put the box on</string>
     <string name="safe_sit">Sit down, with nothing close by that you could hit.</string>
     <string name="safe_room">Never use it while walking outside, on stairs or in traffic. You see your room later and smaller than it is.</string>
-    <string name="safe_stop">Take breaks. Stop at once if you feel dizzy or unwell.</string>
+    <string name="safe_stop">Take breaks. Stop at once if you feel dizzy or unwell. To leave at any time, hold a volume key.</string>
     <string name="safe_child">Not for young children. Flashing pictures can cause fits in some people.</string>
     <string name="safe_ready">I\'m sitting. Start</string>
     <string name="key_search">Search</string>
@@ -219,7 +230,7 @@
     <string name="voice_not">I didn\'t hear anything. Try again</string>
     <string name="voice_refused">Without the microphone you can only type</string>
     <string name="privacy_mic">Microphone</string>
-    <string name="privacy_mic_is">Only while you speak to the keyboard. Your phone itself turns it into text: your voice isn\'t sent anywhere.</string>
+    <string name="privacy_mic_is">Only while you speak to the keyboard. Your phone\'s own or Google\'s speech service turns it into text. Swapnaut asks it to do so without the internet, and keeps no recording.</string>
     <string name="call_comes">Incoming call</string>
     <string name="call_unknown">Unknown number</string>
     <string name="call_answer">Answer</string>
@@ -250,7 +261,7 @@
     <string name="call_voice_not">The phone doesn\'t let apps change that</string>
     <string name="hush_in_hand">To hide it, switch this on once with the phone in your hand</string>
     <string name="hush_ask">Hide the phone\'s own call banner?</string>
-    <string name="hush_ask_why">Otherwise it covers the room when somebody calls. The phone\'s settings open now: choose Swapnaut, switch it on, come back and tap VR box again.\n\nWhile you are in the room, Swapnaut shows the call and rings, and other banners stay away too. As soon as you leave, everything is as before.</string>
+    <string name="hush_ask_why">Otherwise it covers the room when somebody calls. The phone\'s settings open now: choose Swapnaut, switch it on, come back and tap VR box again.\n\nWhile you are in the room, Swapnaut shows the call and rings, and other banners stay away too. As soon as you leave, everything is as before. Should calls ever stay silent: open Swapnaut once.</string>
     <string name="hush_ask_yes">Open settings</string>
     <string name="sign_walk">Index and little finger up</string>
     <string name="sign_walk_do">See your real room to walk, and back</string>

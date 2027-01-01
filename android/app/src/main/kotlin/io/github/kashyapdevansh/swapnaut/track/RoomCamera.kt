@@ -52,6 +52,8 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
     fun walks(on: Boolean) { if (on == wanted) return; wanted = on; handler?.post { if (on != (track != null)) again() } }
     /** Closed and opened anew, with or without it. */
     private fun again() { leave(); handler?.post { choice?.id?.let(::open) } }
+    /** It says it runs, but no picture comes. */
+    fun retry() { handler?.post { if (target != null && late == 0) { Log.w(TAG, "No pictures: opened anew"); again() } } }
     private fun leave(then: () -> Unit = {}) {
         val d = device; val o = current; val t = track; val was = opening; track = null; device = null; opening = false; current = null
         // (still being opened: it says so later, and is closed then)

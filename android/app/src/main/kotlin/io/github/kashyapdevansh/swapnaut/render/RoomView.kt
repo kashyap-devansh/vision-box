@@ -1,5 +1,6 @@
 package io.github.kashyapdevansh.swapnaut.render
 
+import io.github.kashyapdevansh.swapnaut.core.Watch
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -86,6 +87,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun stir(id: Int, on: Boolean) { post { pages[id]?.stir(on) } }
         override fun cinema(on: Boolean, opening: Boolean) { post { this@RoomView.cinema(on, opening && desk.panel.now.on(Choice.SOUNDS)) } }
         override fun seat(n: Int) { hall(n) }
+        override fun noSeat() { hallAsk.incrementAndGet(); say(R.string.seat_not); if (hallHere != desk.cinema.hall to desk.cinema.seat) hall(desk.cinema.seat) }
         override fun again() { post { this@RoomView.sound(desk.panel.now.on(Choice.SOUNDS), Cinema.SEAT) } }
         override fun open(app: App) { post { pages.open(app) } }
         override fun changed(s: Settings) { roomCamera.sharp(sharpness(s)); roomCamera.walks(s.on(Choice.STAY) && !still); tick.strength = s[Choice.BUZZ]; if (s.on(Choice.BUZZ)) tick.buzz(); post { pages.changed(s) } }
@@ -256,7 +258,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private fun hushed() { opening?.release(); opening = null; cue?.release(); cue = null }
     private fun cinema(on: Boolean, sound: Boolean) {
         sound(on && sound)
-        if (!on) { gl.post { renderer?.let { r -> r.setHall(emptyList(), null); for (i in SMALL.indices) r.setSmall(i, emptyList(), null) } }; return }
+        if (!on) { hallAsk.incrementAndGet(); gl.post { hallHere = null; renderer?.let { r -> r.setHall(emptyList(), null); for (i in SMALL.indices) r.setSmall(i, emptyList(), null) } }; return }
         hall(desk.cinema.seat); small()
     }
     /** From so far on (ms): when it's played again the window is a screen already. */
@@ -265,17 +267,33 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         if (on && !muffled) opening = MediaPlayer.create(context, OPENINGS[desk.cinema.hall.number])?.apply { setOnCompletionListener { it.release(); if (opening === it) opening = null }; if (from > 0) seekTo(from, MediaPlayer.SEEK_CLOSEST); start() }
     }
     /** The hall as it's seen from this seat. */
-    private fun hall(n: Int, at: Hall = desk.cinema.hall) = Thread({
-        val seat = at.seats[n]; val (pictures, shape) = VIEWS[at.number][seat.view]
-        val o = BitmapFactory.Options().apply { inScaled = false }; val all = pictures.map { id -> java.util.concurrent.CompletableFuture.supplyAsync { BitmapFactory.decodeResource(resources, id, o) } }.map { it.get() }
-        val far = shape(shape)
-        gl.post { if (desk.cinema.on && desk.cinema.seat == n && desk.cinema.hall === at) { renderer?.setHall(all, far, seat.side < 0); desk.cinema.ready() }; all.forEach { it.recycle() } }
-    }, "hall").start()
+    private fun hall(n: Int, at: Hall = desk.cinema.hall) {
+        // (one after the other, and only the last one asked for: an older one never gets there, nor one for another seat)
+        val mine = hallAsk.incrementAndGet()
+        hallMaker.execute {
+            if (mine != hallAsk.get()) return@execute
+            val seat = at.seats[n]; val (pictures, shape) = VIEWS[at.number][seat.view]
+            val o = BitmapFactory.Options().apply { inScaled = false }; val all = pictures.map { id -> java.util.concurrent.CompletableFuture.supplyAsync { try { BitmapFactory.decodeResource(resources, id, o) } catch (_: OutOfMemoryError) { null } } }.mapNotNull { it.get() }
+            val far = try { shape(shape) } catch (e: java.io.IOException) { Log.w(TAG, "No shape", e); ShortArray(0) }
+            val there = gl.post {
+                val r = renderer
+                if (mine == hallAsk.get() && desk.cinema.on && r != null) {
+                    if (all.size == pictures.size && r.setHall(all, far, seat.side < 0)) { hallHere = at to n; desk.cinema.ready() }
+                    else { Log.w(TAG, "No view from seat $n in hall ${at.number}"); hallHere = null; if (desk.cinema.moving) desk.cinema.failed() else say(R.string.seat_not) }
+                }
+                all.forEach { it.recycle() }
+            }
+            if (!there) all.forEach { it.recycle() }
+        }
+    }
+    private val hallMaker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue(), { Thread(it, "hall") }, java.util.concurrent.ThreadPoolExecutor.DiscardPolicy()); private val hallAsk = java.util.concurrent.atomic.AtomicInteger()
+    /** The view that's on the graphics chip. */
+    private var hallHere: Pair<Hall, Int>? = null
     private fun shape(id: Int) = resources.openRawResource(id).use { it.readBytes() }.let { x -> ShortArray(x.size / 2) { i -> ((x[2 * i].toInt() and 255) or (x[2 * i + 1].toInt() shl 8)).toShort() } }
     /** The small halls of its controls. */
     private fun small() = Thread({
         val o = BitmapFactory.Options().apply { inScaled = false }
-        for ((i, s) in SMALL.withIndex()) { val all = s.first.map { BitmapFactory.decodeResource(resources, it, o) }; val far = shape(s.second); gl.post { if (desk.cinema.on) renderer?.setSmall(i, all, far); all.forEach { it.recycle() } } }
+        for ((i, s) in SMALL.withIndex()) { val all = s.first.mapNotNull { BitmapFactory.decodeResource(resources, it, o) }; val far = shape(s.second); gl.post { if (desk.cinema.on && all.size == s.first.size) renderer?.setSmall(i, all, far); all.forEach { it.recycle() } } }
     }, "small halls").start()
     /** That window onto the cinema's screen. */
     fun cinemaWith(id: Int) { gl.post { desk.cinemaWith(id) } }
@@ -340,6 +358,23 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val sheet = Surface(l.page); papers[id] = sheet; post { if (id <= 0) play(id, sheet) else if (sheet.isValid) pages[id]?.attach(sheet) }
     }
     fun setNote(text: String?) { note = text }
+    /** The camera gives nothing any more, and says why. Null: it runs. */
+    fun setStopped(why: String?) { stopped = why }
+    @Volatile private var stopped: String? = null; private val watch = Watch(); private var askedAgain = 0L; private var noticeState = 0; private val plate by lazy { NoticeDrawing(context) }
+    /** For tests: no picture comes any more. */
+    @Volatile var frozen = false
+    /** How far a key is held for leaving: 0 to 1. Null: it isn't. */
+    @Volatile var leaving: () -> Double? = { null }
+    /** What lies before everything else: that you're about to leave, or that what you see of the room isn't now. */
+    private fun notice(r: RoomRenderer, came: Boolean) {
+        val now = SystemClock.elapsedRealtime(); if (came) watch.came(now)
+        val was = watch.stale; val stale = (!pattern || frozen) && fit == null && (watch.frame(now) || stopped != null); r.stale = stale
+        if (watch.stale != was) Log.i(TAG, if (was) "The camera's pictures come again" else "The camera's picture stands still")
+        // (it says it runs, but nothing comes: opened anew, now and then)
+        if (watch.stale && stopped == null && now - maxOf(watch.since, askedAgain) > 3000) { askedAgain = now + 4000; roomCamera.retry() }
+        val far = leaving(); val state = if (far != null) 1 + (far * 20).toInt() else if (stale && !r.hidden) 100 + (stopped?.hashCode() ?: 0) else 0
+        if (state != noticeState) { noticeState = state; r.setNotice(if (state == 0) null else if (far != null) plate.draw(context.getString(R.string.leave_hold), context.getString(R.string.leave_let_go), (far * 20).toInt() / 20f) else plate.draw(context.getString(R.string.stale), (stopped ?: context.getString(R.string.stale_wait)) + if (vr) "\n" + context.getString(R.string.stale_leave) else "", null)) }
+    }
     fun setPage(id: Int, title: String, site: String, loading: Boolean) { infos[id] = Info(title, site, loading) }
     fun toFront() { gl.post { fit?.back() ?: desk.toFront() } }
     /** The box's button: it touches the screen. */
@@ -368,7 +403,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         val done = CountDownLatch(1); gl.post { close { done.countDown() } }; if (!done.await(2, TimeUnit.SECONDS)) Log.w(TAG, "Drawing takes long to stop")
     }
 
-    fun end() { roomCamera.end(); hushed(); gl.post { sounds?.end(); around?.close(); around = null }; thread.quitSafely() }
+    fun end() { roomCamera.end(); hallMaker.shutdown(); hushed(); gl.post { sounds?.end(); around?.close(); around = null }; thread.quitSafely() }
 
     private fun open(surface: Surface, w: Int, h: Int) {
         close()
@@ -382,7 +417,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
             desk.reach = if (vr) 2.0 else kotlin.math.atan(setup.handY)
             val r = RoomRenderer(setup, angle, head, desk, w, h, pattern).also { renderer = it; it.fit = fit; if (fit == null && !greetedOnce) greet(); it.welcome = welcome; if (welcome != null) globe(it) }; greetedOnce = true; view = setup; fitState = null; sayState = null
             r.camera.setOnFrameAvailableListener({ fresh.set(true) }, gl)
-            fresh.set(false); since = 0; pictures = 0; pageCount = 0
+            fresh.set(false); watch.anew(SystemClock.elapsedRealtime()); noticeState = 0; hallHere = null; since = 0; pictures = 0; pageCount = 0
             life = null; if (desk.inPlace) enter()
             desk.windows.forEach { layer(it.id) }; if (reelTo != null && desk.reel != null) moving()
             menuState = 0; panelState = 0; callState = 0; dialState = 0; keysState = 0; topState = 0; hotKey = null; restDrawn = false; boothState.fill(0); nameState.fill(0); upperDrawn = null; gateDrawn = false; if (desk.cinema.on) { hall(desk.cinema.seat); small() }; pages.still?.let(r::setStill)
@@ -432,7 +467,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         drawFit(r); drawSay(r); drawBars(r); drawMenus(r); drawKeys(r)
         r.track(roomCamera.track, { i, t -> hands?.give(i, t) ?: i.close() }, nudge)
         val look = hands?.latest?.getAndSet(null)
-        live(r); r.draw(seen + ahead, fresh.getAndSet(false), look)
+        val came = fresh.getAndSet(false) && !frozen; notice(r, came)
+        live(r); r.draw(seen + ahead, came, look)
         if (look != null && fit == null && desk.hand.visible) { pinches.append(' ').append((desk.hand.gap * 1000).toInt()); if (desk.hand.gap < 0.06) pinches.append('/').append((desk.hand.flat * 100).toInt()) }
         val t1 = System.nanoTime(); work += t1 - t0; val shown = e.show(); val t2 = System.nanoTime(); swaps.add(t2 - t1); hurry?.took(t1 - t0, t2 - t1, beat.step)
         if (!shown) { if (lostAt == 0L || t2 - lostAt > 20 * SECOND) { lostAt = t2; lost = 0 }; if (++lost > 3) { Log.e(TAG, "Drawing lost again and again"); close(); post(onFail); return }; Log.w(TAG, "Drawing lost: starting again"); val s = holder.surface; val w = width; val h = height; gl.post { open(s, w, h) } }

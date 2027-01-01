@@ -38,6 +38,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
         fun cinema(on: Boolean, opening: Boolean) = Unit
         /** The cinema as it's seen from this seat, please: then cinema.ready(). And: the opening's sound once more. */
         fun seat(n: Int) = Unit
+        /** The view from the seat asked for never came: still where you were. */
+        fun noSeat() = Unit
         fun again() = Unit
         /** The user wants to call somebody: who is there? And: this number, please. */
         fun people() = Unit
@@ -79,7 +81,8 @@ class Desk(private val out: Out, val halfW: Double, val far: Double, keys: Doubl
     /** What lies over the windows now, and takes every pinch: the settings or the menu. */
     private val above get() = if (panel.open) panel.sheet else if (dial.open) dial.sheet else if (menu.open) menu.sheet else if (booth.asking) booth.gate else if (booth.open) booth.at.sheet else null
     val hand = HandPointer()
-    val cinema = Cinema().apply { arrive = { out.seat(it) }; entered = { if (!booth.asking) booth.hide(); out.again() } }; private var wantsCinema = false
+    val cinema = Cinema().apply { arrive = { out.seat(it) }; entered = { if (!booth.asking) booth.hide(); out.again() }
+        lost = { panel.tune(panel.now.copy(seat = seat, hall = hall.number)); out.changed(panel.now); out.noSeat() } }; private var wantsCinema = false
     /** The cinema's controls. */
     val booth = Booth()
     fun toggleBooth() {
