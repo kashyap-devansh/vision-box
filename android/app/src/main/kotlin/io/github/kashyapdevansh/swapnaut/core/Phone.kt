@@ -8,10 +8,10 @@ data class Recent(val number: String, val name: String?, val kind: Kind, val at:
 /* Calling somebody: who there is, what's typed on the number pad, and who fits it. Nobody is called by one pinch: first
    somebody is picked (or a number typed), then the green button. */
 class Phone {
-    var people = emptyList<Person>(); set(v) { field = v.sortedWith(compareBy({ !it.star }, { it.name.lowercase() })); keyed = field.map { keys(it.name) to digits(it.number) }; byEnd = field.asReversed().associateBy { tail(it.number) } }
-    private var keyed = emptyList<Pair<String, String>>(); private var byEnd = emptyMap<String, Person>()
+    var people = emptyList<Person>(); set(v) { field = v.sortedWith(compareBy({ !it.star }, { it.name.lowercase() })); keyed = field.map { keys(it.name) to digits(it.number) }; byEnd = field.groupBy { tail(it.number) } }
+    private var keyed = emptyList<Pair<String, String>>(); private var byEnd = emptyMap<String, List<Person>>()
     /** The newest first; one number only once. */
-    var recents = emptyList<Recent>(); set(v) { field = v.sortedByDescending { it.at }.distinctBy { tail(it.number) } }
+    var recents = emptyList<Recent>(); set(v) { field = ArrayList<Recent>().also { l -> val ends = HashMap<String, ArrayList<Recent>>(); for (r in v.sortedByDescending { it.at }) { val e = ends.getOrPut(tail(r.number)) { ArrayList() }; if (e.none { digits(it.number) == digits(r.number) } && e.count { same(it.number, r.number) } != 1) { e.add(r); l.add(r) } } } }
     var typed = ""; private set
     var picked: Person? = null; private set
 
@@ -33,13 +33,17 @@ class Phone {
     }
     /** What the green button would call. Null: nothing yet. */
     val number: String? get() = picked?.number ?: typed.takeIf { t -> t.count { it.isDigit() } >= 3 }
-    /** Whose number it is, if that's known. */
-    fun find(number: String) = tail(number).let { t -> if (t.length < 5) null else byEnd[t] }
+    /** Whose number it is, if that's known. Without its country it could be somebody's in one and somebody else's in another: then nobody's. */
+    fun find(number: String): Person? { val t = tail(number); if (t.length < 5) return null; val l = byEnd[t]?.filter { same(it.number, number) } ?: return null; return if (l.mapNotNull { abroad(it.number) }.distinct().size > 1) null else l.firstOrNull() }
 
     companion object {
         const val KEYS = "0123456789*#+"; const val LONGEST = 20
         private val LETTERS = listOf("abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz")
         fun digits(s: String) = s.filter { it.isDigit() }
+        /** With its country, as from anywhere in the world: +91 or 0091. Null: written without. */
+        private fun abroad(s: String): String? { val d = digits(s); return if (s.trim().startsWith('+')) d else if (d.startsWith("00")) d.drop(2) else null }
+        /** One number, perhaps written otherwise: two with their countries must be the same all the way. */
+        fun same(a: String, b: String): Boolean { val x = abroad(a); val y = abroad(b); return if (x != null && y != null) x == y else tail(a) == tail(b) }
         /** The same person with and without +91 or a 0 before it. */
         fun tail(s: String) = digits(s).takeLast(10)
         fun keys(name: String) = name.lowercase().map { c -> LETTERS.indexOfFirst { c in it }.let { if (it >= 0) '2' + it else if (c.isDigit()) c else ' ' } }.joinToString("")

@@ -25,10 +25,10 @@ class People(context: Context) {
 
     fun all(): List<Person> {
         if (!may(Manifest.permission.READ_CONTACTS)) return emptyList()
-        val out = ArrayList<Person>(); val known = HashSet<String>()
+        val out = ArrayList<Person>(); val known = HashMap<String, ArrayList<String>>()
         try {
             app.contentResolver.query(CommonDataKinds.Phone.CONTENT_URI, arrayOf(CommonDataKinds.Phone.DISPLAY_NAME, CommonDataKinds.Phone.NUMBER, CommonDataKinds.Phone.STARRED, CommonDataKinds.Phone.PHOTO_URI), null, null, null)?.use { c ->
-                while (c.moveToNext()) { val name = c.getString(0) ?: continue; val number = c.getString(1) ?: continue; if (known.add(name + Phone.tail(number))) out.add(Person(name, number, c.getInt(2) == 1, c.getString(3))) }
+                while (c.moveToNext()) { val name = c.getString(0) ?: continue; val number = c.getString(1) ?: continue; val had = known.getOrPut(name) { ArrayList() }; if (had.none { Phone.same(it, number) }) { had.add(number); out.add(Person(name, number, c.getInt(2) == 1, c.getString(3))) } }
             }
         } catch (e: RuntimeException) { Log.w("Swapnaut", "people (${e.javaClass.simpleName})") }
         return out

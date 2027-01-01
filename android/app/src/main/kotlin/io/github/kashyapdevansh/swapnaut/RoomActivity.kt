@@ -184,6 +184,10 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         if (testDial) return view.setPeople(PRETEND, PRETEND.take(5).mapIndexed { i, p -> Recent(p.number, null, Recent.Kind.entries[i % 3], System.currentTimeMillis() - i * i * 9_000_000L) } + Recent("+91 90000 12345", null, Recent.Kind.MISSED, System.currentTimeMillis() - 400_000_000L), false, listOf("Airtel", "Jio"))
         // (with the phone in the hand it can be allowed now)
         val missing = Calls.NEEDS.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }; if (missing && !vr && !intent.getBooleanExtra(PATTERN, false)) requestPermissions(Calls.NEEDS, PEOPLE)
+        look()
+    }
+    /** Who there is, as far as it may be looked at. Asks nothing: an answer to a question must not bring the next one. */
+    private fun look() {
         val refused = checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED && checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED
         people.later { val all = people.all(); val recents = people.recents(); val sims = calls.sims(); view.setPeople(all, recents, refused, sims) }
     }
@@ -271,7 +275,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == GALLERY) { pages.values.filterIsInstance<GalleryPage>().forEach { it.reload() }; return }
-        if (code == PEOPLE) { if (calls.allowed && store.settings.on(Choice.CALLS)) { calls.start(); hush() }; if (results.any { it == PackageManager.PERMISSION_GRANTED }) people(); return }
+        if (code == PEOPLE) { if (calls.allowed && store.settings.on(Choice.CALLS)) { calls.start(); hush() }; if (results.any { it == PackageManager.PERMISSION_GRANTED }) look(); return }
         if (code == CALLS) { if (calls.allowed) { calls.start(); hush() } else view.say(R.string.call_refused); return }
         val hindi = wanted ?: return; wanted = null
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) listen(true, hindi) else deaf(R.string.voice_refused)

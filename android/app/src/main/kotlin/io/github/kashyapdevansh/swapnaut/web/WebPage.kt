@@ -86,11 +86,11 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     // Typing. Whether a text box is in use the browser knows, for every part of the page. Our own keyboard sends the letters
     // through the page's own editing, as Android's would: so Hindi and undo work. No page gets a way into the app: we ask, it answers
     private val main = Handler(Looper.getMainLooper())
-    private var slid = false; private var answered = true; private var typing = false; private var sent = 0; private var blind = ""
+    private var slid = false; private var answered = true; private var typing = false; private var sent = 0; private var blind = 0
     private fun ask(tapped: Boolean) {
         val v = show?.web ?: return
         if (!v.onCheckIsTextEditor()) { if (typing && !tapped) { typing = false; out.field(null, sent, false) }; return }
-        if (tapped) { answered = true; if (!typing) { sent = 0; blind = "" } }
+        if (tapped) { answered = true; if (!typing) { sent = 0; blind = 0 } }
         run(v, 0, "", tapped)
     }
     private fun run(v: WebView, away: Int, text: String, tapped: Boolean) {
@@ -99,7 +99,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
             if (show?.web !== v) return@evaluateJavascript
             val o = try { JSONTokener(r ?: "").nextValue() as? JSONObject } catch (_: org.json.JSONException) { null } ?: return@evaluateJavascript
             // (a box in a part of the page from another website: nobody may look into it, so it's treated like a password)
-            val f = if (o.has("frame")) { if (away > 0 || text.isNotEmpty()) byKeys(v, away, text); Field("\u2022".repeat(blind.length), "", true) }
+            val f = if (o.has("frame")) { if (away > 0 || text.isNotEmpty()) byKeys(v, away, text); Field("\u2022".repeat(blind), "", true) }
                 else Field(if (o.optBoolean("p")) "\u2022".repeat(o.optInt("n").coerceIn(0, 200)) else o.optString("b"), if (o.optBoolean("p")) "" else o.optString("a"), o.optBoolean("p"), GO[o.optString("g")] ?: Field.Go.GO)
             if (tapped && !typing) { typing = true; watch() }
             if (typing) out.field(f, n, tapped)
@@ -107,7 +107,7 @@ class WebPage(private val activity: Activity, private val w: Int, private val h:
     }
     private fun watch() { main.postDelayed({ if (typing) { ask(false); watch() } }, LOOK) }
     private fun byKeys(v: WebView, away: Int, text: String) {
-        repeat(away) { key(v, KeyEvent.KEYCODE_DEL) }; blind = blind.dropLast(away) + text
+        repeat(away) { key(v, KeyEvent.KEYCODE_DEL) }; blind = maxOf(0, blind - away) + text.length
         KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray())?.forEach { v.dispatchKeyEvent(it) }
     }
     private fun key(v: WebView, code: Int) { val t = SystemClock.uptimeMillis(); v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0)); v.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0)) }

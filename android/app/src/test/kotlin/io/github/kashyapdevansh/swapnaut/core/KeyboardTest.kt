@@ -123,4 +123,13 @@ class KeyboardTest {
         r.desk.field(1, Field("x"), 0, true); assertTrue(r.desk.keys.open); r.desk.close(r.desk.front!!); r.go(3); assertFalse(r.desk.keys.open)
         assertNull(r.desk.front)
     }
+
+    /** A password is never readable, not even until the page answers (audit S02). */
+    @Test fun aPasswordIsOnlyEverCounted() {
+        val k = Keyboard(1.0); k.show(1, Field("", "", true)); fun letter(s: String) = Keyboard.Key(Keyboard.Kind.LETTER, s, s, 0.0, 0.0, 1.0, 1.0)
+        assertEquals("the page gets it", "x", k.press(letter("x"))!!.text); assertEquals("\u2022", k.field.before); k.press(letter("7")); assertEquals("\u2022\u2022", k.field.before)
+        val said = k.say("word"); assertEquals("nothing put before it", "word", said.text); assertEquals("\u2022".repeat(6), k.field.before)
+        k.press(Keyboard.Key(Keyboard.Kind.DELETE, "", "", 0.0, 0.0, 1.0, 1.0)); assertEquals("\u2022".repeat(5), k.field.before); assertTrue(k.words.isEmpty()); assertEquals("", k.rest)
+        k.take(Field("open", "ly", true), k.sent); assertEquals("whatever the page says", "\u2022".repeat(4), k.field.before); assertEquals("\u2022\u2022", k.field.after)
+    }
 }

@@ -65,7 +65,10 @@ class Keyboard(halfW: Double, size: Double = 1.0) {
     fun hide() { sheet.shown.to = 0.0; hot = null; listening = false }
     /** What the page says is in the box, after so many keys. */
     fun take(f: Field, after: Int) { if (after == sent && f != field) put(f) }
-    private fun put(f: Field) { if (f.go != field.go || f.secret != field.secret) keysState++; field = f; think() }
+    private fun put(given: Field) {
+        // (a password is only ever counted here, whatever the page says)
+        val f = if (given.secret) given.copy(before = dots(given.before.length), after = dots(given.after.length)) else given
+        if (f.go != field.go || f.secret != field.secret) keysState++; field = f; think() }
     /** The word begun, if it's one. */
     private val begun get() = if (field.secret) "" else field.before.takeLastWhile { it.isLetter() || it in '\u0900'..'\u0963' }
     private fun think() {
@@ -92,9 +95,10 @@ class Keyboard(halfW: Double, size: Double = 1.0) {
         }
     }
     /** Spoken, or from elsewhere. */
-    fun say(text: String): Edit { val b = field.before; return edit(0, (if (b.isEmpty() || b.last().isWhitespace()) "" else " ") + text) }
+    fun say(text: String): Edit { val b = field.before; return edit(0, (if (field.secret || b.isEmpty() || b.last().isWhitespace()) "" else " ") + text) }
     /** Shown at once; the page's answer comes later. */
-    private fun edit(away: Int, text: String): Edit { sent++; field = field.copy(before = field.before.dropLast(away) + text); think(); return Edit(away, text) }
+    private fun edit(away: Int, text: String): Edit { sent++; field = field.copy(before = field.before.dropLast(away) + if (field.secret) dots(text.length) else text); think(); return Edit(away, text) }
+    private fun dots(n: Int) = "\u2022".repeat(n)
     private fun turn(p: Page) { page = p; shift = Shift.OFF; hot = null; lit = null; keysState++; think() }
 
     /** What a point is on. The letter likely to come next is a little easier to hit, and so is the one you're on: neither can
