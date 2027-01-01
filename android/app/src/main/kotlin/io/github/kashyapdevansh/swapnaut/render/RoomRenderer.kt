@@ -811,7 +811,7 @@ class RoomRenderer(private val view: ViewSetup, private val angle: CameraAngle?,
         p[0] = middle[0] + x * k; p[1] = middle[1] + y * k; p[2] = middle[2] + z * k; toEye(p, out)
     }
 
-    fun close() { camera.release(); layers.values.forEach { it.page.release() } }   // (the rest goes with the OpenGL context)
+    fun close() { camera.release(); layers.values.forEach { it.page.release() }; moving?.page?.release() }   // (the rest goes with the OpenGL context)
 
     companion object {
         /** The colours to choose: blue, violet, pink, orange, green, silver. Filled (white words are read on them), and as light. */

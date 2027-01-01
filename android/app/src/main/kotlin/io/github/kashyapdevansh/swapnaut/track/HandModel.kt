@@ -65,7 +65,7 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
     private var lastMs = 0L; private var errors = 0
 
     init {
-        handler.post { if (!load(gpuFirst) && !(gpuFirst && load(false))) onState(false) }
+        handler.post { if (!load(gpuFirst) && !(gpuFirst && load(false)) && !gone) onState(false) }
         handler.post(::loadPair)
         repeat(3) { spare.add(Shot(w * h)) }
         reader.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { came++; take(it, it.timestamp) } }, Handler(painter.looper))
@@ -83,9 +83,9 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
 
     /** The one for two hands. It looks at an empty picture first: the first time takes long. Without it there's just no resizing by hand. */
     private fun loadPair() {
-        if (model == null) return
+        if (model == null || gone) return
         val t = System.nanoTime(); val shot = Shot(w * h)
-        try { pair = make(chip == "gpu", 2).also { lastMs++; it.detectForVideo(ByteBufferImageBuilder(shot.rgba, w, h, MPImage.IMAGE_FORMAT_RGBA).build(), lastMs) } } catch (e: RuntimeException) { Log.w(TAG, "No second hand", e) }
+        try { pair = make(chip == "gpu", 2).also { lastMs++; it.detectForVideo(ByteBufferImageBuilder(shot.rgba, w, h, MPImage.IMAGE_FORMAT_RGBA).build(), lastMs) } } catch (e: RuntimeException) { if (!gone) Log.w(TAG, "No second hand", e) }
         Log.i(TAG, "two hands ready: %.0f ms".format(java.util.Locale.ROOT, (System.nanoTime() - t) / 1e6))
     }
 
@@ -99,13 +99,17 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
         try { val s = m.createHintSession(ids, NEEDS) ?: return; told = { s.reportActualWorkDuration(it) }; hint = AutoCloseable { s.close() }; Log.i(TAG, "hands: ${ids.size} threads hurried") } catch (e: RuntimeException) { Log.w(TAG, "No hints", e) }
     }
 
-    private fun make(gpu: Boolean, hands: Int): HandLandmarker {
+    /** One at a time in the whole app, also when the room is opened again while the last one is still being made: two at once
+     *  ended the app (a bus error in the model's own part for the graphics chip, leaving and coming back quickly; 1 January 2027). */
+    private fun make(gpu: Boolean, hands: Int): HandLandmarker = synchronized(ONE) {
+        if (gone) throw IllegalStateException("closed meanwhile")
         val base = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(if (gpu) Delegate.GPU else Delegate.CPU).build()
-        return HandLandmarker.createFromOptions(context, HandLandmarker.HandLandmarkerOptions.builder().setBaseOptions(base).setRunningMode(RunningMode.VIDEO)
+        HandLandmarker.createFromOptions(context, HandLandmarker.HandLandmarkerOptions.builder().setBaseOptions(base).setRunningMode(RunningMode.VIDEO)
             .setNumHands(hands).setMinHandDetectionConfidence(0.5f).setMinHandPresenceConfidence(0.5f).setMinTrackingConfidence(0.5f).build())
     }
 
-    private fun failed(gpu: Boolean, e: Throwable): Boolean { Log.w(TAG, "Hand model on ${if (gpu) "GPU" else "CPU"}", e); return false }
+    @Volatile private var gone = false
+    private fun failed(gpu: Boolean, e: Throwable): Boolean { if (gone) return false; Log.w(TAG, "Hand model on ${if (gpu) "GPU" else "CPU"}", e); return false }
 
     /** stamp: when it was taken, by the camera's clock. */
     private fun take(image: Image, stamp: Long) {
@@ -173,12 +177,12 @@ class HandModel(private val context: Context, private val camera: RoomCamera.Cho
 
     /** The camera must have stopped writing before. */
     fun close() {
-        reader.setOnImageAvailableListener(null, null); painter.quitSafely(); painter.join(1000)
+        gone = true; reader.setOnImageAvailableListener(null, null); painter.quitSafely(); painter.join(1000)
         handler.post { told = null; hint?.close(); hint = null; reader.close(); for (m in listOf(model, pair)) try { m?.close() } catch (e: RuntimeException) { Log.w(TAG, e) }; model = null; pair = null }
         thread.quitSafely(); thread.join(2000)
     }
 
-    private companion object { const val TAG = "Swapnaut"; const val EDGE = 0.015; const val NEEDS = 20_000_000L }
+    private companion object { val ONE = Any(); const val TAG = "Swapnaut"; const val EDGE = 0.015; const val NEEDS = 20_000_000L }
     /** For tests: off, to compare. */
     object Test { @Volatile var hurried = true }
     private val hurried get() = Test.hurried

@@ -15,10 +15,11 @@ import java.nio.ByteOrder
 /** The connection between OpenGL and a place on the screen. */
 class Egl(surface: Surface) {
     private val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-    private val context: EGLContext
-    private val window: EGLSurface
+    private var context: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var window: EGLSurface = EGL14.EGL_NO_SURFACE
 
-    init {
+    init { try { make(surface) } catch (e: RuntimeException) { close(); throw e } }
+    private fun make(surface: Surface) {
         val v = IntArray(2)
         check(EGL14.eglInitialize(display, v, 0, v, 1)) { "eglInitialize" }
         val configs = arrayOfNulls<EGLConfig>(1); val n = IntArray(1)
@@ -27,6 +28,7 @@ class Egl(surface: Surface) {
         context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
         check(context != EGL14.EGL_NO_CONTEXT) { "no OpenGL ES 3" }
         window = EGL14.eglCreateWindowSurface(display, configs[0], surface, intArrayOf(EGL14.EGL_NONE), 0)
+        check(window != EGL14.EGL_NO_SURFACE) { "eglCreateWindowSurface" }
         check(EGL14.eglMakeCurrent(display, window, window, context)) { "eglMakeCurrent" }
     }
 
@@ -35,7 +37,7 @@ class Egl(surface: Surface) {
 
     fun close() {
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-        EGL14.eglDestroySurface(display, window); EGL14.eglDestroyContext(display, context)
+        if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window); if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
         EGL14.eglReleaseThread()
     }
 

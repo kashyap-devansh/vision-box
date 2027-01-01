@@ -23,6 +23,8 @@ import android.util.Range
 import android.util.Size
 import android.view.Surface
 import io.github.kashyapdevansh.swapnaut.core.CameraAngle
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /** The back camera, into a texture. Opened again by itself when another app gives it back. */
@@ -32,11 +34,14 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
     private val manager = context.getSystemService(CameraManager::class.java)
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
+    private var on = false
     // Below: only touched on the camera's thread
     private var device: CameraDevice? = null
     private var target: Surface? = null
     private var hands: Surface? = null
     private var opening = false
+    /** Cameras we left and that aren't quite closed yet: before that none is opened. current: the one that's open, or being opened. */
+    private var late = 0; private var current: Opened? = null; private var free = false
     private var texture: SurfaceTexture? = null
     /** Says where the phone is in the room; null: nobody does. The camera is shared with it, and it then gives the small pictures for the hands. */
     @Volatile var track: RoomTrack? = null; private set
@@ -47,7 +52,12 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
     fun walks(on: Boolean) { if (on == wanted) return; wanted = on; handler?.post { if (on != (track != null)) again() } }
     /** Closed and opened anew, with or without it. */
     private fun again() { leave(); handler?.post { choice?.id?.let(::open) } }
-    private fun leave() { track?.end(); track = null; device?.close(); device = null; opening = false }
+    private fun leave(then: () -> Unit = {}) {
+        val d = device; val o = current; val t = track; val was = opening; track = null; device = null; opening = false; current = null
+        // (still being opened: it says so later, and is closed then)
+        if (o != null && (was || d != null)) { late++; o.gone = true; if (d != null) return o.shut(d, then) } else if (t != null) { t.end(); t.close() }
+        then()
+    }
     /** It doesn't work on this phone: on without it. */
     private fun without(why: String) { Log.w(TAG, "Tracking off: $why"); refused = true; again() }
     /** How sharp the picture is: 0 as usual, 1 sharper, 2 4K. */
@@ -97,12 +107,14 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
         return CameraAngle.of(fx, fx, w / 2, h / 2, w, h, turned, shape)
     }
 
+    /* One thread for as long as the room is there. It used to end with every stop(): a camera that was just being opened then had
+       nobody to tell, stayed open, and was "in use" for us too from then on (leaving and coming back quickly; 1 January 2027). */
     @Synchronized fun start(texture: SurfaceTexture, forHands: Surface?, came: () -> Long = { 1 }) {
         this.came = came
         if (choice == null) return onState(State.NONE)
-        if (thread != null) return
-        val t = HandlerThread("camera").also { it.start(); thread = it }
-        val h = Handler(t.looper).also { handler = it }
+        if (on) return
+        on = true
+        val h = handler ?: Handler(HandlerThread("camera").also { it.start(); thread = it }.looper).also { handler = it }
         h.post {
             this.texture = texture; resize()
             target = Surface(texture); hands = forHands
@@ -112,38 +124,67 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
 
     /** Waits until the camera is let go of, so the next app (or we, coming back) can have it. */
     @Synchronized fun stop() {
-        val t = thread ?: return
-        manager.unregisterAvailabilityCallback(available)
-        handler?.post { leave(); target?.release(); target = null; hands = null; texture = null }
-        t.quitSafely(); t.join(1500)
-        thread = null; handler = null
+        val h = handler; if (!on || h == null) return
+        on = false; val done = CountDownLatch(1)
+        h.post { manager.unregisterAvailabilityCallback(available); val to = target; target = null; hands = null; texture = null; leave { to?.release(); done.countDown() } }
+        if (!done.await(1500, TimeUnit.MILLISECONDS)) Log.w(TAG, "The camera takes long to stop")
     }
+    /** The room is gone for good. (A camera still being opened gets the time to say so.) */
+    @Synchronized fun end() { stop(); val t = thread; handler?.postDelayed({ t?.quit() }, 5000); thread = null; handler = null }
 
     private val available = object : CameraManager.AvailabilityCallback() {
-        override fun onCameraAvailable(id: String) { if (id == choice?.id) open(id) }
-        override fun onCameraUnavailable(id: String) { if (id == choice?.id && device == null && !opening) onState(State.BUSY) }
+        override fun onCameraAvailable(id: String) { if (id == choice?.id) { free = true; open(id) } }
+        override fun onCameraUnavailable(id: String) { if (id == choice?.id) { free = false; if (device == null && !opening && late == 0) onState(State.BUSY) } }
     }
 
     @SuppressLint("MissingPermission")   // the room is only opened with the permission given; taken away later: caught
     private fun open(id: String) {
-        if (device != null || opening || target == null) return
+        if (device != null || opening || late > 0 || target == null) return
         opening = true
-        if (wanted && !refused && track == null) track = choice?.let { RoomTrack.make(context, id, it.small) }
-        try { val t = track; manager.openCamera(id, if (t != null) t.camera.createARDeviceStateCallback(opened, handler) else opened, handler) } catch (e: CameraAccessException) { failed(e) } catch (e: SecurityException) { opening = false; onState(State.BLOCKED); Log.w(TAG, e) }
+        if (wanted && !refused && track == null) track = choice?.let { RoomTrack.make(context, id, it.small) }?.also { t -> val h = handler; t.onBroken = { h?.post { if (track === t) without("it broke off") } } }
+        try { val t = track; val opened = Opened(t); current = opened; manager.openCamera(id, if (t != null) t.camera.createARDeviceStateCallback(opened, handler) else opened, handler) } catch (e: CameraAccessException) { failed(e) } catch (e: SecurityException) { opening = false; onState(State.BLOCKED); Log.w(TAG, e) }
     }
 
     private fun failed(e: Exception) { opening = false; Log.w(TAG, "Camera", e); onState(State.FAILED) }
 
-    private val opened = object : CameraDevice.StateCallback() {
+    /* One opening of the camera, from asking for it until it's closed. The tracking hears from the camera too, to the very end: it
+       may only be thrown away after that (else it ends the app), and the next one only begins then. */
+    private inner class Opened(private val with: RoomTrack?) : CameraDevice.StateCallback() {
+        /** We have left it. */
+        var gone = false; private var shutting = false; private var over = false
+        /** Streams that haven't said yet that they're closed: some say so well after the camera did. */
+        private var streams = 0; private var closed = false; private var stream: CameraCaptureSession? = null
+        /** It runs. Left meanwhile: closed at once. */
+        fun runs(s: CameraCaptureSession) { if (shutting) close(s) else stream = s }
+        // (never left to the garbage collector: that closes it at any time, and tells a tracking that's gone. That ended the app)
+        private fun close(s: CameraCaptureSession) { try { s.close() } catch (e: RuntimeException) { Log.w(TAG, e) } }
+        fun begun() { streams++ }
+        fun ended() { streams--; if (streams <= 0) { letGo?.invoke(); if (closed) finish() } }
+        /** Closes the camera, once. */
+        private var letGo: (() -> Unit)? = null
+        /** then: the camera is let go of. */
+        fun shut(d: CameraDevice, then: () -> Unit = {}) {
+            if (shutting) return then(); shutting = true; with?.end()
+            letGo = { letGo = null; d.close(); then() }
+            // (its last pictures come first: with the camera closed right behind it, it would never say that it's closed)
+            val s = stream; stream = null; if (s != null && streams > 0) { close(s); handler?.postDelayed({ letGo?.invoke() }, 700) } else letGo?.invoke()
+            handler?.postDelayed({ if (!over) { Log.w(TAG, "The camera never said it's closed ($closed, $streams)"); finish() } }, 4000)
+        }
+        // (a tracking whose streams may still speak to it is rather left lying than thrown away)
+        private fun finish() { if (over) return; over = true; if (streams <= 0) with?.close() else with?.let(LYING::add); late--; if (free) choice?.id?.let(::open) }
+        override fun onClosed(d: CameraDevice) { closed = true; if (streams <= 0) finish() }
+        /** It's no good any more. */
+        private fun lose(d: CameraDevice) { if (gone) return shut(d); gone = true; late++; opening = false; device = null; track = null; current = null; shut(d) }
+
         override fun onOpened(d: CameraDevice) {
-            opening = false
-            val to = target; if (to == null) { d.close(); return }
-            device = d
+            val to = target; if (gone || to == null) { Log.i(TAG, "A camera opened too late: closed"); return lose(d) }
+            opening = false; device = d
             try { session(d, to) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { failed(e) }
         }
-        override fun onDisconnected(d: CameraDevice) { opening = false; track?.end(); track = null; d.close(); device = null; onState(State.BUSY) }
+        override fun onDisconnected(d: CameraDevice) { val was = gone; lose(d); if (!was) onState(State.BUSY) }
         override fun onError(d: CameraDevice, error: Int) {
-            opening = false; d.close(); device = null; Log.w(TAG, "Camera error $error"); if (track != null && error != ERROR_CAMERA_IN_USE && error != ERROR_CAMERA_DISABLED) return without("error $error"); track?.end(); track = null
+            val was = gone; lose(d); if (was) return; Log.w(TAG, "Camera error $error")
+            if (with != null && error != ERROR_CAMERA_IN_USE && error != ERROR_CAMERA_DISABLED) { Log.w(TAG, "Tracking off: error $error"); refused = true; return }
             onState(when (error) { ERROR_CAMERA_IN_USE, ERROR_MAX_CAMERAS_IN_USE -> State.BUSY; ERROR_CAMERA_DISABLED -> State.BLOCKED; else -> State.FAILED })
         }
     }
@@ -173,8 +214,13 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
             val small = hands.takeIf { !tight }; t.lends = small == null; val own = listOfNotNull(to, small); t.camera.setAppSurfaces(id, own); val all = t.camera.arCoreSurfaces + own
             val outs = all.map { OutputConfiguration(it) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) for (o in outs.takeLast(own.size)) o.timestampBase = OutputConfiguration.TIMESTAMP_BASE_SENSOR
+            val o = current; o?.begun()
             val states = t.camera.createARSessionStateCallback(object : CameraCaptureSession.StateCallback() {
+                private var ended = false
+                private fun end() { if (!ended) { ended = true; h.post { o?.ended() } } }
+                override fun onClosed(s: CameraCaptureSession) = end()
                 override fun onConfigured(s: CameraCaptureSession) {
+                    o?.runs(s)
                     if (device !== d || track !== t) return
                     try { s.setRepeatingRequest(request(d, all), times, h) } catch (e: CameraAccessException) { failed(e) } catch (e: IllegalStateException) { Log.i(TAG, "Closed while starting", e) }
                 }
@@ -183,7 +229,7 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
                     if (!t.begin()) return without("not resumed"); t.camera.setCaptureCallback(times, h); onState(State.RUNNING)
                     if (small != null) { val n = came(); h.postDelayed({ if (track === t) if (came() == n) tighter("none came") else Log.i(TAG, "Hands: a picture of their own") }, 2500) }
                 }
-                override fun onConfigureFailed(s: CameraCaptureSession) { if (track === t) if (small != null) tighter("too many streams") else if (level > 0) sharp(level - 1) else without("streams refused") }
+                override fun onConfigureFailed(s: CameraCaptureSession) { end(); if (track === t) if (small != null) tighter("too many streams") else if (level > 0) sharp(level - 1) else without("streams refused") }
             }, h)
             d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, { h.post(it) }, states))
         } catch (e: IllegalArgumentException) { Log.w(TAG, e); without("surfaces") }
@@ -216,5 +262,5 @@ class RoomCamera(private val context: Context, private val onState: (State) -> U
         }
     }
 
-    private companion object { const val TAG = "Swapnaut" }
+    private companion object { private val LYING = ArrayList<RoomTrack>(); const val TAG = "Swapnaut" }
 }

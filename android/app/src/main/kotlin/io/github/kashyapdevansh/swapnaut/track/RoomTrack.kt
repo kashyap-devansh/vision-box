@@ -22,6 +22,9 @@ import java.util.EnumSet
 class RoomTrack private constructor(private val session: Session) {
     val camera: SharedCamera = session.sharedCamera
     private var going = false; private var over = false; private var named = false; private var seen = 0L; private var said = ""
+    /** It broke off while it ran: from then on it only says that it doesn't know. Called once, on the drawing thread. */
+    @Volatile var onBroken: () -> Unit = {}; private var broken = false
+    private fun broke(e: Exception): Long { Log.w(TAG, "Tracking broke off", e); if (!broken) { broken = true; onBroken() }; return -1 }
     /** For the numbers: looks it gave, and ms each took. */
     var looks = 0L; private set
     var spent = 0.0; private set
@@ -35,12 +38,15 @@ class RoomTrack private constructor(private val session: Session) {
         return try { session.resume(); going = true; true } catch (e: CameraNotAvailableException) { refused(e) } catch (e: RuntimeException) { refused(e) }
     }
     private fun refused(e: Exception): Boolean { Log.w(TAG, "No tracking", e); return false }
-    @Synchronized fun end() { if (over) return; over = true; try { if (going) session.pause() } catch (e: RuntimeException) { Log.w(TAG, e) }; going = false; session.close() }
+    /** Stands still; close() once the camera is closed too. */
+    @Synchronized fun end() { if (over) return; over = true; try { if (going) session.pause() } catch (e: RuntimeException) { Log.w(TAG, e) }; going = false }
+    private var closed = false
+    @Synchronized fun close() { end(); if (!closed) { closed = true; session.close() } }
 
     /** On the drawing thread, every frame. texture: for its own picture, which nobody looks at. image: gets the small picture for the hands and its time by the camera's clock (the one on it is another), and has to close it.
      *  Gives back when its newest picture was taken (the camera's clock), if that's a new one; 0: nothing new; below 0: new, but it doesn't know where it is. */
     @Synchronized fun look(texture: Int, image: (Image, Long) -> Unit): Long {
-        if (!going || over) return 0
+        if (!going || over) return 0; if (broken) return -1
         val t0 = System.nanoTime()
         try {
             if (!named) { named = true; session.setCameraTextureName(texture) }
@@ -52,12 +58,12 @@ class RoomTrack private constructor(private val session: Session) {
             if (c.trackingState != TrackingState.TRACKING) return -1
             c.pose.getTranslation(place, 0); f.androidSensorPose.getRotationQuaternion(sensor, 0); sensor.copyInto(turn)
             looks++; spent += (System.nanoTime() - t0) / 1e6; return t
-        } catch (e: CameraNotAvailableException) { refused(e); return 0 } catch (e: RuntimeException) { refused(e); going = false; return 0 }
+        } catch (e: CameraNotAvailableException) { return broke(e) } catch (e: RuntimeException) { return broke(e) }
     }
 
     /** A point that stays where it is in the real room (x, y, z by the numbers of now), however it's understood later. Drawing thread, after look(). */
     @Synchronized fun pin(p: DoubleArray): Pin? {
-        if (!going || over) return null
+        if (!going || over || broken) return null
         val a = try { session.createAnchor(Pose.makeTranslation(p[0].toFloat(), p[1].toFloat(), p[2].toFloat())) } catch (e: RuntimeException) { Log.w(TAG, "No pin", e); return null }
         val lock = this
         return object : Pin {

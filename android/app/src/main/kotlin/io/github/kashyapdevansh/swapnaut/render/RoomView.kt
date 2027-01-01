@@ -79,7 +79,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         override fun page(w: WebWindow, a: PageTouch.Action, u: Double, v: Double, t: Long) { val up = t - SystemClock.elapsedRealtime() + SystemClock.uptimeMillis(); post { pages[w.id]?.touch(a, u, v, up) } }
         override fun back(w: WebWindow) { post { pages[w.id]?.back() } }
         override fun reload(w: WebWindow) { post { pages[w.id]?.reload() } }
-        override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val l = renderer?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { l?.close() } } }
+        override fun closed(w: WebWindow) { keep(w); val s = papers.remove(w.id); val r = renderer; val l = r?.layers?.remove(w.id); infos.remove(w.id); post { films.remove(w.id)?.release(); pages.closed(w.id); s?.release(); gl.post { if (renderer === r) l?.close() else l?.page?.release() } } }   // (drawing begun anew meanwhile: its textures' numbers are others' now)
         override fun buzz() = tick.buzz()
         override fun place(on: Boolean) { if (on) enter() }
         override fun hold(id: Int, on: Boolean) { post { pages[id]?.hold(on) } }
@@ -363,10 +363,10 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     override fun surfaceDestroyed(h: SurfaceHolder) {
         pages.away(); films.values.forEach { it.release() }; films.clear()
         roomCamera.stop()
-        val done = CountDownLatch(1); gl.post { close(); done.countDown() }; done.await(2, TimeUnit.SECONDS)
+        val done = CountDownLatch(1); gl.post { close { done.countDown() } }; if (!done.await(2, TimeUnit.SECONDS)) Log.w(TAG, "Drawing takes long to stop")
     }
 
-    fun end() { opening?.release(); opening = null; gl.post { sounds?.end(); around?.close(); around = null }; thread.quitSafely() }
+    fun end() { roomCamera.end(); opening?.release(); opening = null; gl.post { sounds?.end(); around?.close(); around = null }; thread.quitSafely() }
 
     private fun open(surface: Surface, w: Int, h: Int) {
         close()
@@ -394,13 +394,14 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         } catch (e: IllegalStateException) { Log.e(TAG, "Drawing can't start", e); close(); post(onFail) }
     }
 
-    private fun close() {
+    /** released: the surface is free; the hands' model may take a while longer. */
+    private fun close(released: () -> Unit = {}) {
         desk.windows.lastOrNull { it.app == App.YOUTUBE }?.let(::keep)
         roomCamera.stop()
-        hands?.close(); hands = null
-        papers.values.forEach { it.release() }; papers.clear(); hurry?.close(); hurry = null
+        papers.values.forEach { it.release() }; papers.clear(); reelSheet?.release(); reelSheet = null; hurry?.close(); hurry = null
         renderer?.close(); renderer = null; view = null
-        egl?.close(); egl = null
+        egl?.close(); egl = null; released()
+        hands?.close(); hands = null
     }
 
     private fun next() {
@@ -413,6 +414,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         fun next(v: RoomView) = Choreographer.getInstance().postVsyncCallback { d -> v.tick(d.frameTimeNanos, d.preferredFrameTimeline.expectedPresentationTimeNanos) }
     }
 
+    private var lost = 0; private var lostAt = 0L
     /** Times here are by the clock that stands still in sleep (System.nanoTime). */
     private fun tick(frame: Long, seen: Long) {
         val r = renderer; val e = egl
@@ -431,7 +433,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
         live(r); r.draw(seen + ahead, fresh.getAndSet(false), look)
         if (look != null && fit == null && desk.hand.visible) { pinches.append(' ').append((desk.hand.gap * 1000).toInt()); if (desk.hand.gap < 0.06) pinches.append('/').append((desk.hand.flat * 100).toInt()) }
         val t1 = System.nanoTime(); work += t1 - t0; val shown = e.show(); val t2 = System.nanoTime(); swaps.add(t2 - t1); hurry?.took(t1 - t0, t2 - t1, beat.step)
-        if (!shown) { Log.w(TAG, "Drawing lost: starting again"); val s = holder.surface; val w = width; val h = height; gl.post { open(s, w, h) } }
+        if (!shown) { if (lostAt == 0L || t2 - lostAt > 20 * SECOND) { lostAt = t2; lost = 0 }; if (++lost > 3) { Log.e(TAG, "Drawing lost again and again"); close(); post(onFail); return }; Log.w(TAG, "Drawing lost: starting again"); val s = holder.surface; val w = width; val h = height; gl.post { open(s, w, h) } }
         frames++; ages += r.pictureAge
     }
 
