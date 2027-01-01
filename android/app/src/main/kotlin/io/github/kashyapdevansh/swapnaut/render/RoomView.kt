@@ -342,7 +342,7 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     }
     fun quiet(on: Boolean) { muffled = on; if (on) hushed(); gl.post { sounds?.quiet(on); around?.quiet(on) }; films.values.forEach { if (on) it.pause() else it.start() } }
     private val words = MenuDrawing(context); private var notes = ""; private var menuState = 0; private var menuLast: String? = null; private var awake = emptySet<Int>()
-    private var battery = ""; private var batteryAt = 0L
+    private var time = ""; private var timeAt = 0L; private var battery = ""; private var batteryAt = 0L
     /** A YouTube window on its way out: what it shows is kept for the menu. */
     private fun keep(w: WebWindow) {
         if (w.app != App.YOUTUBE) return
@@ -489,7 +489,8 @@ class RoomView(context: Context, private val vr: Boolean, private val pattern: B
     private fun drawMenus(r: RoomRenderer) {
         val now = SystemClock.elapsedRealtime()
         if (batteryAt == 0L || now - batteryAt > 20_000) { batteryAt = now; battery = "${context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%" }
-        val time = DateFormat.getTimeFormat(context).format(Date())
+        // (once a second, not with every picture)
+        val clock = SystemClock.elapsedRealtime(); if (clock - timeAt > 1000 || timeAt == 0L) { timeAt = clock; time = DateFormat.getTimeFormat(context).format(Date()) }
         val d = time.hashCode() * 31 + battery.hashCode() + 1
         if (desk.menu.sheet.shown.x > 0.01) {
             var s = d * 4 + (if (desk.menu.own) 1 else 0) + (if (desk.cinema.on) 2 else 0); for (c in desk.menu.windows) s = s * 31 + c.hashCode() + title(c.window?.id ?: 0).hashCode()

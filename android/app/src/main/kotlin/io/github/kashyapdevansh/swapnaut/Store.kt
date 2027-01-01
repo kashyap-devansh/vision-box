@@ -28,7 +28,6 @@ import java.util.concurrent.Executors
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("room", Context.MODE_PRIVATE)
     private val file = File(context.filesDir, "last.webp")
-    private val writer = Executors.newSingleThreadExecutor()
 
     /** Three times: how to open the menu. */
     fun hint(): Boolean { val n = prefs.getInt("hints", 0); if (n >= 3) return false; prefs.edit().putInt("hints", n + 1).apply(); return true }
@@ -86,7 +85,8 @@ class Store(context: Context) {
             field = b; if (b == null) return
             writer.execute {
                 @Suppress("DEPRECATION") val kind = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-                try { file.outputStream().use { b.compress(kind, 85, it) } } catch (_: IOException) { file.delete() }
+                // (a newer one came meanwhile, or it was all forgotten)
+                if (field === b) whole(file) { b.compress(kind, 85, it) }
             }
         }
 
@@ -95,12 +95,12 @@ class Store(context: Context) {
         get() = try { val a = JSONArray(prefs.getString("sites", null) ?: "[]"); List(a.length()) { val o = a.getJSONObject(it); App.own(o.getString("name"), o.getString("url")) }.filter { it.url.startsWith("https://") } } catch (_: JSONException) { emptyList() }
         set(all) {
             prefs.edit().putString("sites", JSONArray().apply { for (s in all) put(JSONObject().put("name", s.name).put("url", s.url)) }.toString()).apply()
-            val used = all.map { sign(it.url).name }.toSet(); signs.listFiles()?.forEach { if (it.name !in used) it.delete() }; known.clear()
+            val used = all.map { sign(it.url).name }.toSet(); known.keys.retainAll(all.map { it.url }.toSet()); writer.execute { signs.listFiles()?.forEach { if (it.name !in used) it.delete() } }
         }
     private val signs = File(context.filesDir, "signs"); private val known = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private fun sign(url: String) = File(signs, Integer.toHexString(url.hashCode()) + ".png")
     fun signOf(url: String): Bitmap? = known[url] ?: sign(url).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.also { known[url] = it }
-    fun setSign(url: String, b: Bitmap) { known[url] = b; writer.execute { try { signs.mkdirs(); sign(url).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } catch (_: IOException) { sign(url).delete() } } }
+    fun setSign(url: String, b: Bitmap) { known[url] = b; writer.execute { signs.mkdirs(); if (known[url] === b) whole(sign(url)) { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
     // (kept before 0.12.2: then the ones that came later aren't in it yet)
     private fun desktops() = prefs.getStringSet("desktop", DESKTOP).orEmpty() + if (prefs.getBoolean("desktop2", false)) emptySet() else LATER
     fun desktop(host: String) = desktops().contains(host)
@@ -137,7 +137,12 @@ class Store(context: Context) {
             .filter { (url, app) -> (url.startsWith("https://") || app == App.GALLERY) && (app == null || app.startsWith(App.OWN) || App.ALL.any { it.id == app }) }
     } catch (_: JSONException) { emptyList() }
 
-    private companion object { const val BOX = "MonsterVR"; val DESKTOP = setOf("web.whatsapp.com", "photopea.com")      // these want a big screen
+    private companion object {
+        /** One for all rooms, so that what's written and deleted stays in order from one to the next. It knows no room. */
+        private val writer = Executors.newSingleThreadExecutor { Thread(it, "store").apply { isDaemon = true } }
+        /** All of it or nothing: a picture half written would be all there is the next time. */
+        private fun whole(to: File, write: (java.io.OutputStream) -> Unit) { val part = File(to.path + ".part"); try { part.outputStream().use(write); if (!part.renameTo(to)) part.delete() } catch (_: IOException) { part.delete() } }
+ const val BOX = "MonsterVR"; val DESKTOP = setOf("web.whatsapp.com", "photopea.com")      // these want a big screen
         /** Their pages for phones look lost in a wide window, and only want you to open their app. */
         val LATER = setOf("instagram.com", "amazon.in", "flipkart.com") }
 }

@@ -127,7 +127,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
         if (app == App.GALLERY) { pages[id] = gallery(id).also { it.glass(see) }; apps[id] = app; view.open(id, app, place); return }
         pages[id] = WebPage(this, WebWindow.W, WebWindow.H, home, url, app == App.MAPS || store.desktop(WebPage.site(url)), if (vr) WebPage.BOX_LETTERS else 100, object : WebPage.Out {
             override fun info(title: String, site: String, loading: Boolean) = view.setPage(id, title, site, loading)
-            override fun sign(url: String, icon: Bitmap) { for (s in sites) if (WebPage.site(s.url) == WebPage.site(url)) store.setSign(s.url, icon); icons[WebPage.site(url)] = icon }
+            override fun sign(url: String, icon: Bitmap) { for (s in sites) if (WebPage.site(s.url) == WebPage.site(url)) store.setSign(s.url, icon); icons.put(WebPage.site(url), icon) }
             override fun download(url: String, agent: String, about: String?, kind: String?, size: Long) = wantsToSave(url, agent, about, kind, size)
             override fun choose(params: WebChromeClient.FileChooserParams, chosen: ValueCallback<Array<Uri>>) = chooseFile(params, chosen)
             override fun field(f: Field?, n: Int, tapped: Boolean) = view.setField(id, f, n, tapped)
@@ -209,7 +209,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
     override fun photo(of: String) = people.photo(of, view::photoCame)
     override fun dial(number: String, name: String?, sim: Int) { if (testDial) return view.notDialled(R.string.dial_not); val why = calls.place(number, name, sim); if (why != 0) view.notDialled(why) }
     override fun call(b: Call.Button) { if (!calls.press(b)) view.say(R.string.call_not) }
-    private var sites = emptyList<App>(); private val icons = HashMap<String, Bitmap>()
+    private var sites = emptyList<App>(); private val icons = android.util.LruCache<String, Bitmap>(40)
     private fun keepSites(all: List<App>) { sites = all; store.sites = all; view.setSites(all) }
     override fun sign(app: App) = store.signOf(app.url)
     override fun about(id: Int): Panel.Site? { val p = pages[id] as? WebPage ?: return null; return Panel.Site(id, WebPage.site(p.url), sites.any { it.url == p.url }, sites.size >= App.MOST, p.large) }
@@ -339,7 +339,7 @@ class RoomActivity : Activity(), DisplayManager.DisplayListener, RoomView.Pages 
 
     override fun onResume() { super.onResume(); front = true; calls.front = true; hush(); view.quiet(false); pages.forEach { (id, p) -> if (awake.isEmpty() || id in awake) p.resume() else p.sleep() } }
     override fun onPause() { super.onPause(); front = false; hold.cancel(); view.removeCallbacks(leave); calls.front = false; hush(); if (ear.busy) { ear.end(); view.heard(null) }; view.finger(HandPointer.Event.CANCEL, 0f, 0f); view.quiet(true); pages.values.forEach { it.pause() }; if (next == null) keep() }
-    override fun onDestroy() { super.onDestroy(); chosen?.onReceiveValue(null); chosen = null; wordsTo = null; saving = null; calls.end(); people.end(); pages.values.forEach { it.close() }; view.end() }
+    override fun onDestroy() { super.onDestroy(); chosen?.onReceiveValue(null); chosen = null; wordsTo = null; saving = null; calls.end(); calls.close(); people.end(); pages.values.forEach { it.close() }; view.end() }
 
     // Turned over from one side to the other: the size stays the same, so only the display tells
     private fun turned() {

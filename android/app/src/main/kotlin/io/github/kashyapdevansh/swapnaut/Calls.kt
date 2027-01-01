@@ -83,6 +83,9 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
         main.removeCallbacksAndMessages(null); homing = 0; dot(false); still(); quiet(); if (state != Call.State.NONE) { state = Call.State.NONE; out.call(state, null, null) }
     }
 
+    /** For good. */
+    fun close() { finder.shutdownNow() }
+
     private fun now(s: Call.State, n: String?) {
         val was = state; state = s
         if (s != was) Tests.note(TAG, "call: $s front $front")
@@ -96,7 +99,7 @@ class Calls(private val activity: Activity, private val vr: Boolean, private val
         out.call(state, null, PhoneNumberUtils.formatNumber(n, Locale.getDefault().country) ?: n)
         if (activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
         val all = activity.applicationContext.contentResolver
-        finder.execute {
+        if (!finder.isShutdown) finder.execute {
             val name = try { all.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(n)), arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_URI), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) to it.getString(1) else null } }
                 catch (e: RuntimeException) { Log.w(TAG, "call: no name (${e.javaClass.simpleName})"); null }
             if (name == null) return@execute
